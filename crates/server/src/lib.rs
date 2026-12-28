@@ -68,10 +68,11 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(field::routes())
-        .layer(RequestBodyLimitLayer::new(64 * 1024))
+        // Room for the marks of the fullest paddle, or for assigning every point of a large center.
+        .layer(RequestBodyLimitLayer::new(256 * 1024))
         .merge(points::import_route())
         .merge(field::sync_route())
-        .merge(lab::count_route())
+        .merge(lab::photo_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));

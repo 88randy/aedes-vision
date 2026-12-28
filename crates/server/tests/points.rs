@@ -126,6 +126,12 @@ async fn visits_repeat_weekly_and_never_twice_on_a_day(pool: PgPool) {
     assert_eq!(visits.len(), 6);
     s.planner.post(&format!("/api/assignments/{}/cancel", visits[0].id), json!({})).await.read::<Value>();
     assert_eq!(s.assignments().await.len(), 5);
+    // The largest plan reaches the server.
+    let many: Vec<Uuid> = (0..5_000).map(|_| Uuid::now_v7()).collect();
+    s.planner
+        .post("/api/assignments", s.plan(&many, 1, 1))
+        .await
+        .fails(StatusCode::UNPROCESSABLE_ENTITY, "unknown_point");
     let saved: AssignmentsSaved = s.planner.post("/api/assignments", s.plan(&ids, 1, 1)).await.read();
     assert_eq!(saved.created, 1, "a cancelled day can be assigned again");
 }
