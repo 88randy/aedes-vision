@@ -24,6 +24,7 @@ pub const PASSWORD: &str = "una frase larga de prueba";
 pub struct Client {
     app: Router,
     pub cookie: Option<String>,
+    pub forwarded: Option<String>,
     pub ip: IpAddr,
 }
 
@@ -46,6 +47,10 @@ impl Reply {
 
 impl Client {
     pub async fn new(pool: &PgPool) -> Self {
+        Self::connect(pool, false).await
+    }
+
+    pub async fn connect(pool: &PgPool, behind_proxy: bool) -> Self {
         let pool = PgPoolOptions::new()
             .max_connections(5)
             .after_connect(|conn, _| {
@@ -54,14 +59,17 @@ impl Client {
             .connect_with((*pool.connect_options()).clone())
             .await
             .unwrap();
-        let app = router(App::new(pool, [7; 32], true, false), None);
-        Self { app, cookie: None, ip: [10, 0, 0, 1].into() }
+        let app = router(App::new(pool, [7; 32], true, behind_proxy), None);
+        Self { app, cookie: None, forwarded: None, ip: [10, 0, 0, 1].into() }
     }
 
     pub async fn send(&mut self, request: axum::http::request::Builder, body: Body) -> Reply {
         let mut request = request.header(header::CONTENT_TYPE, "application/json");
         if let Some(cookie) = &self.cookie {
             request = request.header(header::COOKIE, cookie);
+        }
+        if let Some(forwarded) = &self.forwarded {
+            request = request.header("x-forwarded-for", forwarded);
         }
         let mut request = request.body(body).unwrap();
         request.extensions_mut().insert(ConnectInfo(SocketAddr::new(self.ip, 1)));

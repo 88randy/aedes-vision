@@ -1,6 +1,8 @@
 //! Proves that data never crosses organizations, using the role the server runs with.
 #![allow(clippy::unwrap_used)]
 
+use aedes_server::db;
+use sqlx::postgres::PgPoolOptions;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -95,11 +97,28 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
     org
 }
 
+/// What the server sets in every request.
+async fn act_as(conn: &mut PgConnection, org: &Org) {
+    set(conn, "app.user_id", &org.user.to_string()).await;
+    set(conn, "app.organization_id", &org.id.to_string()).await;
+}
+
 /// A connection acting as the application role.
 async fn app(pool: &PgPool) -> PgConnection {
     let mut conn = pool.acquire().await.unwrap().detach();
     sqlx::query(AssertSqlSafe(format!("set role {APP_ROLE}"))).execute(&mut conn).await.unwrap();
     conn
+}
+
+/// Makes the person of one organization a member of another too.
+async fn join(pool: &PgPool, person: &Org, organization: &Org) {
+    sqlx::query("insert into membership (id, organization_id, user_id, role) values ($1, $2, $3, 'admin')")
+        .bind(Uuid::now_v7())
+        .bind(organization.id)
+        .bind(person.user)
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 async fn organization_tables(pool: &PgPool) -> Vec<String> {
@@ -152,11 +171,13 @@ async fn app_role_cannot_bypass_policies(pool: PgPool) {
 async fn another_organization_is_invisible(pool: PgPool) {
     let mine = seed(&pool, "mine").await;
     let other = seed(&pool, "other").await;
+    // Even someone who belongs to both sees one at a time.
+    join(&pool, &mine, &other).await;
     let mut conn = app(&pool).await;
 
     for table in organization_tables(&pool).await {
         let mut tx = conn.begin().await.unwrap();
-        set(&mut tx, "app.organization_id", &mine.id.to_string()).await;
+        act_as(&mut tx, &mine).await;
         let (own, foreign): (i64, i64) = sqlx::query_as(AssertSqlSafe(format!(
             "select count(*) filter (where organization_id = $1),
                     count(*) filter (where organization_id = $2) from {table}"
@@ -196,7 +217,7 @@ async fn another_organization_cannot_be_changed(pool: PgPool) {
             format!("delete from {table} where organization_id = $1"),
         ] {
             let mut tx = conn.begin().await.unwrap();
-            set(&mut tx, "app.organization_id", &mine.id.to_string()).await;
+            act_as(&mut tx, &mine).await;
             // Either the role lacks the privilege or the policy hides every row.
             match sqlx::query(AssertSqlSafe(statement.clone())).bind(other.id).execute(&mut *tx).await {
                 Ok(done) => assert_eq!(done.rows_affected(), 0, "{statement}"),
@@ -212,7 +233,7 @@ async fn another_organization_cannot_be_changed(pool: PgPool) {
         ("insert into organization (organization_id, name) values ($1, 'x')", Uuid::now_v7()),
     ] {
         let mut tx = conn.begin().await.unwrap();
-        set(&mut tx, "app.organization_id", &mine.id.to_string()).await;
+        act_as(&mut tx, &mine).await;
         let error = sqlx::query(statement).bind(id).execute(&mut *tx).await.unwrap_err();
         assert_eq!(error.as_database_error().unwrap().code().as_deref(), Some("42501"), "{statement}");
     }
@@ -224,7 +245,7 @@ async fn records_cannot_reference_another_organization(pool: PgPool) {
     let other = seed(&pool, "other").await;
     let mut conn = app(&pool).await;
     let mut tx = conn.begin().await.unwrap();
-    set(&mut tx, "app.organization_id", &mine.id.to_string()).await;
+    act_as(&mut tx, &mine).await;
     let error =
         sqlx::query("insert into membership_center (organization_id, membership_id, center_id) values ($1, $2, $3)")
             .bind(mine.id)
@@ -242,7 +263,76 @@ async fn people_outside_the_organization_are_invisible(pool: PgPool) {
     seed(&pool, "other").await;
     let mut conn = app(&pool).await;
     let mut tx = conn.begin().await.unwrap();
-    set(&mut tx, "app.organization_id", &mine.id.to_string()).await;
+    act_as(&mut tx, &mine).await;
     let people: Vec<Uuid> = sqlx::query_scalar("select id from app_user").fetch_all(&mut *tx).await.unwrap();
     assert_eq!(people, [mine.user]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn credentials_and_sessions_belong_to_one_person(pool: PgPool) {
+    let mine = seed(&pool, "mine").await;
+    let other = seed(&pool, "other").await;
+    for user in [mine.user, other.user] {
+        sqlx::query("insert into user_credential (user_id, password_hash) values ($1, 'x')")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "insert into session (token_hash, user_id, expires_at) values (sha256($1), $2, now() + interval '1 day')",
+        )
+        .bind(user.as_bytes().as_slice())
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut conn = app(&pool).await;
+    for (table, column) in [("user_credential", "password_hash"), ("session", "expires_at")] {
+        let mut tx = conn.begin().await.unwrap();
+        act_as(&mut tx, &mine).await;
+        let seen: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!("select user_id from {table}")))
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(seen, [mine.user], "{table}");
+        let changed = sqlx::query(AssertSqlSafe(format!("update {table} set {column} = {column}")))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1, "{table}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn attempts_of_other_people_are_out_of_reach(pool: PgPool) {
+    let mut conn = app(&pool).await;
+    for statement in ["select 1 from login_attempt", "update login_attempt set outcome = 'succeeded'"] {
+        let error = sqlx::query(statement).execute(&mut conn).await.unwrap_err();
+        assert_eq!(error.as_database_error().unwrap().code().as_deref(), Some("42501"), "{statement}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_server_refuses_roles_that_could_see_everything(pool: PgPool) {
+    assert!(db::check_role(&pool).await.is_err(), "the owner");
+    let suffix = Uuid::now_v7().simple().to_string();
+    let (owner, safe, heir) = (format!("owner_{suffix}"), format!("safe_{suffix}"), format!("heir_{suffix}"));
+    for statement in [
+        format!("create role {owner} nologin"),
+        format!("create table owned (organization_id uuid); alter table owned owner to {owner}"),
+        format!("create role {safe} login password 'x' in role {APP_ROLE}"),
+        format!("create role {heir} login password 'x' in role {APP_ROLE}, {owner}"),
+    ] {
+        sqlx::raw_sql(AssertSqlSafe(statement)).execute(&pool).await.unwrap();
+    }
+    for (role, accepted) in [(&safe, true), (&heir, false)] {
+        let options = (*pool.connect_options()).clone().username(role).password("x");
+        let login = PgPoolOptions::new().max_connections(1).connect_with(options).await.unwrap();
+        assert_eq!(db::check_role(&login).await.is_ok(), accepted, "{role}");
+        login.close().await;
+    }
+    for statement in ["drop table owned".to_owned(), format!("drop role {heir}, {safe}, {owner}")] {
+        sqlx::raw_sql(AssertSqlSafe(statement)).execute(&pool).await.unwrap();
+    }
 }

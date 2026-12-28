@@ -160,3 +160,67 @@ async fn changes_need_the_application_header(pool: PgPool) {
     let mut client = Client::new(&pool).await;
     client.send(Request::post("/api/auth/logout"), Body::from("{}")).await.fails(StatusCode::FORBIDDEN, "forbidden");
 }
+
+/// Failures stored directly, because hashing thousands of passwords would take minutes.
+async fn failures(pool: &PgPool, count: i32, subject: &str, address: &str) {
+    sqlx::query(
+        "insert into login_attempt (id, kind, subject, ip)
+         select gen_random_uuid(), 'password', replace($2, '#', n::text), replace($3, '#', n::text)::inet
+         from generate_series(1, $1) n",
+    )
+    .bind(count)
+    .bind(subject)
+    .bind(address)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn one_address_cannot_try_many_people(pool: PgPool) {
+    person(&pool, "Norte", "ana@example.test", "field").await;
+    let mut client = Client::new(&pool).await;
+    failures(&pool, 99, "p#@example.test", "10.0.0.1").await;
+    client.login("ana@example.test", PASSWORD).await.read::<Me>();
+    failures(&pool, 1, "q#@example.test", "10.0.0.1").await;
+    client.login("ana@example.test", PASSWORD).await.fails(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn many_addresses_cannot_try_one_person_or_lock_them_out(pool: PgPool) {
+    person(&pool, "Norte", "ana@example.test", "field").await;
+    let mut ana = Client::new(&pool).await;
+    ana.login("ana@example.test", PASSWORD).await.read::<Me>();
+    failures(&pool, 50, "ana@example.test", "10.1.0.#").await;
+
+    let mut stranger = Client::new(&pool).await;
+    stranger.ip = [10, 2, 0, 1].into();
+    stranger.login("ana@example.test", PASSWORD).await.fails(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+    ana.login("ana@example.test", PASSWORD).await.read::<Me>();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn guessing_codes_is_limited(pool: PgPool) {
+    person(&pool, "Norte", "ana@example.test", "admin").await;
+    let mut client = Client::new(&pool).await;
+    client.login("ana@example.test", PASSWORD).await.read::<Me>();
+    let enrollment: Enrollment = client.post("/api/auth/totp/enroll", json!({})).await.read();
+    for _ in 0..5 {
+        client.post("/api/auth/totp", json!({ "code": "nada" })).await.fails(StatusCode::UNAUTHORIZED, "invalid_code");
+    }
+    client
+        .post("/api/auth/totp", json!({ "code": code(&enrollment, 0) }))
+        .await
+        .fails(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_forged_address_does_not_escape_the_limit(pool: PgPool) {
+    person(&pool, "Norte", "ana@example.test", "field").await;
+    failures(&pool, 5, "ana@example.test", "198.51.100.9").await;
+    let mut client = Client::connect(&pool, true).await;
+    client.forwarded = Some("192.0.2.1, 198.51.100.9".to_owned());
+    client.login("ana@example.test", PASSWORD).await.fails(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts");
+    client.forwarded = Some("198.51.100.9, 192.0.2.1".to_owned());
+    client.login("ana@example.test", PASSWORD).await.read::<Me>();
+}

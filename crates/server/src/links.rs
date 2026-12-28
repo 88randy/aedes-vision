@@ -95,7 +95,7 @@ impl Link {
 
 /// Acts as the person to see all of their organizations. The caller restores the identity.
 pub async fn belongs_elsewhere(conn: &mut PgConnection, user: Uuid, organization: Uuid) -> Result<bool> {
-    db::identify(conn, user, Some(organization)).await?;
+    db::identify(conn, user, None).await?;
     Ok(sqlx::query_scalar(
         "select exists (select 1 from membership where user_id = $1 and organization_id <> $2 and is_active)",
     )
@@ -135,6 +135,7 @@ async fn accept(
             Some(user) => (None, join_existing(&mut tx, &link, user, session?).await?),
         },
     };
+    db::identify(&mut tx, me.id, Some(link.organization)).await?;
     sqlx::query("update access_link set used_at = now() where id = $1").bind(link.id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(match cookie {
@@ -183,6 +184,8 @@ async fn join_existing(conn: &mut PgConnection, link: &Link, user: Uuid, mut ses
     }
     db::identify(conn, user, Some(link.organization)).await?;
     join(conn, link, user).await?;
+    // Outside the organization, to see all the ones the person belongs to.
+    db::identify(conn, user, None).await?;
     // Becoming an admin can require the second factor from now on.
     session = Session::load(conn, user, session.token_hash).await?;
     auth::activate(conn, &session, link.organization).await?;
@@ -218,6 +221,7 @@ async fn recover(
     if belongs_elsewhere(conn, user, link.organization).await? {
         return Err(ApiError::Conflict("belongs_elsewhere"));
     }
+    db::identify(conn, user, Some(link.organization)).await?;
     sqlx::query(
         "update user_credential set password_hash = $2, totp_secret = null, totp_confirmed_at = null
          where user_id = $1",

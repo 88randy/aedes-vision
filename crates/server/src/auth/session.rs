@@ -152,6 +152,16 @@ impl FromRequestParts<App> for Member {
 #[derive(Clone, Copy)]
 pub struct ClientIp(pub IpAddr);
 
+impl ClientIp {
+    /// One IPv6 customer controls at least a /64, so the whole network counts as one place.
+    fn new(ip: IpAddr) -> Self {
+        Self(match ip.to_canonical() {
+            IpAddr::V6(v6) => IpAddr::V6((v6.to_bits() & !u128::from(u64::MAX)).into()),
+            v4 => v4,
+        })
+    }
+}
+
 impl FromRequestParts<App> for ClientIp {
     type Rejection = ApiError;
 
@@ -164,10 +174,29 @@ impl FromRequestParts<App> for ClientIp {
                 .and_then(|value| value.rsplit(',').next())
                 .and_then(|value| value.trim().parse().ok())
             {
-                return Ok(Self(ip));
+                return Ok(Self::new(ip));
             }
         }
         let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().ok_or(ApiError::Internal("client address"))?;
-        Ok(Self(peer.0.ip()))
+        Ok(Self::new(peer.0.ip()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+
+    use super::ClientIp;
+
+    #[test]
+    fn addresses_of_one_customer_count_as_one() {
+        for (given, expected) in [
+            ("203.0.113.7", "203.0.113.7"),
+            ("::ffff:203.0.113.7", "203.0.113.7"),
+            ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::"),
+        ] {
+            let given: Result<IpAddr, _> = given.parse();
+            assert_eq!(given.map(|ip| ClientIp::new(ip).0.to_string()), Ok(expected.to_owned()));
+        }
     }
 }

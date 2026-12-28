@@ -58,12 +58,13 @@ async fn serve() -> Outcome {
         .connect(&required("DATABASE_URL")?)
         .await?;
     db::check_role(&pool).await?;
-    let app = App::new(
-        pool,
-        secret_key(&required("SECRET_KEY")?)?,
-        enabled("SECURE_COOKIES", true)?,
-        enabled("BEHIND_PROXY", false)?,
-    );
+    let secure_cookies = enabled("SECURE_COOKIES", true)?;
+    if secure_cookies {
+        // HTTPS means a proxy. Guessing wrong would make every person share one attempt limit.
+        required("BEHIND_PROXY")?;
+    }
+    let behind_proxy = enabled("BEHIND_PROXY", false)?;
+    let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy);
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     let listener = tokio::net::TcpListener::bind(&address).await?;
