@@ -736,6 +736,7 @@ h1.code {
 .frame {
   height: clamp(280px, 58dvh, 900px);
   overflow: auto;
+  scrollbar-gutter: stable;
   background: var(--hover);
   border-radius: var(--radius);
   touch-action: pan-x pan-y;
@@ -756,6 +757,14 @@ h1.code {
   stroke: #ffd21f;
   paint-order: stroke;
   filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
+}
+
+.loading {
+  position: absolute;
+  inset: 16px auto auto 16px;
+  padding: 4px 16px;
+  background: var(--surface);
+  border-radius: var(--radius);
 }
 
 .zoom {

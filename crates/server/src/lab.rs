@@ -2,12 +2,12 @@
 
 use aedes_domain::{
     access::Role,
-    lab::{Bag, EggCount, MAX_MARKS, MAX_PHOTO_BYTES, Mark, NewCount, PendingBag, Photo},
+    lab::{Bag, EggCount, MAX_MARKS, Mark, NewCount, PendingBag, Photo},
     text,
 };
 use axum::{
     Json, Router,
-    body::Bytes,
+    body::Body,
     extract::{DefaultBodyLimit, Path, Query, State},
     http::header,
     response::IntoResponse,
@@ -31,13 +31,14 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/lab/bags", get(pending))
         .route("/lab/bags/{code}/receive", post(receive))
+        .route("/lab/visits/{id}/return", post(give_back))
+        .route("/lab/visits/{id}/photos", post(add_photo))
         .route("/lab/photos/{id}", get(photo))
-        .route("/lab/counts", post(count))
 }
 
-/// Apart because a photo is larger than any other request.
-pub fn photo_route() -> Router<App> {
-    Router::new().route("/lab/visits/{id}/photos", post(add_photo)).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES))
+/// Apart because thousands of marks are larger than any other form.
+pub fn count_route() -> Router<App> {
+    Router::new().route("/lab/counts", post(count)).layer(DefaultBodyLimit::max(256 * 1024))
 }
 
 #[derive(Deserialize)]
@@ -180,15 +181,27 @@ async fn add_photo(
     State(app): State<App>,
     member: Member,
     Path(visit): Path<Uuid>,
-    original: Bytes,
+    upload: Body,
 ) -> Result<Json<Photo>> {
     member.require(COUNTERS)?;
     let mut tx = member.begin(&app).await?;
     require_received(&member, &mut tx, visit).await?;
     // Nothing stays open in the database while the photo is drawn and stored.
     tx.commit().await?;
-    let photo = app.photos.save(member.organization, original).await?;
-    let mut tx = member.begin(&app).await?;
+    // Apart from the request, so losing the connection halfway does not leave a file without its record.
+    let saved = tokio::spawn(async move {
+        let photo = app.photos.save(member.organization, upload).await?;
+        let recorded = record_photo(&app, &member, visit, &photo).await;
+        if recorded.is_err() {
+            app.photos.forget(member.organization, photo.id).await;
+        }
+        recorded.map(|()| photo)
+    });
+    saved.await.map_err(|_| ApiError::Internal("photo"))?.map(Json)
+}
+
+async fn record_photo(app: &App, member: &Member, visit: Uuid, photo: &Photo) -> Result<()> {
+    let mut tx = member.begin(app).await?;
     sqlx::query(
         "insert into photo (id, organization_id, visit_id, width, height, created_by) values ($1, $2, $3, $4, $5, $6)",
     )
@@ -201,7 +214,27 @@ async fn add_photo(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(photo))
+    Ok(())
+}
+
+/// Undoes a reception made with the wrong code, before there is any work on the bag.
+async fn give_back(State(app): State<App>, member: Member, Path(visit): Path<Uuid>) -> Result<Json<()>> {
+    member.require(COUNTERS)?;
+    let mut tx = member.begin(&app).await?;
+    require_received(&member, &mut tx, visit).await?;
+    let undone = sqlx::query(
+        "delete from bag_receipt r where r.visit_id = $1
+         and not exists (select 1 from photo p where p.visit_id = r.visit_id)",
+    )
+    .bind(visit)
+    .execute(&mut *tx)
+    .await?;
+    if undone.rows_affected() == 0 {
+        return Err(ApiError::Conflict("already_started"));
+    }
+    db::audit(&mut tx, Some(member.organization), member.user, "bag_returned").await?;
+    tx.commit().await?;
+    Ok(Json(()))
 }
 
 async fn photo(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<impl IntoResponse> {
@@ -234,6 +267,24 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     if new.marks.iter().any(|m| !(0..=width).contains(&m.x) || !(0..=height).contains(&m.y)) {
         return Err(ApiError::Invalid("invalid_mark"));
     }
+    let xs: Vec<i32> = new.marks.iter().map(|m| m.x).collect();
+    let ys: Vec<i32> = new.marks.iter().map(|m| m.y).collect();
+    // The answer to the first try can get lost.
+    let repeated: bool = sqlx::query_scalar(
+        "select exists (select 1 from egg_count where visit_id = $1 and photo_id = $2 and mark_x = $3 and mark_y = $4
+                        and counted_by = $5 and voided_at is null and id is distinct from $6)",
+    )
+    .bind(new.visit_id)
+    .bind(new.photo_id)
+    .bind(&xs)
+    .bind(&ys)
+    .bind(member.membership)
+    .bind(new.corrects.as_ref().map(|c| c.count_id))
+    .fetch_one(&mut *tx)
+    .await?;
+    if repeated {
+        return Ok(Json(()));
+    }
     if let Some(correction) = &new.corrects {
         let reason = correction.reason.trim();
         if !(3..=300).contains(&reason.chars().count()) {
@@ -262,8 +313,8 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     .bind(member.organization)
     .bind(new.visit_id)
     .bind(new.photo_id)
-    .bind(new.marks.iter().map(|m| m.x).collect::<Vec<_>>())
-    .bind(new.marks.iter().map(|m| m.y).collect::<Vec<_>>())
+    .bind(xs)
+    .bind(ys)
     .bind(member.membership)
     .execute(&mut *tx)
     .await

@@ -4,10 +4,10 @@ use aedes_domain::lab::{Bag, Correction, EggCount, Mark, NewCount, Photo};
 use leptos::{ev, prelude::*};
 use uuid::Uuid;
 
-use super::marks::{Marks, PhotoMarks};
+use super::marks::{Loading, Marks, PhotoMarks};
 use crate::{
     api, dates,
-    parts::{Sending, TextField, count, work},
+    parts::{Check, Sending, TextField, count, work},
 };
 
 fn eggs(marks: usize) -> String {
@@ -15,59 +15,85 @@ fn eggs(marks: usize) -> String {
 }
 
 /// Marks not saved yet, kept in this browser in case the page closes.
-#[derive(Clone, Copy)]
-struct Draft(Uuid);
+#[derive(Clone)]
+struct Draft(String);
 
 impl Draft {
-    fn key(self) -> String {
-        format!("marks:{}", self.0)
+    /// The marks of a new count are not those of its correction.
+    fn new(photo: Uuid, corrects: Option<Uuid>) -> Self {
+        Self(format!("marks:{photo}:{}", corrects.map(|id| id.to_string()).unwrap_or_default()))
     }
 
-    fn read(self) -> Option<Vec<Mark>> {
-        let text = window().local_storage().ok()??.get_item(&self.key()).ok()??;
+    fn read(&self) -> Option<Vec<Mark>> {
+        let text = window().local_storage().ok()??.get_item(&self.0).ok()??;
         serde_json::from_str(&text).ok()
     }
 
-    fn write(self, marks: &[Mark]) {
+    fn write(&self, marks: &[Mark]) {
         if let (Ok(Some(storage)), Ok(text)) = (window().local_storage(), serde_json::to_string(marks)) {
-            let _ = storage.set_item(&self.key(), &text);
+            let _ = storage.set_item(&self.0, &text);
         }
     }
 
-    fn forget(self) {
+    fn forget(&self) {
         if let Ok(Some(storage)) = window().local_storage() {
-            let _ = storage.remove_item(&self.key());
+            let _ = storage.remove_item(&self.0);
         }
     }
+}
+
+/// Barcode readers type a whole code at once. Here that would change the bag on screen.
+fn watch_scanner(found: impl Fn() + 'static) {
+    let (last, typed) = (StoredValue::new(0.0), StoredValue::new(0));
+    let listener = window_event_listener(ev::keydown, move |event| {
+        let is_fast = event.time_stamp() - last.get_value() < 40.0;
+        last.set_value(event.time_stamp());
+        if event.key().chars().count() == 1 {
+            typed.set_value(if is_fast { typed.get_value() + 1 } else { 1 });
+        } else if event.key() == "Enter" {
+            if is_fast && typed.get_value() >= 5 {
+                event.prevent_default();
+                found();
+            }
+            typed.set_value(0);
+        }
+    });
+    on_cleanup(move || listener.remove());
 }
 
 #[component]
 pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
     let valid = bag.counts.iter().find(|c| c.void_reason.is_none()).cloned();
+    let first_photo = bag.photo.as_ref().map(|p| p.id);
     let photo = RwSignal::new(bag.photo.clone());
     let correcting = RwSignal::new(false);
+    let scanned = RwSignal::new(false);
+    watch_scanner(move || scanned.set(true));
     let field = if bag.has_eggs { "con huevos" } else { "sin huevos" };
     let about = format!("Recolectada {} por {}. En campo: {field}.", dates::moment(bag.collected_at), bag.collected_by);
     let history = (!bag.counts.is_empty()).then(|| view! { <History counts=bag.counts.clone() /> });
     let visit = bag.visit_id;
     let code = bag.code.clone();
+    let saw_eggs = bag.has_eggs;
     let main = move || {
         let code = code.clone();
         match (photo.get(), valid.clone()) {
-            (None, _) => view! { <AddPhoto visit photo /> }.into_any(),
+            (None, _) => view! { <AddPhoto visit photo /><NotThisBag visit code done /> }.into_any(),
             (Some(photo), Some(valid)) if !correcting.get() => {
-                let marks = Marks { list: RwSignal::new(valid.marks), changed: Callback::new(|()| {}) };
+                let marks = Marks::new(valid.marks);
                 view! {
                     <PhotoMarks photo marks can_change=false />
                     <div><button class="quiet" on:click=move |_| correcting.set(true)>"Corregir conteo"</button></div>
                 }
                 .into_any()
             }
-            (Some(taken), corrects) => view! {
-                <Marking visit code photo=taken corrects done />
-                {(!correcting.get()).then(|| view! { <AddPhoto visit photo again=true /> })}
+            (Some(taken), corrects) => {
+                // The marks of one photo mean nothing on another.
+                let before = corrects.as_ref().filter(|_| Some(taken.id) == first_photo);
+                let before = before.map(|c| c.marks.clone()).unwrap_or_default();
+                let corrects = corrects.map(|c| c.id);
+                view! { <Marking visit code photo=taken change_photo=photo before corrects saw_eggs done /> }.into_any()
             }
-            .into_any(),
         }
     };
     view! {
@@ -79,8 +105,28 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
             </div>
             <button class="quiet" on:click=move |_| done.run(String::new())>"Volver"</button>
         </header>
+        <Show when=move || scanned.get()>
+            <p class="problem" role="alert">"Guarda este conteo o vuelve antes de escanear otra bolsa."</p>
+        </Show>
         {main}
         {history}
+    }
+}
+
+/// A mistyped code receives a bag that is somewhere else.
+#[component]
+fn NotThisBag(visit: Uuid, code: String, done: Callback<String>) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let undo = move |_| {
+        let text = format!("{code} sigue como no recibida.");
+        let path = format!("/api/lab/visits/{visit}/return");
+        sending.run(async move { api::post::<()>(&path, &()).await }, move |()| done.run(text));
+    };
+    view! {
+        <div>
+            <button class="quiet" disabled=sending.busy on:click=undo>"No es esta bolsa"</button>
+            <p class="problem" role="alert">{sending.message}</p>
+        </div>
     }
 }
 
@@ -106,8 +152,22 @@ fn History(counts: Vec<EggCount>) -> impl IntoView {
 }
 
 #[component]
-fn AddPhoto(visit: Uuid, photo: RwSignal<Option<Photo>>, #[prop(optional)] again: bool) -> impl IntoView {
+fn AddPhoto(
+    visit: Uuid,
+    photo: RwSignal<Option<Photo>>,
+    /// Marks that would be lost.
+    #[prop(optional)]
+    marks: Option<Marks>,
+) -> impl IntoView {
     let sending = Sending::new(work().state);
+    let again = marks.is_some();
+    let ask = move |event: ev::MouseEvent| {
+        let lost = marks.map_or(0, |marks| marks.list.with_untracked(Vec::len));
+        let question = format!("Se perderán {}. ¿Usar otra foto?", count(lost, "marca", "marcas"));
+        if lost > 0 && !window().confirm_with_message(&question).unwrap_or(false) {
+            event.prevent_default();
+        }
+    };
     let choose = move |event: ev::Event| {
         let input: web_sys::HtmlInputElement = event_target(&event);
         let Some(file) = input.files().and_then(|files| files.get(0)) else { return };
@@ -128,6 +188,7 @@ fn AddPhoto(visit: Uuid, photo: RwSignal<Option<Photo>>, #[prop(optional)] again
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     disabled=sending.busy
+                    on:click=ask
                     on:change=choose
                 />
                 <span>{text}</span>
@@ -142,15 +203,28 @@ fn Marking(
     visit: Uuid,
     code: String,
     photo: Photo,
-    corrects: Option<EggCount>,
+    change_photo: RwSignal<Option<Photo>>,
+    before: Vec<Mark>,
+    corrects: Option<Uuid>,
+    saw_eggs: bool,
     done: Callback<String>,
 ) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let draft = Draft(photo.id);
+    let draft = Draft::new(photo.id, corrects);
     let reason = RwSignal::new(String::new());
-    let before = corrects.as_ref().map(|c| c.marks.clone()).unwrap_or_default();
-    let list = RwSignal::new(draft.read().unwrap_or(before));
-    let marks = Marks { list, changed: Callback::new(move |()| list.with_untracked(|marks| draft.write(marks))) };
+    let loading = RwSignal::new(Loading::Waiting);
+    let sure = RwSignal::new(false);
+    let recovered = draft.read().filter(|marks| *marks != before);
+    let was_recovered = RwSignal::new(recovered.is_some());
+    let marks = Marks::new(recovered.unwrap_or_else(|| before.clone()));
+    let list = marks.list;
+    let keep = draft.clone();
+    Effect::new(move |started: Option<()>| {
+        list.track();
+        if started.is_some() {
+            list.with_untracked(|marks| keep.write(marks));
+        }
+    });
     let undo = window_event_listener(ev::keydown, move |event| {
         // In a text field it undoes the text.
         let typing = event_target::<web_sys::Element>(&event).tag_name() == "INPUT";
@@ -160,37 +234,64 @@ fn Marking(
         }
     });
     on_cleanup(move || undo.remove());
+    let discard = move |_| {
+        marks.replace(before.clone());
+        was_recovered.set(false);
+    };
     let photo_id = photo.id;
-    let count_id = corrects.map(|c| c.id);
     let save = move |event: ev::SubmitEvent| {
         event.prevent_default();
         let marks = list.get_untracked();
         let text = format!("{code}: {} guardados.", eggs(marks.len()));
-        let text = if marks.is_empty() { format!("{code}: guardada sin huevos.") } else { text };
-        let corrects = count_id.map(|count_id| Correction { count_id, reason: reason.get_untracked() });
+        let text = match marks.len() {
+            0 => format!("{code}: guardada sin huevos."),
+            1 => format!("{code}: 1 huevo guardado."),
+            _ => text,
+        };
+        let corrects = corrects.map(|count_id| Correction { count_id, reason: reason.get_untracked() });
         let body = NewCount { visit_id: visit, photo_id, marks, corrects };
+        let draft = draft.clone();
         sending.run(async move { api::post::<()>("/api/lab/counts", &body).await }, move |()| {
             draft.forget();
             done.run(format!("{text} Escanea la siguiente."));
         });
     };
+    let is_empty = move || list.with(Vec::is_empty);
+    let ask_again = move || saw_eggs && is_empty();
     view! {
-        <PhotoMarks photo marks can_change=true />
+        <Show when=move || was_recovered.get()>
+            <p role="status">
+                "Recuperamos tus marcas sin guardar. "
+                <button class="quiet" on:click=discard.clone()>"Descartarlas"</button>
+            </p>
+        </Show>
+        <PhotoMarks photo marks can_change=true loading />
         <form class="stack" on:submit=save>
-            {count_id.map(|_| view! { <TextField label="Motivo de la corrección" value=reason /> })}
+            {corrects.map(|_| view! { <TextField label="Motivo de la corrección" value=reason /> })}
+            <Show when=ask_again>
+                <Check
+                    label="En campo vieron huevos, pero revisé la papeleta y no tiene"
+                    checked=sure
+                    change=Callback::new(move |on| sure.set(on))
+                />
+            </Show>
             <p class="message" role="alert">{sending.message}</p>
             <div class="total">
                 <output aria-live="polite">
                     <strong>{move || list.with(Vec::len)}</strong>
                     {move || if list.with(Vec::len) == 1 { " huevo" } else { " huevos" }}
                 </output>
-                <button type="button" class="quiet" disabled=move || list.with(Vec::is_empty) on:click=move |_| marks.undo()>
-                    "Quitar la última marca"
+                <button type="button" class="quiet" disabled=move || !marks.can_undo() on:click=move |_| marks.undo()>
+                    "Deshacer"
                 </button>
-                <button class="primary" disabled=sending.busy>
-                    {move || if list.with(Vec::is_empty) { "Guardar sin huevos" } else { "Guardar conteo" }}
+                <button
+                    class="primary"
+                    disabled=move || sending.busy.get() || loading.get() != Loading::Ready || (ask_again() && !sure.get())
+                >
+                    {move || if is_empty() { "Guardar sin huevos" } else { "Guardar conteo" }}
                 </button>
             </div>
         </form>
+        <AddPhoto visit photo=change_photo marks />
     }
 }

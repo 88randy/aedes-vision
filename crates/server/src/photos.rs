@@ -1,9 +1,9 @@
 //! Photos of paddles: cleaned before they are stored, in any S3-compatible service or a folder.
 
-use std::{io::Cursor, sync::Arc};
+use std::{io::Cursor, sync::Arc, time::Duration};
 
-use aedes_domain::lab::Photo;
-use axum::body::Bytes;
+use aedes_domain::lab::{MAX_PHOTO_BYTES, Photo};
+use axum::body::{Body, Bytes, to_bytes};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder};
 use object_store::{ObjectStore, ObjectStoreExt, PutPayload, path::Path};
 use tokio::sync::Semaphore;
@@ -11,8 +11,13 @@ use uuid::Uuid;
 
 use crate::error::{ApiError, Result};
 
-const MAX_SIDE: u32 = 12_000;
-const MAX_MEMORY: u64 = 400 * 1024 * 1024;
+/// Enough for the usual setting of any phone, and for a server with little memory.
+const MAX_PIXELS: u64 = 50_000_000;
+/// Four bytes for each pixel.
+const MAX_MEMORY: u64 = MAX_PIXELS * 4;
+/// Uploads that can wait in memory at once.
+const UPLOADS: usize = 4;
+const LONGEST_UPLOAD: Duration = Duration::from_secs(120);
 /// Eggs are half a millimeter long, so the detail matters more than the space.
 const QUALITY: u8 = 92;
 
@@ -22,11 +27,12 @@ pub struct Photos {
     folder: Path,
     /// An open photo needs hundreds of megabytes.
     turns: Arc<Semaphore>,
+    uploads: Arc<Semaphore>,
 }
 
 impl Photos {
     pub fn new(store: Arc<dyn ObjectStore>, folder: Path) -> Self {
-        Self { store, folder, turns: Arc::new(Semaphore::new(2)) }
+        Self { store, folder, turns: Arc::new(Semaphore::new(1)), uploads: Arc::new(Semaphore::new(UPLOADS)) }
     }
 
     /// `s3://bucket`, with the usual AWS variables, or `file:///folder`.
@@ -42,17 +48,30 @@ impl Photos {
         self.folder.clone().join(organization.to_string()).join(format!("{photo}.jpg"))
     }
 
-    pub async fn save(&self, organization: Uuid, original: Bytes) -> Result<Photo> {
+    /// Reads the request only when there is room for it.
+    pub async fn save(&self, organization: Uuid, upload: Body) -> Result<Photo> {
+        let _room = self.uploads.try_acquire().map_err(|_| ApiError::Conflict("busy"))?;
+        let original = tokio::time::timeout(LONGEST_UPLOAD, to_bytes(upload, MAX_PHOTO_BYTES))
+            .await
+            .map_err(|_| ApiError::Invalid("slow_upload"))?
+            .map_err(|_| ApiError::Invalid("photo_too_large"))?;
         let turn = self.turns.clone().acquire_owned().await.map_err(|_| ApiError::Internal("closed"))?;
         let cleaned = tokio::task::spawn_blocking(move || {
             let _turn = turn;
             clean(&original)
         });
         let (jpeg, width, height) =
-            cleaned.await.map_err(|_| ApiError::Internal("photo"))?.ok_or(ApiError::Invalid("invalid_photo"))?;
+            cleaned.await.map_err(|_| ApiError::Internal("photo"))?.map_err(ApiError::Invalid)?;
         let id = Uuid::now_v7();
         self.store.put(&self.path(organization, id), PutPayload::from(jpeg)).await.map_err(unavailable)?;
         Ok(Photo { id, width, height })
+    }
+
+    /// For a photo that no record points to.
+    pub async fn forget(&self, organization: Uuid, photo: Uuid) {
+        if let Err(error) = self.store.delete(&self.path(organization, photo)).await {
+            tracing::error!(%error, %photo, "photo without a record");
+        }
     }
 
     pub async fn read(&self, organization: Uuid, photo: Uuid) -> Result<Bytes> {
@@ -67,24 +86,29 @@ fn unavailable(error: object_store::Error) -> ApiError {
 }
 
 /// Draws the photo again, upright and without the place, date and device it carried.
-fn clean(original: &[u8]) -> Option<(Vec<u8>, i32, i32)> {
-    let mut reader = ImageReader::new(Cursor::new(original)).with_guessed_format().ok()?;
-    if !matches!(reader.format()?, ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP) {
-        return None;
+fn clean(original: &[u8]) -> std::result::Result<(Vec<u8>, i32, i32), &'static str> {
+    let unreadable = |_| "invalid_photo";
+    let mut reader = ImageReader::new(Cursor::new(original)).with_guessed_format().map_err(|_| "invalid_photo")?;
+    if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
+        return Err("invalid_photo");
     }
     let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_MEMORY);
     reader.limits(limits);
-    let mut decoder = reader.into_decoder().ok()?;
-    let orientation = decoder.orientation().ok()?;
-    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    let mut decoder = reader.into_decoder().map_err(unreadable)?;
+    // The limits above do not count the image itself.
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MAX_PIXELS || decoder.total_bytes() > MAX_MEMORY {
+        return Err("photo_too_large");
+    }
+    let orientation = decoder.orientation().map_err(unreadable)?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
     image.apply_orientation(orientation);
     let image = image.into_rgb8();
     let mut jpeg = Vec::new();
-    JpegEncoder::new_with_quality(&mut jpeg, QUALITY).encode_image(&image).ok()?;
-    Some((jpeg, image.width().try_into().ok()?, image.height().try_into().ok()?))
+    JpegEncoder::new_with_quality(&mut jpeg, QUALITY).encode_image(&image).map_err(unreadable)?;
+    // Neither side reaches the limit of the number.
+    Ok((jpeg, image.width().cast_signed(), image.height().cast_signed()))
 }
 
 #[cfg(test)]
@@ -116,11 +140,12 @@ mod tests {
 
     #[test]
     fn what_is_not_a_photo_is_refused() {
-        assert!(clean(b"<svg xmlns='http://www.w3.org/2000/svg'/>").is_none());
-        assert!(clean(&with_exif()[..60]).is_none());
+        for wrong in [&b"<svg xmlns='http://www.w3.org/2000/svg'/>"[..], &with_exif()[..60]] {
+            assert_eq!(clean(wrong), Err("invalid_photo"));
+        }
         // A small file that says it is enormous.
         let mut png = Vec::new();
-        DynamicImage::new_luma8(MAX_SIDE + 1, 1).write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
-        assert!(clean(&png).is_none());
+        DynamicImage::new_luma8(10_000, 5_001).write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        assert_eq!(clean(&png), Err("photo_too_large"));
     }
 }
