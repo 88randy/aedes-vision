@@ -11,4 +11,4 @@ node_modules
 /crates/mobile/gen/schemas/
 /deploy/*.env
 /deploy/files
-/deploy/version
+/deploy/.env

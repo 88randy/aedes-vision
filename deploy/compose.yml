@@ -6,7 +6,7 @@ services:
   server:
     image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
     restart: unless-stopped
-    env_file: server.env
+    env_file: [{ path: server.env, format: raw }]
     volumes: ["./files:/files:ro"]
     read_only: true
     cap_drop: [ALL]
@@ -20,7 +20,7 @@ services:
   owner:
     image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
     profiles: [owner]
-    env_file: owner.env
+    env_file: [{ path: owner.env, format: raw }]
     command: migrate
     read_only: true
     cap_drop: [ALL]
@@ -31,10 +31,15 @@ services:
     environment: { SITE: "${SITE:?}" }
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - certificates:/data
     depends_on: [server]
     logging: *logging
+
+# With IPv6, so the server sees the address of each visitor and not the one of Docker.
+networks:
+  default:
+    enable_ipv6: ${IPV6:-true}
 
 volumes:
   certificates:

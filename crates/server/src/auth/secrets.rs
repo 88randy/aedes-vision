@@ -18,7 +18,8 @@ use uuid::Uuid;
 use crate::error::{ApiError, Result};
 
 /// Each hash uses about 19 MiB, so a burst of sign-ins waits instead of exhausting memory.
-static HASHING: Semaphore = Semaphore::const_new(4);
+static HASHING: Semaphore = Semaphore::const_new(HASHES);
+const HASHES: usize = 4;
 
 /// Compared when the email is unknown, so both cases take the same time.
 static UNKNOWN: LazyLock<String> = LazyLock::new(|| hash("unknown person").unwrap_or_default());
@@ -131,14 +132,12 @@ mod tests {
     #[tokio::test]
     async fn disconnecting_does_not_free_the_hashing_limit() {
         let (finish, wait) = std::sync::mpsc::channel::<()>();
-        let before = HASHING.available_permits();
-        let task = tokio::spawn(blocking(move || wait.recv().is_ok()));
-        while HASHING.available_permits() == before {
-            tokio::task::yield_now().await;
-        }
+        let (start, started) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(blocking(move || start.send(()).is_ok() && wait.recv().is_ok()));
+        started.await.unwrap();
         task.abort();
         assert!(task.await.is_err());
-        assert!(HASHING.available_permits() < before, "the work still runs, so it still counts");
+        assert!(HASHING.available_permits() < HASHES, "the work still runs, so it still counts");
         assert!(finish.send(()).is_ok());
     }
 }

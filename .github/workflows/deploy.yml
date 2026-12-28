@@ -40,7 +40,7 @@ jobs:
       - name: Deploy
         run: |
           gh release download "v$VERSION" --pattern aedes-vision.apk --dir .
-          scp deploy/compose.yml deploy/Caddyfile deploy/deploy.sh production:aedes-vision/
+          scp -r deploy/compose.yml deploy/caddy deploy/deploy.sh production:aedes-vision/
           ssh production "cd aedes-vision && ./deploy.sh $VERSION"
           # The phone app arrives after the server that understands it.
           scp aedes-vision.apk production:aedes-vision/files/new.apk

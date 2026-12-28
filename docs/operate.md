@@ -36,6 +36,8 @@ Run `chmod 600 *.env`. Allow only this machine to connect to the database.
 | `release`    | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` |               |
 | `production` | `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`                 | `DEPLOY_HOST` |
 
+Limit both environments to tags `v*` and the `main` branch, and ask for an approval, because the repository is public.
+
 Create the key of the phone app once. Keep the file and its password in two safe places: without them, phones cannot update the app and lose their unsent visits when it is installed again.
 
 ```sh
@@ -48,7 +50,7 @@ base64 -w0 aedes-vision.jks   # ANDROID_KEYSTORE_BASE64
 **6. First organization.** On the machine:
 
 ```sh
-cd ~/aedes-vision && export VERSION=$(cat version)
+cd ~/aedes-vision
 docker compose run --rm -T owner create-admin "Organization" ana@example.org "Ana" < password.txt && rm password.txt
 ```
 
@@ -81,16 +83,17 @@ It is served without signing in, and contains only public data from OpenStreetMa
 - **Photos.** Bucket versioning.
 - **`SECRET_KEY`** and the key of the phone app, outside the machine.
 
-To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DATABASE_URL`, and run `./deploy.sh` with the same version. In another PostgreSQL server, create the two roles first. Rehearse it twice a year.
+To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DATABASE_URL`, and run `./deploy.sh` with the same version. In another PostgreSQL server, create the two roles first. When the owner has another name, use `pg_restore --no-owner --role NEW_OWNER`. Always add `--exit-on-error`. Rehearse it twice a year.
 
 ## When something happens
 
-| Situation                                                          | What to do                                                                               |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Someone forgot their password                                      | An admin creates a new link in Organización, Personas                                    |
-| That person belongs to several organizations, or is the only admin | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`         |
-| A phone was lost                                                   | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                     |
-| The site does not answer                                           | `docker compose ps` and `docker compose logs server`. `/health` also checks the database |
-| Logs                                                               | `docker compose logs`, up to 100 MB for each service, without passwords or codes         |
+| Situation                                                          | What to do                                                                                                      |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Someone forgot their password                                      | An admin creates a new link in Organización, Personas                                                           |
+| That person belongs to several organizations, or is the only admin | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`                                |
+| A phone was lost                                                   | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                                            |
+| The site does not answer                                           | `docker compose ps` and `docker compose logs server`. `/health` also checks the database                        |
+| Everyone is told to wait before signing in                         | The server sees all visitors with one address. Remove the AAAA record of the domain, or fix IPv6 on the machine |
+| Logs                                                               | `docker compose logs`, up to 100 MB for each service, without passwords or codes                                |
 
 Routes are deleted after the days that each organization chooses in Ajustes, 90 at first. Copies of the database keep them until those copies expire.

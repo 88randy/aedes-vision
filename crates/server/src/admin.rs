@@ -10,6 +10,14 @@ use crate::{
     error::{ApiError, Result},
 };
 
+/// The database can be ahead when someone goes back to an earlier version of the server.
+pub async fn migrate(pool: &PgPool) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut migrations = sqlx::migrate!("../../migrations");
+    migrations.set_ignore_missing(true);
+    migrations.run(pool).await?;
+    Ok(())
+}
+
 /// For people of several organizations, whose admins may not take over the account. They set up the second factor again.
 pub async fn reset_password(pool: &PgPool, email: &str, password: &str) -> Result<()> {
     let hash = new_password(password).await?;

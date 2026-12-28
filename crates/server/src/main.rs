@@ -130,8 +130,7 @@ async fn owner() -> Result<sqlx::PgPool, Box<dyn Error>> {
 }
 
 async fn migrate() -> Outcome {
-    sqlx::migrate!("../../migrations").run(&owner().await?).await?;
-    Ok(())
+    admin::migrate(&owner().await?).await
 }
 
 fn password() -> std::io::Result<String> {

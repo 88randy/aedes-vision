@@ -22,6 +22,9 @@ pub async fn keep_clean(app: App) {
 pub async fn clean(pool: &PgPool) -> sqlx::Result<()> {
     sqlx::query("select forget_old_sessions()").execute(pool).await?;
     let organizations: Vec<Uuid> = sqlx::query_scalar("select organization_ids()").fetch_all(pool).await?;
+    if organizations.is_empty() {
+        tracing::warn!("no organizations to clean");
+    }
     for organization in organizations {
         let mut tx = db::begin(pool, Uuid::nil(), Some(organization)).await?;
         let deleted = sqlx::query(
