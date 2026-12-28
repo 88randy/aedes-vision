@@ -8,7 +8,7 @@ use aedes_domain::{
 use axum::{
     Json, Router,
     body::Body,
-    extract::{DefaultBodyLimit, Path, Query, State},
+    extract::{Path, Query, State},
     http::header,
     response::IntoResponse,
     routing::{get, post},
@@ -32,13 +32,13 @@ pub fn routes() -> Router<App> {
         .route("/lab/bags", get(pending))
         .route("/lab/bags/{code}/receive", post(receive))
         .route("/lab/visits/{id}/return", post(give_back))
-        .route("/lab/visits/{id}/photos", post(add_photo))
         .route("/lab/photos/{id}", get(photo))
+        .route("/lab/counts", post(count))
 }
 
-/// Apart because thousands of marks are larger than any other form.
-pub fn count_route() -> Router<App> {
-    Router::new().route("/lab/counts", post(count)).layer(DefaultBodyLimit::max(256 * 1024))
+/// Apart because a photo is larger than any other request. Its limit is where it is read.
+pub fn photo_route() -> Router<App> {
+    Router::new().route("/lab/visits/{id}/photos", post(add_photo))
 }
 
 #[derive(Deserialize)]

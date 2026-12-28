@@ -30,6 +30,18 @@ fn png() -> Vec<u8> {
     png
 }
 
+/// Almost 4 MB, like the ones of a phone. Noise does not compress.
+fn large_png() -> Vec<u8> {
+    let mut state = 1u32;
+    let noise = image::RgbImage::from_fn(1200, 1000, |_, _| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgb([(state >> 8) as u8, (state >> 16) as u8, (state >> 24) as u8])
+    });
+    let mut png = Vec::new();
+    noise.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+    png
+}
+
 async fn upload(client: &mut Client, visit: Uuid, body: Vec<u8>) -> common::Reply {
     let path = format!("/api/lab/visits/{visit}/photos");
     client.send(Request::post(path).header("x-aedes", "1"), Body::from(body)).await
@@ -67,6 +79,10 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
     assert!(!lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
     upload(&mut lab, opened.visit_id, png()).await.fails(StatusCode::NOT_FOUND, "not_found");
     lab.post("/api/lab/bags/B-1/receive", json!({})).await.read::<Bag>();
+    let large = large_png();
+    assert!(large.len() > 3_000_000);
+    let taken: Photo = upload(&mut lab, opened.visit_id, large).await.read();
+    assert_eq!((taken.width, taken.height), (1200, 1000));
     let photo: Photo = upload(&mut lab, opened.visit_id, png()).await.read();
     lab.post(&undo, json!({})).await.fails(StatusCode::CONFLICT, "already_started");
     assert_eq!((photo.width, photo.height), (40, 20));
