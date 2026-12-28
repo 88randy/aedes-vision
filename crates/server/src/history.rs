@@ -42,7 +42,7 @@ struct VisitRow {
     result: String,
     has_eggs: Option<bool>,
     meters: Option<f64>,
-    device_time: OffsetDateTime,
+    happened_at: OffsetDateTime,
     person: String,
     due_on: Option<Date>,
     assigned_at: Option<OffsetDateTime>,
@@ -62,8 +62,8 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
     let code = text::code(&code).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
     let visits: Vec<VisitRow> = sqlx::query_as(
-        "select v.id, p.code, p.name, v.bag_code, v.result::text, v.has_eggs, v.device_time, person.name as person,
-                distance_m(v.latitude, v.longitude, p.latitude, p.longitude) as meters,
+        "select v.id, p.code, p.name, v.bag_code, v.result::text, v.has_eggs, v.happened_at, person.name as person,
+                v.distance_m as meters,
                 a.due_on, a.created_at as assigned_at, planner.display_name as assigned_by,
                 assignee.name as assigned_to, r.received_at, receiver.name as received_by,
                 v.voided_at, voider.name as voided_by, v.void_reason,
@@ -78,9 +78,11 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
          left join bag_receipt r on r.visit_id = v.id
          left join person receiver on receiver.id = r.received_by
          left join person voider on voider.id = v.voided_by
-         where (v.bag_code = $1 or p.code = $1)
+         where v.id in (select id from visit where bag_code = $1
+                        union all
+                        select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1)
            and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
-         order by v.device_time desc, v.id limit 50",
+         order by v.happened_at desc, v.id limit 50",
     )
     .bind(&code)
     .bind(member.role.covers_every_center())
@@ -148,7 +150,7 @@ impl VisitRow {
             ("closed", _) => What::Closed { meters },
             _ => What::Damaged { meters },
         };
-        before.push(Step { at: self.device_time, person_name: self.person, what });
+        before.push(Step { at: self.happened_at, person_name: self.person, what });
         let mut after = later;
         if let (Some(at), Some(person_name)) = (self.received_at, self.received_by) {
             after.push(Step { at, person_name, what: What::Received });
@@ -191,15 +193,25 @@ async fn workdays(
     let rows: Vec<(Uuid, String, OffsetDateTime, Option<OffsetDateTime>, bool, i64)> = sqlx::query_as(
         "select w.id, person.name, w.started_at, w.ended_at,
                 w.ended_at is null and w.started_at > now() - make_interval(secs => $3),
-                (select count(*) from visit v where v.workday_id = w.id and v.voided_at is null)
-         from workday w join person on person.id = w.membership_id
-         where w.started_at > $2::date - 2 and w.started_at < $2::date + 2 and app_day(w.started_at) = $2
-           and exists (select 1 from membership_center mc where mc.membership_id = w.membership_id and mc.center_id = $1)
+                (select count(*) from visit v where v.workday_id = w.id and v.center_id = $1 and v.voided_at is null)
+         from organization o
+         join workday w on w.organization_id = o.organization_id
+          and w.started_at >= $2::date::timestamp at time zone o.time_zone
+          and w.started_at < ($2::date + 1)::timestamp at time zone o.time_zone
+         join person on person.id = w.membership_id
+         -- The visits say where the person worked. Without them, the centers of today.
+         where exists (select 1 from visit v where v.workday_id = w.id and v.center_id = $1)
+            or (not exists (select 1 from visit v where v.workday_id = w.id)
+                and (exists (select 1 from membership_center mc
+                             where mc.membership_id = w.membership_id and mc.center_id = $1)
+                     or ($4 and not exists (select 1 from membership_center mc
+                                            where mc.membership_id = w.membership_id))))
          order by w.started_at, w.id",
     )
     .bind(center_id)
     .bind(on)
     .bind(LONGEST_WORKDAY.as_seconds_f64())
+    .bind(member.role.covers_every_center())
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(
@@ -221,35 +233,47 @@ type StopRow = (Uuid, String, String, OffsetDateTime, Option<f64>, Option<f64>);
 async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<WorkdayRoute>> {
     member.require(READERS)?;
     let mut tx = member.begin(&app).await?;
-    let visible: bool = sqlx::query_scalar(
-        "select exists (select 1 from workday w where w.id = $1
-                        and ($2 or exists (select 1 from membership_center theirs join membership_center mine
-                                           on mine.center_id = theirs.center_id and mine.membership_id = $3
-                                           where theirs.membership_id = w.membership_id)))",
+    let everywhere = member.role.covers_every_center();
+    // Whether some visits, and whether all of them, are in the centers of the reader.
+    let visits: Option<(bool, bool)> = sqlx::query_as(
+        "with mine as (select center_id from membership_center where membership_id = $3)
+         select coalesce(bool_or(v.center_id in (select center_id from mine)),
+                         exists (select 1 from membership_center theirs join mine using (center_id)
+                                 where theirs.membership_id = w.membership_id)),
+                coalesce(bool_and(v.center_id in (select center_id from mine)), true)
+         from workday w left join visit v on v.workday_id = w.id
+         where w.id = $1 and not $2 group by w.id
+         union all
+         select true, true from workday where id = $1 and $2",
     )
     .bind(id)
-    .bind(member.role.covers_every_center())
+    .bind(everywhere)
     .bind(member.membership)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if !visible {
-        return Err(ApiError::NotFound);
-    }
+    let Some((true, is_whole)) = visits else { return Err(ApiError::NotFound) };
+    // The route would also show where the person went in another center.
     let track: Vec<(f64, f64)> =
-        sqlx::query_as("select latitude, longitude from track_point where workday_id = $1 order by recorded_at")
+        sqlx::query_as("select latitude, longitude from track_point where workday_id = $1 and $2 order by recorded_at")
             .bind(id)
+            .bind(is_whole)
             .fetch_all(&mut *tx)
             .await?;
     let stops: Vec<StopRow> = sqlx::query_as(
-        "select v.id, p.code, p.name, v.device_time, v.latitude, v.longitude
+        "select v.id, p.code, p.name, v.happened_at, v.latitude, v.longitude
          from visit v join sampling_point p on p.id = v.point_id
-         where v.workday_id = $1 and v.voided_at is null order by v.device_time, v.id",
+         where v.workday_id = $1 and v.voided_at is null
+           and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
+         order by v.happened_at, v.id",
     )
     .bind(id)
+    .bind(everywhere)
+    .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(WorkdayRoute {
         track,
+        is_whole,
         stops: stops
             .into_iter()
             .map(|(visit_id, point_code, point_name, at, latitude, longitude)| Stop {

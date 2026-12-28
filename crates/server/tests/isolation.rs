@@ -109,8 +109,8 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          values ($1, $1, $1, 9, 9, $2) returning $3",
         "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
          values ($1, $1, $1, $1, '{1}', '{1}', $2) returning $3",
-        "insert into accepted_problem (visit_id, kind, organization_id, accepted_by)
-         values ($1, 'far', $1, $2) returning $3",
+        "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
+         values ($1, 'far', 0, $1, $2) returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)

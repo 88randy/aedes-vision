@@ -105,7 +105,7 @@ fn Sections() -> impl IntoView {
         .map(|(title, _, pages)| {
             let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
             let waiting = move || {
-                let count = work.problems.value().map_or(0, |list| list.len());
+                let count = work.problems.value().map_or(0, |problems| problems.total as usize);
                 (*title == "Por revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
             };
             view! { <a href=pages[0].0 aria-current=current>{*title} {waiting}</a> }

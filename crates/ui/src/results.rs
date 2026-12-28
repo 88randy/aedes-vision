@@ -19,7 +19,7 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Only {
     All,
-    Planned,
+    Missed,
     WithEggs,
     Uncounted,
 }
@@ -28,7 +28,7 @@ impl Only {
     fn takes(self, reading: Reading) -> bool {
         match self {
             Self::All => true,
-            Self::Planned => reading == Reading::Planned,
+            Self::Missed => reading == Reading::Missed,
             Self::WithEggs => matches!(reading, Reading::Counted { eggs } if eggs > 0),
             Self::Uncounted => reading == Reading::Uncounted,
         }
@@ -75,8 +75,9 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
     let search = RwSignal::new(String::new());
     let totals = Counted::of(&week.rows);
     let of = |which: Only| week.rows.iter().filter(|r| which.takes(r.reading)).count();
-    let (planned, uncounted) = (of(Only::Planned), of(Only::Uncounted));
-    let made = week.rows.len() - planned;
+    let (missed, uncounted) = (of(Only::Missed), of(Only::Uncounted));
+    let planned = week.rows.iter().filter(|r| r.reading == Reading::Planned).count();
+    let made = count(week.rows.len() - planned - missed, "visita hecha", "visitas hechas");
     let is_empty = week.rows.is_empty();
     let figure = move |which: Only, value: String, label: &'static str, detail: String| {
         view! {
@@ -111,10 +112,10 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
             )}
             {figure(Only::Uncounted, number(uncounted), "Bolsas sin contar", String::new())}
             {figure(
-                Only::Planned,
-                number(planned),
+                Only::Missed,
+                number(missed),
                 "Puntos sin visitar",
-                count(made, "visita hecha", "visitas hechas"),
+                if planned > 0 { format!("{made}, {} por hacer", number(planned)) } else { made },
             )}
         </div>
     };
@@ -204,7 +205,8 @@ fn marks(rows: &[ResultRow]) -> Vec<Mark> {
 #[component]
 fn Row(row: ResultRow) -> impl IntoView {
     let reading = match row.reading {
-        Reading::Planned => "Sin visitar".to_owned(),
+        Reading::Planned => "Por visitar".to_owned(),
+        Reading::Missed => "Sin visitar".to_owned(),
         Reading::Closed => "Casa cerrada".to_owned(),
         Reading::Damaged => "Ovitrampa dañada o perdida".to_owned(),
         Reading::Uncounted => "Sin contar".to_owned(),

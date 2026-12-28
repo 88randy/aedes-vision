@@ -54,13 +54,19 @@ async fn week_results(
     let start = week::start(on);
     let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
     let first = start - Duration::weeks(TREND_WEEKS - 1);
+    // An ovitrap counts once a week, however many visits it had.
     let past: Vec<(Date, i64, i64, i64)> = sqlx::query_as(
-        "select day - extract(dow from day)::integer, count(*), count(*) filter (where eggs > 0), sum(eggs)
-         from (select app_day(v.device_time) as day, c.eggs
-               from visit v join egg_count c on c.visit_id = v.id and c.voided_at is null
-               where v.center_id = $1 and v.voided_at is null
-                 and v.device_time > $2::date - 2 and v.device_time < $3::date + 2) readings
-         where day between $2 and $3 group by 1",
+        "select week, count(*), count(*) filter (where eggs > 0), sum(eggs)::bigint
+         from (select day - extract(dow from day)::integer as week, point_id, sum(eggs) as eggs
+               from (select (v.happened_at at time zone o.time_zone)::date as day, v.point_id, c.eggs
+                     from organization o
+                     join visit v on v.organization_id = o.organization_id
+                      and v.happened_at >= $2::date::timestamp at time zone o.time_zone
+                      and v.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
+                     join egg_count c on c.visit_id = v.id and c.voided_at is null
+                     where v.center_id = $1 and v.voided_at is null) readings
+               group by 1, 2) ovitraps
+         group by 1",
     )
     .bind(center_id)
     .bind(first)
@@ -76,24 +82,34 @@ async fn week_results(
     Ok(Json(WeekResults { rows, trend }))
 }
 
-/// Each visit belongs to the day it was made, and the plan without a visit to the day it was due.
+/// Each visit belongs to the day it was made. The plan belongs to the day it was due, and is missing only
+/// when nobody reached the point that week, whoever went and whatever the plan said.
 async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ResultRow>> {
     let rows: Vec<Row> = sqlx::query_as(
         "select p.id as point_id, p.code, p.name, p.latitude, p.longitude, u.display_name, v.day,
                 v.result, v.bag_code, v.eggs
-         from (select v.point_id, v.membership_id, app_day(v.device_time) as day, v.result::text, v.bag_code, c.eggs
-               from visit v left join egg_count c on c.visit_id = v.id and c.voided_at is null
+         from (select v.point_id, v.membership_id, (v.happened_at at time zone o.time_zone)::date as day,
+                      v.result::text, v.bag_code, c.eggs
+               from organization o
+               join visit v on v.organization_id = o.organization_id
+                and v.happened_at >= $2::date::timestamp at time zone o.time_zone
+                and v.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
+               left join egg_count c on c.visit_id = v.id and c.voided_at is null
                where v.center_id = $1 and v.voided_at is null
-                 and v.device_time > $2::date - 2 and v.device_time < $3::date + 2
                union all
-               select a.point_id, a.membership_id, a.due_on, 'planned', null, null
-               from assignment a
+               select a.point_id, a.membership_id, a.due_on,
+                      case when a.due_on < app_today() then 'missed' else 'planned' end, null, null
+               from assignment a join organization o on o.organization_id = a.organization_id
+               cross join lateral (select a.due_on - extract(dow from a.due_on)::integer as start) week
                where a.center_id = $1 and a.cancelled_at is null and a.due_on between $2 and $3
-                 and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)) v
+                 and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
+                 and not exists (select 1 from visit v
+                                 where v.point_id = a.point_id and v.voided_at is null and v.result <> 'closed'
+                                   and v.happened_at >= week.start::timestamp at time zone o.time_zone
+                                   and v.happened_at < (week.start + 7)::timestamp at time zone o.time_zone)) v
          join sampling_point p on p.id = v.point_id
          join membership m on m.id = v.membership_id
          join app_user u on u.id = m.user_id
-         where v.day between $2 and $3
          order by v.day, p.code",
     )
     .bind(center)
@@ -122,6 +138,7 @@ impl Row {
     fn into_result(self) -> ResultRow {
         let reading = match (self.result.as_str(), self.eggs) {
             ("planned", _) => Reading::Planned,
+            ("missed", _) => Reading::Missed,
             ("closed", _) => Reading::Closed,
             ("damaged", _) => Reading::Damaged,
             (_, None) => Reading::Uncounted,
@@ -168,7 +185,8 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     for row in rows {
         let week = Week::of(row.on);
         let (reading, eggs) = match row.reading {
-            Reading::Planned => ("Sin visitar", None),
+            Reading::Planned => ("Por visitar", None),
+            Reading::Missed => ("Sin visitar", None),
             Reading::Closed => ("Casa cerrada", None),
             Reading::Damaged => ("Ovitrampa dañada o perdida", None),
             Reading::Uncounted => ("Sin contar", None),

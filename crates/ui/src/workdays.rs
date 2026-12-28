@@ -79,13 +79,17 @@ fn Route(id: Uuid) -> impl IntoView {
                 Some(Mark { id: stop.visit_id.to_string(), code, lat, lon, look: "selected" })
             })
             .collect();
+        let note = match (route.is_whole, route.track.is_empty()) {
+            (false, _) => "Esta persona también visitó otro centro. Aquí solo ves sus visitas en los tuyos.",
+            (true, true) => "Esta jornada no tiene ruta, solo el lugar donde se guardó cada visita.",
+            (true, false) => "",
+        };
         if marks.is_empty() && route.track.is_empty() {
             return view! { <p>"Esta jornada no tiene ubicaciones."</p> }.into_any();
         }
-        let only_visits = route.track.is_empty();
         view! {
             <PointMap marks=Signal::stored(marks) line=route.track pick=Callback::new(|_| {}) />
-            {only_visits.then(|| view! { <p class="soft">"Este teléfono solo registra dónde se guardó cada visita."</p> })}
+            {(!note.is_empty()).then(|| view! { <p class="soft">{note}</p> })}
         }
         .into_any()
     })
