@@ -74,6 +74,16 @@ async fn change(
     if updated.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    if !change.is_active {
+        // Nobody could see or cancel them once the center is closed.
+        sqlx::query(
+            "update assignment set cancelled_at = now()
+             where center_id = $1 and cancelled_at is null and due_on >= app_today()",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     db::audit(&mut tx, Some(member.organization), member.user, "center_changed").await?;
     tx.commit().await?;
     Ok(Json(()))

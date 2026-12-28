@@ -54,7 +54,8 @@ fn points(cells: Cells) -> Result<Vec<Row>, &'static str> {
     let mut rows = cells.into_iter().filter(|(_, row)| row.iter().any(|cell| !cell.trim().is_empty()));
     let (_, header) = rows.next().ok_or("empty_file")?;
     let header: Vec<String> = header.iter().map(|h| plain(h)).collect();
-    let column = |names: &[&str]| header.iter().position(|h| names.contains(&h.as_str()));
+    // Clearer names first: a file can have both an id of its own and the code of the ovitrap.
+    let column = |names: &[&str]| names.iter().find_map(|name| header.iter().position(|h| h == name));
     let code = column(&["codigo", "clave", "code", "id", "folio"]).ok_or("missing_columns")?;
     let name = column(&["nombre", "name", "direccion", "domicilio", "referencia"]).ok_or("missing_columns")?;
     let latitude = column(&["latitud", "latitude", "lat", "y"]).ok_or("missing_columns")?;
@@ -102,6 +103,12 @@ mod tests {
         let expected =
             vec![(2, point("P-1", "Jardín", "19,43", "-99,13")), (4, point("P-2", "Café", "19,44", "-99,14"))];
         assert_eq!(read(file.to_vec()), Ok(expected));
+    }
+
+    #[test]
+    fn the_clearest_column_wins() {
+        let file = b"id,codigo,direccion,nombre,x,y,latitud,longitud\n1,OV-77,Calle 5,Casa,0,0,19.4,-99.1\n";
+        assert_eq!(read(file.to_vec()), Ok(vec![(2, point("OV-77", "Casa", "19.4", "-99.1"))]));
     }
 
     #[test]

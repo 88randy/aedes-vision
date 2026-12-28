@@ -21,6 +21,37 @@ pub async fn identify(conn: &mut PgConnection, user: Uuid, organization: Option<
     Ok(())
 }
 
+/// Changes to the people of an organization happen one at a time. Taken before any other lock.
+pub async fn lock_people(conn: &mut PgConnection, organization: Uuid) -> sqlx::Result<()> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(organization.to_string())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Like `audit`, for what someone does to another person's access.
+pub async fn audit_person(
+    conn: &mut PgConnection,
+    organization: Uuid,
+    actor: Uuid,
+    action: &str,
+    email: &str,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "insert into audit_event (id, organization_id, actor_id, action, detail)
+         values ($1, $2, $3, $4, jsonb_build_object('person', $5::text))",
+    )
+    .bind(Uuid::now_v7())
+    .bind(organization)
+    .bind(actor)
+    .bind(action)
+    .bind(email)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn audit(conn: &mut PgConnection, organization: Option<Uuid>, actor: Uuid, action: &str) -> sqlx::Result<()> {
     sqlx::query("insert into audit_event (id, organization_id, actor_id, action) values ($1, $2, $3, $4)")
         .bind(Uuid::now_v7())

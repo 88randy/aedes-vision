@@ -9,7 +9,7 @@ use aedes_domain::{
     points::{Assignment, AssignmentsSaved, FieldPerson, ImportReport, Point},
 };
 use axum::http::StatusCode;
-use common::{Client, PASSWORD, admin};
+use common::{Client, PASSWORD, admin, blocked};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Date, Duration};
@@ -203,4 +203,42 @@ async fn visits_are_freed_when_the_person_or_point_leaves(pool: PgPool) {
     let change = json!({ "role": "field", "center_ids": [s.other_center], "is_active": true });
     s.boss.put(&format!("/api/people/{}", s.person), change).await.read::<Value>();
     assert!(s.assignments().await.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn closing_a_center_cancels_its_visits(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    s.import(vec![row("P-1")], true).await;
+    let ids = [s.points().await[0].id];
+    s.boss.post("/api/assignments", s.plan(&ids, 1, 1)).await.read::<AssignmentsSaved>();
+    let close = json!({ "name": "N", "is_active": false });
+    s.boss.put(&format!("/api/centers/{}", s.center), close).await.read::<Value>();
+    let left: i64 = sqlx::query_scalar("select count(*) from assignment where cancelled_at is null")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    let plan = s.plan(&ids, 1, 1);
+    s.boss.post("/api/assignments", plan).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "unknown_center");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn nobody_is_assigned_while_leaving_the_center(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    s.import(vec![row("P-1")], true).await;
+    let point = s.points().await[0].id;
+    let plan = s.plan(&[point], 1, 1);
+    let mut leaving = pool.begin().await.unwrap();
+    sqlx::query("update membership set role = role where id = $1").bind(s.person).execute(&mut *leaving).await.unwrap();
+    sqlx::query("delete from membership_center where membership_id = $1")
+        .bind(s.person)
+        .execute(&mut *leaving)
+        .await
+        .unwrap();
+    let leave = async {
+        blocked(&pool, 1).await;
+        leaving.commit().await.unwrap();
+    };
+    let (reply, ()) = tokio::join!(s.planner.post("/api/assignments", plan), leave);
+    reply.fails(StatusCode::UNPROCESSABLE_ENTITY, "unknown_person");
 }

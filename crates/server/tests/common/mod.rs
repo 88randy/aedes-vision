@@ -108,6 +108,23 @@ impl Client {
     }
 }
 
+/// Waits until this many requests are stopped by a lock, so a race happens in a known order.
+pub async fn blocked(pool: &PgPool, requests: i64) {
+    for _ in 0..500 {
+        let waiting: i64 = sqlx::query_scalar(
+            "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= requests {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the requests never waited");
+}
+
 pub async fn person(pool: &PgPool, organization: &str, email: &str, role: &str) -> Uuid {
     let organization =
         admin::create_admin(pool, organization, &format!("root-{email}"), "Root", PASSWORD).await.unwrap();

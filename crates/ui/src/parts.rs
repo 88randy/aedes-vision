@@ -66,6 +66,10 @@ impl<T: Clone + Send + Sync> Remote<T> {
         self.data.get().and_then(Result::ok)
     }
 
+    pub fn problem(self) -> Option<&'static str> {
+        self.data.get().and_then(Result::err)
+    }
+
     pub fn reload(self) {
         self.asked.update(|n| *n += 1);
     }

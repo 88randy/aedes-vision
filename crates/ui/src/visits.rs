@@ -46,7 +46,8 @@ pub fn Visits() -> impl IntoView {
     let search = RwSignal::new(String::new());
     let only_free = RwSignal::new(false);
     let shown = Memo::new(move |_| {
-        let (search, only_free, by_point) = (search.get(), only_free.get(), by_point.get());
+        let (search, by_point) = (search.get(), by_point.get());
+        let only_free = only_free.get() && visits.value().is_some();
         points
             .value()
             .unwrap_or_default()
@@ -89,10 +90,13 @@ pub fn Visits() -> impl IntoView {
 
     let plan = move || {
         view! {
+            {move || visits.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
             <PointMap marks pick />
             <div class="filters">
                 <input type="search" aria-label="Buscar punto" placeholder="Buscar por código o nombre" bind:value=search />
-                <Check label="Solo sin visita" checked=only_free change=Callback::new(move |v| only_free.set(v)) />
+                <Show when=move || visits.value().is_some()>
+                    <Check label="Solo sin visita" checked=only_free change=Callback::new(move |v| only_free.set(v)) />
+                </Show>
             </div>
             <div class="rows">
                 <div class="row"><Check label="Elegir todos" checked=all change=toggle_all /></div>
@@ -168,11 +172,14 @@ fn PointRow(
         sending.run(request, move |()| visits.reload());
     };
     let assigned = move || {
+        // "Sin visita" is only true once the visits are here.
+        visits.value()?;
         let list = by_point.get().get(&id).cloned().unwrap_or_default();
         if list.is_empty() {
-            return view! { <span class="soft">"Sin visita"</span> }.into_any();
+            return Some(view! { <span class="soft">"Sin visita"</span> }.into_any());
         }
-        list.into_iter()
+        let list = list
+            .into_iter()
             .map(|visit| {
                 let text = format!("{}, {}", visit.person_name, dates::day(visit.due_on));
                 let label = format!("Quitar visita de {text}");
@@ -185,8 +192,8 @@ fn PointRow(
                     </span>
                 }
             })
-            .collect_view()
-            .into_any()
+            .collect_view();
+        Some(list.into_any())
     };
     view! {
         <li class="row pick">
