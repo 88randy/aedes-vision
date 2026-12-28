@@ -26,7 +26,13 @@
   "sandbox": {
     "enabled": true,
     "filesystem": {
-      "allowWrite": ["~/.cargo", "~/.rustup", "~/.bun", "~/.gradle", "~/.android"]
+      "allowWrite": [
+        "~/.cargo",
+        "~/.rustup",
+        "~/.bun",
+        "~/.gradle",
+        "~/.android"
+      ]
     },
     "network": {
       "allowedDomains": [

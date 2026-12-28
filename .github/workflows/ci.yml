@@ -1,0 +1,71 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services: &postgres
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: browser-${{ hashFiles('Cargo.lock') }}
+          restore-keys: browser-
+      - run: npm install --global bun@1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun fmt --check
+      - run: bun check
+      - name: Install Trunk
+        run: |
+          curl -fsSL -o trunk.tgz https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797  trunk.tgz" | sha256sum --check
+          tar xzf trunk.tgz -C ~/.cargo/bin trunk
+      - run: cargo build --package aedes-server --locked
+      - run: trunk build --release --locked
+        working-directory: crates/ui
+      - run: bunx playwright install --with-deps chromium
+      - run: bun test e2e

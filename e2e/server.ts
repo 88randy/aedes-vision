@@ -1,0 +1,78 @@
+// Starts the real server on a new database, the way production runs it.
+import { $, SQL } from "bun";
+
+const owner = new URL(
+  process.env.DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/postgres",
+);
+const binary = `${import.meta.dir}/../target/debug/aedes-server`;
+
+export const PASSWORD = "una frase larga de prueba";
+
+export async function startServer() {
+  const name = `aedes_e2e_${crypto.randomUUID().replaceAll("-", "")}`;
+  const login = `${name}_app`;
+  const root = new SQL(owner.href);
+  await root.unsafe(`create database ${name}`);
+  const ownerUrl = new URL(owner);
+  ownerUrl.pathname = name;
+  const env = { ...process.env, OWNER_DATABASE_URL: ownerUrl.href };
+  await $`${binary} migrate`.env(env).quiet();
+
+  // The server signs in as a member of aedes_app, which has no other privilege.
+  const secret = crypto.randomUUID();
+  await root.unsafe(
+    `create role ${login} login password '${secret}' in role aedes_app`,
+  );
+  const appUrl = new URL(ownerUrl);
+  appUrl.username = login;
+  appUrl.password = secret;
+
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = Bun.spawn([binary, "serve"], {
+    env: {
+      ...process.env,
+      DATABASE_URL: appUrl.href,
+      SECRET_KEY: "07".repeat(32),
+      SECURE_COOKIES: "false",
+      WEB_DIR: `${import.meta.dir}/../dist`,
+      LISTEN: `127.0.0.1:${port}`,
+    },
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const url = `http://127.0.0.1:${port}`;
+  for (let tries = 0; ; tries++) {
+    if (
+      await fetch(`${url}/health`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      break;
+    if (tries > 100 || child.exitCode !== null)
+      throw new Error("the server did not start");
+    await Bun.sleep(50);
+  }
+
+  const db = new SQL(ownerUrl.href);
+  return {
+    url,
+    db,
+    async createAdmin(organization: string, email: string) {
+      const input = new Response(PASSWORD);
+      const id =
+        await $`${binary} create-admin ${organization} ${email} Persona < ${input}`
+          .env(env)
+          .text();
+      return id.trim();
+    },
+    async stop() {
+      child.kill();
+      await child.exited;
+      await db.end();
+      await root.unsafe(`drop database ${name} with (force)`);
+      await root.unsafe(`drop role ${login}`);
+      await root.end();
+    },
+  };
+}

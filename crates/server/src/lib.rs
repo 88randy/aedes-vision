@@ -5,6 +5,7 @@ pub mod auth;
 mod centers;
 pub mod db;
 pub mod error;
+pub mod web;
 
 use axum::{
     Router,
@@ -19,6 +20,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
+use web::Web;
 
 #[derive(Clone)]
 pub struct App {
@@ -34,10 +36,7 @@ impl App {
     }
 }
 
-const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
-    img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-
-pub fn router(app: App) -> Router {
+pub fn router(app: App, web: Option<Web>) -> Router {
     let api = Router::new()
         .merge(auth::routes())
         .merge(centers::routes())
@@ -46,8 +45,18 @@ pub fn router(app: App) -> Router {
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(RequestBodyLimitLayer::new(64 * 1024));
     let mut router = Router::new().nest("/api", api).route("/health", get(health)).with_state(app);
+    let mut script_hashes = String::new();
+    if let Some(web) = web {
+        router = router.merge(web.router);
+        script_hashes = web.script_hashes;
+    }
+    let policy = format!(
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{script_hashes}; img-src 'self' data: blob:; \
+         object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    );
+    let policy = HeaderValue::from_str(&policy).unwrap_or(HeaderValue::from_static("default-src 'none'"));
+    router = router.layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, policy));
     for (name, value) in [
-        (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),
         (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"),

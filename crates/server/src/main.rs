@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, time::Duration};
 
-use aedes_server::{App, admin, db, router};
+use aedes_server::{App, admin, db, router, web};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -64,10 +64,11 @@ async fn serve() -> Outcome {
         enabled("SECURE_COOKIES", true)?,
         enabled("BEHIND_PROXY", false)?,
     );
+    let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "listening");
-    axum::serve(listener, router(app).into_make_service_with_connect_info::<SocketAddr>())
+    axum::serve(listener, router(app, web).into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(stop_requested())
         .await?;
     Ok(())

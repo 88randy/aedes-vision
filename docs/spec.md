@@ -8,12 +8,12 @@ Out of scope for the first version: mosquito releases, PCR, vehicles, fuel, inve
 
 ## Roles
 
-| Role | Can do |
-| --- | --- |
-| Field | See own visits, record visits, start and end the workday |
-| Lab | Receive bags, upload paddle photos, mark eggs, save counts |
+| Role       | Can do                                                           |
+| ---------- | ---------------------------------------------------------------- |
+| Field      | See own visits, record visits, start and end the workday         |
+| Lab        | Receive bags, upload paddle photos, mark eggs, save counts       |
 | Supervisor | Assign visits, follow progress, resolve exceptions, void records |
-| Admin | Manage centers, users, devices, settings and imports |
+| Admin      | Manage centers, users, devices, settings and imports             |
 
 Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
 
@@ -37,11 +37,11 @@ Each bag and each point has a timeline: assigned, visited, received, counted, co
 
 Cargo workspace:
 
-| Crate | Purpose |
-| --- | --- |
+| Crate    | Purpose                                                       |
+| -------- | ------------------------------------------------------------- |
 | `domain` | Types, validation and rules. No I/O. Shared by all the others |
-| `server` | Axum API, SQLx, authentication, jobs. Serves the web app |
-| `ui` | Leptos components and screens for web and phone |
+| `server` | Axum API, SQLx, authentication, jobs. Serves the web app      |
+| `ui`     | Leptos components and screens for web and phone               |
 | `mobile` | Tauri Android shell, encrypted SQLite, sync, camera, location |
 
 Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScript module. Map tiles come from a self-hosted OpenStreetMap extract, so the phone can keep its area offline.

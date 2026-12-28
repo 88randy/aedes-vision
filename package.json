@@ -1,0 +1,9 @@
+{
+  "name": "aedes-vision",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "playwright": "1.63.0"
+  }
+}
