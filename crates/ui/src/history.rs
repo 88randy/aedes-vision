@@ -1,7 +1,7 @@
 //! Everything that happened to a bag or a point.
 
 use aedes_domain::results::{Step, VisitHistory, What};
-use leptos::{ev::SubmitEvent, prelude::*};
+use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
@@ -9,6 +9,7 @@ use crate::{
     dates,
     parts::{Remote, count, remote, work},
     reviews::{VoidVisit, accepted},
+    scan::Scan,
 };
 
 #[component]
@@ -23,20 +24,12 @@ pub fn History() -> impl IntoView {
     });
     let voiding = RwSignal::new(None::<Uuid>);
     let navigate = use_navigate();
-    let search = move |event: SubmitEvent| {
-        event.prevent_default();
-        let code = js_sys::encode_uri_component(typed.get_untracked().trim());
-        navigate(&format!("/historial/{}", String::from(code)), Default::default());
-    };
+    let found = Callback::new(move |code: String| {
+        navigate(&format!("/historial/{}", String::from(js_sys::encode_uri_component(&code))), Default::default());
+    });
     view! {
         <header class="title"><h1>"Historial"</h1></header>
-        <form class="scan" on:submit=search>
-            <label for="code">"Código de la bolsa o del punto"</label>
-            <div>
-                <input id="code" class="code" required autocomplete="off" bind:value=typed />
-                <button class="primary">"Buscar"</button>
-            </div>
-        </form>
+        <Scan label="Código de la bolsa o del punto" action="Buscar" value=typed found message="" />
         <Show when=move || !code.get().is_empty()>
             {visits
                 .show(move |visits| {

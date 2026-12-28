@@ -15,6 +15,16 @@ pub fn day(date: Date) -> String {
     format!("{} {} {}", DAYS[usize::from(date.weekday().number_days_from_monday())], date.day(), month(date))
 }
 
+/// `29 dic 2026`
+pub fn full(date: Date) -> String {
+    format!("{} {} {}", date.day(), month(date), date.year())
+}
+
+/// The day of a moment, in the time zone of this device.
+pub fn day_of(at: OffsetDateTime) -> Date {
+    here(at).date()
+}
+
 /// `Semana 53, 28 dic 2025 al 3 ene 2026`
 pub fn week(start: Date) -> String {
     format!("Semana {}, {}", Week::of(start).number, days(start))

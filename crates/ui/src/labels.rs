@@ -47,7 +47,7 @@ fn Ovitraps() -> impl IntoView {
             let found: Vec<_> = points
                 .iter()
                 .filter(|p| p.is_active && matches(&search.get(), &p.code, &p.name))
-                .map(|p| (p.code.clone(), p.name.clone()))
+                .map(|p| Label { code: p.code.clone(), name: p.name.clone(), detail: String::new() })
                 .collect();
             let total = found.len();
             view! {
@@ -92,12 +92,20 @@ fn Bags() -> impl IntoView {
             }
             .into_any();
         }
-        view! { <Sheet labels=codes.into_iter().map(|code| (code, String::new())).collect() /> }.into_any()
+        view! { <Sheet labels=codes.into_iter().map(|code| Label { code, ..Label::default() }).collect() /> }.into_any()
     }
 }
 
+/// What one label says. The code is also its QR.
+#[derive(Clone, Default)]
+pub struct Label {
+    pub code: String,
+    pub name: String,
+    pub detail: String,
+}
+
 #[component]
-fn Sheet(labels: Vec<(String, String)>) -> impl IntoView {
+pub fn Sheet(labels: Vec<Label>) -> impl IntoView {
     if labels.is_empty() {
         return ().into_any();
     }
@@ -106,11 +114,11 @@ fn Sheet(labels: Vec<(String, String)>) -> impl IntoView {
     };
     let labels = labels
         .into_iter()
-        .map(|(code, name)| {
+        .map(|Label { code, name, detail }| {
             view! {
                 <li>
                     <Qr text=code.clone() label=format!("Código {code}") />
-                    <span class="two"><strong class="code">{code}</strong><span>{name}</span></span>
+                    <span class="two"><strong class="code">{code}</strong><span>{name}</span><span class="soft">{detail}</span></span>
                 </li>
             }
         })

@@ -3,6 +3,7 @@
 use aedes_domain::{
     access::Role,
     results::{AcceptProblem, Problem, ProblemKind, Problems, Reason, Settings},
+    text,
 };
 use axum::{
     Json, Router,
@@ -113,10 +114,7 @@ async fn void(
     Json(Reason { reason }): Json<Reason>,
 ) -> Result<Json<()>> {
     member.require(REVIEWERS)?;
-    let reason = reason.trim();
-    if !(3..=300).contains(&reason.chars().count()) {
-        return Err(ApiError::Invalid("invalid_reason"));
-    }
+    let reason = text::reason(&reason).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
     hold(&member, &mut tx, visit).await?;
     sqlx::query("update visit set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1")

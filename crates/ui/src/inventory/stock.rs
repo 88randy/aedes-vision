@@ -1,0 +1,383 @@
+//! What the center has, and what needs attention first.
+
+use aedes_domain::inventory::{Expiry, Lot, NewEntry, Stock, StockLot, Supply, expiry, is_low, usable};
+use leptos::prelude::*;
+use leptos_router::{components::A, hooks::use_navigate};
+use time::Date;
+use uuid::Uuid;
+
+use super::{
+    Expires, amount, load, read_number,
+    table::{Heading, Key, Sort, Sorted, in_order},
+    unit_name,
+};
+use crate::{
+    api, dates,
+    parts::{CenterChoice, Form, Panel, Sending, TextField, matches, number, work},
+    qr::Qr,
+    scan::Scan,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Filter {
+    All,
+    Low,
+    Soon,
+    Expired,
+}
+
+/// One supply with its lots in this center.
+#[derive(Clone)]
+pub struct Shelf {
+    pub supply: Supply,
+    pub lots: Vec<StockLot>,
+    pub usable: i64,
+    pub carried: i64,
+}
+
+impl Shelf {
+    pub fn read(stock: &Stock) -> Vec<Self> {
+        let shelves = stock.supplies.iter().map(|supply| {
+            let lots: Vec<_> = stock.lots.iter().filter(|l| l.lot.supply_id == supply.id).cloned().collect();
+            let (usable, carried) = (usable(&lots, stock.today), lots.iter().map(|l| l.carried).sum());
+            Self { supply: supply.clone(), lots, usable, carried }
+        });
+        // Supplies no longer in use matter only while something is left.
+        shelves.filter(|s| s.supply.is_active || !s.lots.is_empty()).collect()
+    }
+
+    fn has(&self, wanted: Expiry, today: Date) -> bool {
+        self.lots.iter().any(|l| expiry(l.lot.expires_on, today) == wanted)
+    }
+
+    /// Only waits to be thrown away.
+    pub fn expired(&self, today: Date) -> i64 {
+        self.lots.iter().filter(|l| expiry(l.lot.expires_on, today) == Expiry::Expired).map(|l| l.here).sum()
+    }
+
+    fn passes(&self, filter: Filter, stock: &Stock) -> bool {
+        match filter {
+            Filter::All => true,
+            Filter::Low => is_low(&self.supply, self.usable),
+            Filter::Soon => self.has(Expiry::Soon, stock.today),
+            Filter::Expired => self.has(Expiry::Expired, stock.today),
+        }
+    }
+}
+
+#[component]
+pub fn StockPage() -> impl IntoView {
+    let work = work();
+    let stock = load();
+    let entering = RwSignal::new(false);
+    let filter = RwSignal::new(Filter::All);
+    let search = RwSignal::new(String::new());
+    let by_lot = RwSignal::new(false);
+    let typed = RwSignal::new(String::new());
+    let navigate = use_navigate();
+    let found = Callback::new(move |code: String| {
+        navigate(&format!("/existencias/{}", String::from(js_sys::encode_uri_component(&code))), Default::default());
+    });
+    let close = Callback::new(move |()| entering.set(false));
+    view! {
+        <header class="title">
+            <h1>"Existencias"</h1>
+            <div class="actions">
+                <CenterChoice />
+                <A href="/existencias/registrar/salida" attr:class="button">"Registrar salida"</A>
+                <button class="primary" on:click=move |_| entering.set(true)>"Registrar entrada"</button>
+            </div>
+        </header>
+        {move || {
+            (work.centers.value().is_some() && work.center().is_none())
+                .then(|| view! { <p>"Primero agrega un centro en Organización."</p> })
+        }}
+        {stock.show(move |stock| {
+            let shelves = Shelf::read(&stock);
+            if shelves.is_empty() {
+                return view! {
+                    <section class="empty">
+                        <h2>"Empieza con tu lista de insumos"</h2>
+                        <p>"Agrega lo que usa el centro: bolsas, papeletas, larvicida. Después registra lo que llegó y cada lote tendrá su código QR."</p>
+                        <A href="/insumos" attr:class="primary">"Agregar insumos"</A>
+                    </section>
+                }
+                .into_any();
+            }
+            let tally = |wanted| shelves.iter().filter(|s| s.passes(wanted, &stock)).count();
+            let tiles = [
+                (Filter::All, "Insumos", tally(Filter::All)),
+                (Filter::Low, "Con poca existencia", tally(Filter::Low)),
+                (Filter::Soon, "Por vencer", tally(Filter::Soon)),
+                (Filter::Expired, "Vencidos", tally(Filter::Expired)),
+            ]
+                .map(|(value, text, total)| {
+                    let tone = match value {
+                        Filter::Low | Filter::Soon if total > 0 => "tile warn",
+                        Filter::Expired if total > 0 => "tile bad",
+                        _ => "tile",
+                    };
+                    view! {
+                        <button
+                            class=tone
+                            aria-pressed=move || (filter.get() == value).to_string()
+                            on:click=move |_| filter.set(value)
+                        >
+                            <strong>{number(total)}</strong>
+                            <span>{text}</span>
+                        </button>
+                    }
+                });
+            let list = move || {
+                let search = search.get();
+                let shown = shelves.iter().filter(|s| s.passes(filter.get(), &stock));
+                if by_lot.get() {
+                    let lots: Vec<_> = shown
+                        .flat_map(|s| s.lots.iter())
+                        .filter(|l| match filter.get() {
+                            Filter::Soon => expiry(l.lot.expires_on, stock.today) == Expiry::Soon,
+                            Filter::Expired => expiry(l.lot.expires_on, stock.today) == Expiry::Expired,
+                            Filter::All | Filter::Low => true,
+                        })
+                        .filter(|l| {
+                            matches(&search, &l.lot.code, &l.lot.supply_name)
+                                || matches(&search, l.lot.maker_code.as_deref().unwrap_or_default(), "")
+                        })
+                        .cloned()
+                        .collect();
+                    if !lots.is_empty() {
+                        return view! { <LotTable lots today=stock.today named=true /> }.into_any();
+                    }
+                } else {
+                    let shelves: Vec<_> = shown
+                        .filter(|s| {
+                            matches(&search, "", &s.supply.name) || s.lots.iter().any(|l| matches(&search, &l.lot.code, ""))
+                        })
+                        .cloned()
+                        .collect();
+                    if !shelves.is_empty() {
+                        return view! { <SupplyTable shelves today=stock.today /> }.into_any();
+                    }
+                }
+                view! { <p class="soft">"Nada con este filtro."</p> }.into_any()
+            };
+            view! {
+                <div class="tiles" role="group" aria-label="Mostrar">{tiles}</div>
+                <div class="finders">
+                    <Scan label="Escanea un código QR" action="Abrir" value=typed found message="" focus=true />
+                    <div class="field">
+                        <label for="supply-search">"Buscar"</label>
+                        <input id="supply-search" type="search" placeholder="Insumo o lote" bind:value=search />
+                    </div>
+                    <div class="chips" role="group" aria-label="Ver por">
+                        <button class="chip" aria-pressed=move || (!by_lot.get()).to_string() on:click=move |_| by_lot.set(false)>
+                            "Por insumo"
+                        </button>
+                        <button class="chip" aria-pressed=move || by_lot.get().to_string() on:click=move |_| by_lot.set(true)>
+                            "Por lote"
+                        </button>
+                    </div>
+                </div>
+                {list}
+            }
+                .into_any()
+        })}
+        <Show when=move || entering.get()>
+            <Entry supplies=untrack(|| stock.value()).map(|s| s.supplies).unwrap_or_default() saved=Callback::new(move |()| stock.reload()) close />
+        </Show>
+    }
+}
+
+/// Everything that needs attention in one supply. Most have nothing to say.
+#[component]
+pub fn States(shelf: Shelf, today: Date) -> impl IntoView {
+    let expired = shelf.has(Expiry::Expired, today);
+    let soon = shelf.has(Expiry::Soon, today);
+    view! {
+        {expired.then(|| view! { <span class="badge bad">"Vencido"</span> })}
+        {is_low(&shelf.supply, shelf.usable).then(|| view! { <span class="badge warn">"Poca existencia"</span> })}
+        {soon.then(|| view! { <span class="badge warn">"Por vencer"</span> })}
+        {(!shelf.supply.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
+    }
+}
+
+fn figure(value: i64) -> String {
+    number(usize::try_from(value).unwrap_or(0))
+}
+
+/// Dates that are missing go last.
+fn date_key(date: Option<Date>) -> Key {
+    Key::Number(date.map_or(i64::MAX, |d| d.to_julian_day().into()))
+}
+
+#[component]
+fn SupplyTable(shelves: Vec<Shelf>, today: Date) -> impl IntoView {
+    let sort: Sort = RwSignal::new((0, false));
+    let rows = move || {
+        let rows = shelves
+            .iter()
+            .map(|shelf| {
+                let next = shelf.lots.iter().filter_map(|l| l.lot.expires_on).min();
+                let supply = &shelf.supply;
+                let row = view! {
+                    <tr>
+                        <td><a class="open" href=format!("/existencias/insumo/{}", supply.id)>{supply.name.clone()}</a></td>
+                        <td data-label="En el centro" class="figures"><strong>{amount(shelf.usable, supply.unit)}</strong></td>
+                        <td data-label="Con personal" class="figures">{figure(shelf.carried)}</td>
+                        <td data-label="Próxima caducidad">{next.map_or("-".to_owned(), dates::full)}</td>
+                        <td data-label="Estado"><span class="states"><States shelf=shelf.clone() today /></span></td>
+                    </tr>
+                };
+                let name = Key::Text(supply.name.to_lowercase());
+                Sorted { keys: vec![name, Key::Number(shelf.usable), Key::Number(shelf.carried), date_key(next)], row }
+            })
+            .collect();
+        in_order(rows, sort.get())
+    };
+    view! {
+        <div class="table-box">
+            <table class="ledger opens">
+                <thead>
+                    <tr>
+                        <Heading sort column=0 text="Insumo" />
+                        <Heading sort column=1 text="En el centro" figure=true />
+                        <Heading sort column=2 text="Con personal" figure=true />
+                        <Heading sort column=3 text="Próxima caducidad" />
+                        <th scope="col">"Estado"</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+    }
+}
+
+/// With `named`, each lot says which supply it is.
+#[component]
+pub fn LotTable(lots: Vec<StockLot>, today: Date, #[prop(optional)] named: bool) -> impl IntoView {
+    // What expires first goes out first.
+    let sort: Sort = RwSignal::new((1, false));
+    let rows = move || {
+        let rows = lots
+            .iter()
+            .map(|StockLot { lot, here, carried }| {
+                let row = view! {
+                    <tr>
+                        <td><a class="open code" href=format!("/existencias/{}", lot.code)>{lot.code.clone()}</a></td>
+                        {named.then(|| view! { <td data-label="Insumo">{lot.supply_name.clone()}</td> })}
+                        <td data-label="Caducidad">
+                            {match lot.expires_on {
+                                Some(_) => view! { <Expires on=lot.expires_on today /> }.into_any(),
+                                None => "No caduca".into_any(),
+                            }}
+                        </td>
+                        <td data-label="En el centro" class="figures"><strong>{amount(*here, lot.unit)}</strong></td>
+                        <td data-label="Con personal" class="figures">{figure(*carried)}</td>
+                    </tr>
+                };
+                let supply = Key::Text(lot.supply_name.to_lowercase());
+                let code = Key::Text(lot.code.clone());
+                Sorted {
+                    keys: vec![code, date_key(lot.expires_on), Key::Number(*here), Key::Number(*carried), supply],
+                    row,
+                }
+            })
+            .collect();
+        in_order(rows, sort.get())
+    };
+    view! {
+        <div class="table-box">
+            <table class="ledger opens">
+                <thead>
+                    <tr>
+                        <Heading sort column=0 text="Lote" />
+                        {named.then(|| view! { <Heading sort column=4 text="Insumo" /> })}
+                        <Heading sort column=1 text="Caducidad" />
+                        <Heading sort column=2 text="En el centro" figure=true />
+                        <Heading sort column=3 text="Con personal" figure=true />
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+    }
+}
+
+/// Something arrived. It gets its own code, ready to print.
+#[component]
+fn Entry(supplies: Vec<Supply>, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
+    let work = work();
+    let sending = Sending::new(work.state);
+    let supplies: Vec<_> = supplies.into_iter().filter(|s| s.is_active).collect();
+    let id = StoredValue::new(Uuid::now_v7());
+    let chosen = RwSignal::new(supplies.first().map(|s| s.id));
+    let quantity = RwSignal::new(String::new());
+    let maker = RwSignal::new(String::new());
+    let expires_on = RwSignal::new(String::new());
+    let created = RwSignal::new(None::<(Lot, i32)>);
+    let list = StoredValue::new(supplies);
+    let current = move || list.with_value(|list| list.iter().find(|s| Some(s.id) == chosen.get()).cloned());
+    let submit = move || {
+        let (Some(center_id), Some(supply)) = (work.center(), untrack(current)) else { return };
+        let body = NewEntry {
+            id: id.get_value(),
+            center_id,
+            supply_id: supply.id,
+            quantity: read_number(quantity),
+            maker_code: Some(maker.get_untracked()),
+            expires_on: dates::parse(&expires_on.get_untracked()).filter(|_| supply.expires),
+        };
+        let arrived = body.quantity;
+        sending.run(async move { api::post::<Lot>("/api/inventory/entries", &body).await }, move |lot| {
+            saved.run(());
+            created.set(Some((lot, arrived)));
+        });
+    };
+    let again = move |_| {
+        id.set_value(Uuid::now_v7());
+        for field in [quantity, maker, expires_on] {
+            field.set(String::new());
+        }
+        created.set(None);
+    };
+    view! {
+        <Panel title="Registrar entrada" close>
+            {move || {
+                if let Some((lot, arrived)) = created.get() {
+                    return view! {
+                        <div class="stack made" role="status">
+                            <div class="qr"><Qr text=lot.code.clone() label=format!("Código {}", lot.code) /></div>
+                            <h3 class="code">{lot.code.clone()}</h3>
+                            <p>{format!("Entraron {} de {}. Pega este código en las cajas.", amount(arrived.into(), lot.unit), lot.supply_name)}</p>
+                            <a class="primary" href=format!("/codigos?lote={}", lot.code)>"Imprimir códigos"</a>
+                            <button class="secondary" on:click=again>"Registrar otra entrada"</button>
+                        </div>
+                    }
+                    .into_any();
+                }
+                let options = list
+                    .get_value()
+                    .into_iter()
+                    .map(|s| view! { <option value=s.id.to_string() selected=Some(s.id) == chosen.get_untracked()>{s.name}</option> })
+                    .collect_view();
+                view! {
+                    <Form sending action="Registrar entrada" submit>
+                        <div class="field">
+                            <label for="entry-supply">"Insumo"</label>
+                            <select id="entry-supply" required on:change=move |e| chosen.set(event_target_value(&e).parse().ok())>
+                                {options}
+                            </select>
+                        </div>
+                        <TextField label="Cantidad" value=quantity kind="number" />
+                        <p class="hint">{move || current().map(|s| format!("En {}.", unit_name(s.unit, true)))}</p>
+                        <Show when=move || current().is_some_and(|s| s.expires)>
+                            <TextField label="Fecha de caducidad" value=expires_on kind="date" />
+                        </Show>
+                        <TextField label="Lote del fabricante (opcional)" value=maker optional=true />
+                    </Form>
+                }
+                    .into_any()
+            }}
+        </Panel>
+    }
+}

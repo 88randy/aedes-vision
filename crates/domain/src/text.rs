@@ -28,6 +28,12 @@ pub fn code(value: &str) -> Clean {
     if valid { Ok(value) } else { Err("invalid_code_format") }
 }
 
+/// Why a record is corrected.
+pub fn reason(value: &str) -> Clean {
+    let value = value.trim();
+    if (3..=300).contains(&value.chars().count()) { Ok(value.to_owned()) } else { Err("invalid_reason") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

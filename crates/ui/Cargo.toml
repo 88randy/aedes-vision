@@ -17,6 +17,7 @@ js-sys = "0.3.108"
 leptos = { version = "0.8.23", features = ["csr"] }
 leptos_router = "0.8.17"
 qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+rqrr = { version = "0.11.0", default-features = false }
 serde = "1.0.230"
 serde_json = "1.0.157"
 time = "0.3.55"
@@ -53,9 +54,17 @@ web-sys = { version = "0.3.108", features = [
   "HtmlCanvasElement",
   "HtmlDetailsElement",
   "HtmlImageElement",
+  "HtmlSelectElement",
   "PointerEvent",
   "ResizeObserver",
   "Url",
+  "HtmlVideoElement",
+  "HtmlMediaElement",
+  "ImageData",
+  "MediaDevices",
+  "MediaStream",
+  "MediaStreamConstraints",
+  "MediaStreamTrack",
 ] }
 
 [lints]

@@ -12,6 +12,7 @@ use crate::{
     State, api,
     centers::Centers,
     history::History,
+    inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage},
     lab::Lab,
     labels::Labels,
     leave::watch_back,
@@ -72,6 +73,21 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                         path=path!("/cuadrantes/importar")
                         view=|| view! { <Only roles=ADMINS><ImportQuadrants /></Only> }
                     />
+                    <Route path=path!("/existencias") view=|| view! { <Only roles=PLANNERS><StockPage /></Only> } />
+                    <Route path=path!("/existencias/:code") view=|| view! { <Only roles=PLANNERS><LotPage /></Only> } />
+                    <Route
+                        path=path!("/existencias/registrar/:what")
+                        view=|| view! { <Only roles=PLANNERS><Move /></Only> }
+                    />
+                    <Route
+                        path=path!("/existencias/insumo/:id")
+                        view=|| view! { <Only roles=PLANNERS><SupplyPage /></Only> }
+                    />
+                    <Route path=path!("/movimientos/:folio") view=|| view! { <Only roles=PLANNERS><VoucherPage /></Only> } />
+                    <Route path=path!("/entregas") view=|| view! { <Only roles=PLANNERS><Carried /></Only> } />
+                    <Route path=path!("/movimientos") view=|| view! { <Only roles=PLANNERS><Movements /></Only> } />
+                    <Route path=path!("/insumos") view=|| view! { <Only roles=PLANNERS><Supplies /></Only> } />
+                    <Route path=path!("/codigos") view=|| view! { <Only roles=PLANNERS><QrCodes /></Only> } />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
@@ -103,6 +119,18 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         &[("/laboratorio", "Laboratorio")],
     ),
     (
+        "Inventario",
+        "M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10M8 5l8 4",
+        PLANNERS,
+        &[
+            ("/existencias", "Existencias"),
+            ("/entregas", "Entregas"),
+            ("/movimientos", "Movimientos"),
+            ("/insumos", "Insumos"),
+            ("/codigos", "Códigos QR"),
+        ],
+    ),
+    (
         "Territorio",
         "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
         PLANNERS,
@@ -124,6 +152,7 @@ fn is_open(path: &str, page: &str) -> bool {
 fn Sections() -> impl IntoView {
     let work = work();
     let path = use_location().pathname;
+    keep_in_sight(path);
     let links = SECTIONS
         .iter()
         .filter(|(_, _, roles, _)| roles.contains(&work.role))
@@ -137,6 +166,22 @@ fn Sections() -> impl IntoView {
         })
         .collect_view();
     view! { <nav aria-label="Secciones">{links}</nav> }
+}
+
+/// On a phone the menus are wider than the screen, so they move to where the person is.
+fn keep_in_sight(path: Memo<String>) {
+    Effect::new(move |_| {
+        path.track();
+        request_animation_frame(|| {
+            for menu in [".bar nav", ".pages"] {
+                let find = |what: &str| document().query_selector(what).ok().flatten();
+                if let (Some(menu), Some(link)) = (find(menu), find(&format!("{menu} [aria-current]"))) {
+                    let ahead = link.get_bounding_client_rect().left() - menu.get_bounding_client_rect().left();
+                    menu.set_scroll_left(menu.scroll_left() + ahead as i32 - 24);
+                }
+            }
+        });
+    });
 }
 
 /// The pages of the section on screen, when it has several.

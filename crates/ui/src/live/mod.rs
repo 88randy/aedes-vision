@@ -34,8 +34,8 @@ const CENTER: &str = "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM12 2v5M12 17v5M2 12h5
 
 fn now() -> OffsetDateTime {
     #[allow(clippy::cast_possible_truncation)]
-    let seconds = (js_sys::Date::now() / 1000.0) as i64;
-    OffsetDateTime::from_unix_timestamp(seconds).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+    let nanoseconds = js_sys::Date::now() as i128 * 1_000_000;
+    OffsetDateTime::from_unix_timestamp_nanos(nanoseconds).unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
 /// `hace 4 min`
