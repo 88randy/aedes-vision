@@ -3,6 +3,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { enterAsAdmin, open, shot } from "./browser";
 import { startPhone } from "./phone";
 import { PASSWORD, startServer } from "./server";
+import { streets } from "./streets";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 let phone: Awaited<ReturnType<typeof startPhone>>;
@@ -33,6 +34,8 @@ async function api<T>(page: Page, path: string, body: object): Promise<T> {
 }
 
 test("a workday without signal reaches the server once", async () => {
+  await Bun.write(`${server.files}/map.pmtiles`, streets(19.4326, -99.1332));
+  await Bun.write(`${server.files}/aedes-vision.apk`, "app");
   await server.createAdmin("Centro Norte", "ana@example.test");
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "ana@example.test");
@@ -103,6 +106,10 @@ test("a workday without signal reaches the server once", async () => {
   await panel.getByRole("button", { name: "Crear código" }).click();
   const { code } = (await (await created).json()) as { code: string };
   await panel.getByRole("img", { name: "Código para conectar" }).waitFor();
+  await panel
+    .getByRole("button", { name: "Instalar la aplicación primero" })
+    .click();
+  await panel.getByRole("img", { name: "Dirección para" }).waitFor();
   await shot(page, "m3-code");
 
   const field = await open(browser, phone.url, {
@@ -126,6 +133,12 @@ test("a workday without signal reaches the server once", async () => {
   camera = `aedes:1:${server.url}#${code}`;
   await tap("Escanear código");
   await mobile.getByRole("heading", { name: "3 visitas por hacer" }).waitFor();
+  // The streets are downloaded at the office.
+  await tap("Ver mapa");
+  await mobile.locator("point-map[data-ready]").waitFor();
+  await tap("Descargar calles (usa Wi-Fi)");
+  await mobile.getByText("© OpenStreetMap").waitFor();
+  await tap("Ver lista");
   await panel.getByText("El teléfono ya está conectado.").waitFor();
   await panel.getByRole("button", { name: "Listo" }).click();
   await page.getByText("Última conexión").waitFor();
@@ -135,6 +148,12 @@ test("a workday without signal reaches the server once", async () => {
   await server.pause();
   await tap("Iniciar jornada");
   await mobile.getByText("Se registra tu recorrido").waitFor();
+  await tap("Ver mapa");
+  await mobile.locator("point-map[data-ready]").waitFor();
+  await mobile.getByText("© OpenStreetMap").waitFor();
+  await mobile.waitForTimeout(300);
+  await shot(mobile, "m6-phone-map");
+  await tap("Ver lista");
   await shot(mobile, "m3-phone-home");
   taps = 0;
   camera = "p-001";

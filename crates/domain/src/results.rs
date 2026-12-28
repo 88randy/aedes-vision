@@ -143,12 +143,13 @@ pub struct Reason {
     pub reason: String,
 }
 
-/// When a visit needs attention.
+/// When a visit needs attention, and how long routes are kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub max_distance_m: i32,
     pub max_clock_min: i32,
     pub max_bag_hours: i32,
+    pub route_days: i32,
 }
 
 impl Settings {
@@ -156,6 +157,7 @@ impl Settings {
         (10..=5000).contains(&self.max_distance_m)
             && (1..=1440).contains(&self.max_clock_min)
             && (1..=720).contains(&self.max_bag_hours)
+            && (1..=3650).contains(&self.route_days)
     }
 }
 

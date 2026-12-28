@@ -4,6 +4,7 @@ Ovitrap traceability for vector control programs: assign, visit, receive, count,
 
 - [Specification](docs/spec.md)
 - [UI rules](docs/ui.md)
+- [Operate it](docs/operate.md): deploy, go back, restore
 
 ## Run it
 
@@ -22,4 +23,5 @@ cargo run -p aedes-server -- serve
 ```sh
 cargo test                # needs DATABASE_URL with permission to create databases
 bun install && bun test   # needs the server and the interface compiled
+docker build -t aedes-vision . && deploy/test.sh   # rehearses production
 ```

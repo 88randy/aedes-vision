@@ -62,6 +62,10 @@ impl Remote for Arc<Fake> {
         self.received.lock().unwrap().push(batch.clone());
         Ok(BatchReport { rejected: self.reject.lock().unwrap().clone() })
     }
+
+    fn map(&self, _: &Session, _: &Path) -> std::result::Result<(), RemoteError> {
+        self.answer(())
+    }
 }
 
 struct Setup {
@@ -350,4 +354,46 @@ fn a_replacement_phone_continues_the_workday() {
     s.field.sync().unwrap();
     assert_eq!(s.sent().workdays, [WorkdayRecord { ended_at: Some(now), ..open }]);
     assert_eq!(s.today().workday_started_at, None);
+}
+
+#[test]
+fn the_street_map_continues_where_it_stopped() {
+    let folder = std::env::temp_dir().join(format!("aedes-map-{}", Uuid::now_v7()));
+    let served = folder.join("files");
+    std::fs::create_dir_all(&served).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let files = tower_http::services::ServeDir::new(&folder);
+    runtime.spawn(async move { axum::serve(listener, axum::Router::new().fallback_service(files)).await });
+
+    let session = Session { server, token: String::new(), owner: Uuid::nil() };
+    let (remote, to) = (Http::default(), folder.join("map.pmtiles"));
+    let (part, version) = (to.with_extension("part"), to.with_extension("version"));
+    let whole = [b"PMTiles".to_vec(), (0..200_000).map(|n| n as u8).collect()].concat();
+    let source = served.join("map.pmtiles");
+
+    // A page of a public network is not a map.
+    std::fs::write(&source, "<html>").unwrap();
+    assert_eq!(remote.map(&session, &to), Err(RemoteError::Offline));
+    assert!(!to.exists());
+
+    std::fs::write(&source, &whole).unwrap();
+    remote.map(&session, &to).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), whole);
+
+    // Marked, to see that the start is not downloaded again.
+    let mut half = whole[..100_000].to_vec();
+    half[50] = !half[50];
+    std::fs::write(&part, &half).unwrap();
+    remote.map(&session, &to).unwrap();
+    let joined = std::fs::read(&to).unwrap();
+    assert_eq!((joined[50], &joined[51..]), (half[50], &whole[51..]));
+
+    // The server has another map now.
+    std::fs::write(&part, &half).unwrap();
+    std::fs::write(&version, "Fri, 09 Aug 1996 14:21:40 GMT").unwrap();
+    remote.map(&session, &to).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), whole);
+    std::fs::remove_dir_all(folder).unwrap();
 }

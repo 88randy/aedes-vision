@@ -224,3 +224,15 @@ async fn a_forged_address_does_not_escape_the_limit(pool: PgPool) {
     client.forwarded = Some("198.51.100.9, 192.0.2.1".to_owned());
     client.login("ana@example.test", PASSWORD).await.read::<Me>();
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_operator_can_reset_a_password(pool: PgPool) {
+    person(&pool, "Norte", "ana@example.test", "supervisor").await;
+    let mut client = Client::new(&pool).await;
+    client.login("ana@example.test", PASSWORD).await.read::<Me>();
+    aedes_server::admin::reset_password(&pool, "ANA@example.test", "otra frase larga de prueba").await.unwrap();
+    client.get("/api/me").await.fails(StatusCode::UNAUTHORIZED, "unauthenticated");
+    client.login("ana@example.test", PASSWORD).await.fails(StatusCode::UNAUTHORIZED, "invalid_credentials");
+    client.login("ana@example.test", "otra frase larga de prueba").await.read::<Me>();
+    assert!(aedes_server::admin::reset_password(&pool, "nadie@example.test", PASSWORD).await.is_err());
+}

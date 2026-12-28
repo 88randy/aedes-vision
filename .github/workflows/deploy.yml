@@ -1,0 +1,47 @@
+# Puts a published version in production. See docs/operate.md for what it needs.
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as 1.2.0. An earlier one also works.
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+    steps:
+      - name: Check the version
+        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+      - name: Prepare the connection
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # From "ssh-keyscan" on a network you trust, so nobody can pretend to be the machine.
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; echo "$SSH_KEY" > ~/.ssh/id; echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts)
+          printf 'Host production\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/id\n  StrictHostKeyChecking yes\n' "$HOST" > ~/.ssh/config
+      - name: Deploy
+        run: |
+          gh release download "v$VERSION" --pattern aedes-vision.apk --dir .
+          scp -r deploy/compose.yml deploy/caddy deploy/deploy.sh production:aedes-vision/
+          ssh production "cd aedes-vision && ./deploy.sh $VERSION"
+          # The phone app arrives after the server that understands it.
+          scp aedes-vision.apk production:aedes-vision/files/new.apk
+          ssh production "mv aedes-vision/files/new.apk aedes-vision/files/aedes-vision.apk"

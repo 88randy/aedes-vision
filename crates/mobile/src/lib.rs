@@ -10,7 +10,7 @@ use std::{
 
 use aedes_domain::field::Location;
 use aedes_field::{Field, Http};
-use tauri::{AppHandle, Manager, State, async_runtime::spawn_blocking};
+use tauri::{AppHandle, Manager, State, async_runtime::spawn_blocking, ipc::Response};
 use time::OffsetDateTime;
 
 use phone::Phone;
@@ -68,6 +68,13 @@ async fn call(app: AppHandle, name: String, args: String) -> Result<String, Stri
     spawn_blocking(work).await.map_err(|_| "storage".to_owned())?
 }
 
+/// Part of the street map.
+#[tauri::command]
+async fn map_bytes(app: AppHandle, offset: u64, length: u64) -> Result<Response, String> {
+    let read = move || app.state::<Core>().field()?.map_bytes(offset, length);
+    spawn_blocking(read).await.map_err(|_| "storage".to_owned())?.map(Response::new)
+}
+
 #[tauri::command]
 async fn locate(app: AppHandle) -> Option<String> {
     let find = move || app.state::<Phone>().locate();
@@ -111,7 +118,7 @@ pub fn run() {
             thread::spawn(move || work(app));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, locate, directions])
+        .invoke_handler(tauri::generate_handler![call, locate, directions, map_bytes])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("the application stopped: {error}");

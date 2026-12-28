@@ -11,6 +11,7 @@ type Position = {
 declare global {
   interface Window {
     __TAURI__?: { core: { invoke: Invoke } };
+    /** Only in the field app. */
     aedes: typeof phone;
   }
 }
@@ -99,6 +100,14 @@ const phone = {
         { enableHighAccuracy: true, timeout: 15_000, maximumAge: 10_000 },
       );
     });
+  },
+
+  /** Part of the street map saved in the phone. Fails when there is none. */
+  async map(offset: number, length: number): Promise<ArrayBuffer> {
+    if (invoke) return invoke("map_bytes", { offset, length });
+    const response = await fetch(`/map/${offset}/${length}`);
+    if (response.status !== 200) throw "no_map";
+    return response.arrayBuffer();
   },
 
   /** Opens the maps app of the phone. */

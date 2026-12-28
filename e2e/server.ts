@@ -33,6 +33,7 @@ export async function startServer() {
   appUrl.password = secret;
 
   const photos = await mkdtemp(join(tmpdir(), "aedes-photos-"));
+  const files = await mkdtemp(join(tmpdir(), "aedes-files-"));
   const port = freePort();
   const url = `http://127.0.0.1:${port}`;
   const start = async () => {
@@ -42,6 +43,7 @@ export async function startServer() {
         DATABASE_URL: appUrl.href,
         SECRET_KEY: "07".repeat(32),
         SECURE_COOKIES: "false",
+        FILES_DIR: files,
         PHOTOS_URL: `file://${photos}`,
         WEB_DIR: `${import.meta.dir}/../dist`,
         LISTEN: `127.0.0.1:${port}`,
@@ -68,6 +70,8 @@ export async function startServer() {
   return {
     url,
     db,
+    /** Where the street map and the application go. */
+    files,
     async createAdmin(organization: string, email: string) {
       const input = new Response(PASSWORD);
       const id =
@@ -88,6 +92,7 @@ export async function startServer() {
       child.kill();
       await child.exited;
       await rm(photos, { recursive: true });
+      await rm(files, { recursive: true });
       await db.end();
       await root.unsafe(`drop database ${name} with (force)`);
       await root.unsafe(`drop role ${login}`);

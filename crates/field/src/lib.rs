@@ -4,7 +4,9 @@ mod remote;
 mod store;
 
 use std::{
-    path::Path,
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
     sync::{
         Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -28,12 +30,17 @@ use store::{Session, Store};
 /// Without visits for this long the person is probably not working, so the route pauses.
 const ROUTE_WITHOUT_VISITS: Duration = Duration::hours(4);
 
+const LARGEST_MAP_PART: u64 = 16 * 1024 * 1024;
+
 /// The code of a problem, which the screen explains.
 pub type Result<T> = std::result::Result<T, String>;
 
 pub struct Field<R> {
     store: Mutex<Store>,
     remote: R,
+    /// The street map, next to the storage. It is public, so it is not encrypted.
+    map: PathBuf,
+    downloading: Mutex<()>,
     /// One sending at a time.
     sending: Mutex<()>,
     /// Whether something new waits to be sent.
@@ -78,6 +85,8 @@ impl<R: Remote> Field<R> {
         Ok(Self {
             store: Mutex::new(Store::open(path, key)?),
             remote,
+            map: path.with_file_name("map.pmtiles"),
+            downloading: Mutex::new(()),
             sending: Mutex::new(()),
             news: Default::default(),
             recording: AtomicBool::new(false),
@@ -88,7 +97,7 @@ impl<R: Remote> Field<R> {
     pub fn call_text(&self, name: &str, args: &str) -> Result<String> {
         let args = serde_json::from_str(args).map_err(|_| "invalid_record")?;
         let answer = self.call(name, args)?;
-        if !matches!(name, "phone" | "find_point") {
+        if !matches!(name, "phone" | "find_point" | "has_map" | "download_map") {
             *self.news.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
             self.news.1.notify_all();
         }
@@ -122,6 +131,8 @@ impl<R: Remote> Field<R> {
                 let Save { today, visit } = read(args)?;
                 serde_json::to_value(self.save_visit(visit, today, now)?)
             }
+            "has_map" => serde_json::to_value(self.map.is_file()),
+            "download_map" => serde_json::to_value(self.download_map()?),
             _ => return Err("not_found".to_owned()),
         };
         answer.map_err(|_| "storage".to_owned())
@@ -129,6 +140,24 @@ impl<R: Remote> Field<R> {
 
     fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn download_map(&self) -> Result<()> {
+        let _turn = self.downloading.lock().unwrap_or_else(PoisonError::into_inner);
+        let session = self.store().session().map_err(Problem::from)?.ok_or("disconnected")?;
+        self.remote.map(&session, &self.map).map_err(code)
+    }
+
+    /// A part of the street map, shorter at the end of the file.
+    pub fn map_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>> {
+        let read = || {
+            let mut file = File::open(&self.map)?;
+            file.seek(SeekFrom::Start(offset))?;
+            let mut bytes = Vec::new();
+            file.take(length.min(LARGEST_MAP_PART)).read_to_end(&mut bytes)?;
+            Ok::<_, std::io::Error>(bytes)
+        };
+        read().map_err(|_| "no_map".to_owned())
     }
 
     pub fn connect(&self, scanned: &str) -> Result<()> {

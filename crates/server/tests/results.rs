@@ -12,7 +12,7 @@ use aedes_domain::{
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, Seed, admin, counted, join};
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use time::macros::date;
 use uuid::Uuid;
 
@@ -149,12 +149,12 @@ async fn limits_belong_to_each_organization(pool: PgPool) {
     let center = north.get("/api/centers").await.read::<Vec<Center>>()[0].id;
     let list = format!("/api/problems?center_id={center}");
     assert!(north.get(&list).await.read::<Problems>().newest.is_empty());
-    let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24 });
+    let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30 });
     north.put("/api/settings", strict.clone()).await.read::<()>();
     assert_eq!(north.get("/api/settings").await.body, strict);
     assert_eq!(south.get("/api/settings").await.body["max_clock_min"], 10);
     assert_eq!(north.get(&list).await.read::<Problems>().total, 1);
-    let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24 });
+    let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30 });
     north.put("/api/settings", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");
 }
 
@@ -310,4 +310,40 @@ async fn a_route_through_two_centers_shows_only_the_own_visits(pool: PgPool) {
     assert_eq!(days.iter().map(|d| (d.id, d.visits)).collect::<Vec<_>>(), [(day, 1)]);
     let route: WorkdayRoute = client.get(&format!("/api/workdays/{day}")).await.read();
     assert_eq!((route.is_whole, route.track.len(), route.stops.len()), (false, 0, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn old_routes_are_deleted_after_the_days_of_each_organization(pool: PgPool) {
+    let (_, north_id, _) = setup(&pool, "norte").await;
+    let (_, south_id, _) = setup(&pool, "sur").await;
+    for organization in [north_id, south_id] {
+        Seed { at: "now() - interval '40 days'", ..Seed::default() }.save(&pool, organization).await;
+        Seed { point: "P-2", ..Seed::default() }.save(&pool, organization).await;
+    }
+    sqlx::query(
+        "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
+         select organization_id, id, started_at, 19, -99 from workday",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let change = "update organization set route_days = 30 where organization_id = $1";
+    sqlx::query(change).bind(north_id).execute(&pool).await.unwrap();
+
+    // The server cleans with the role that cannot bypass the policies.
+    let server = PgPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move { sqlx::query("set role aedes_app").execute(conn).await.map(|_| ()) })
+        })
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    aedes_server::cleaning::clean(&server).await.unwrap();
+
+    let left = |organization: Uuid| {
+        sqlx::query_scalar::<_, i64>("select count(*) from track_point where organization_id = $1")
+            .bind(organization)
+            .fetch_one(&pool)
+    };
+    assert_eq!((left(north_id).await.unwrap(), left(south_id).await.unwrap()), (1, 2));
 }

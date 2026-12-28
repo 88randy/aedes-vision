@@ -65,7 +65,7 @@ impl Client {
             .connect_with((*pool.connect_options()).clone())
             .await
             .unwrap();
-        let app = router(App::new(pool, [7; 32], true, behind_proxy, PHOTOS.clone()), None);
+        let app = router(App::new(pool, [7; 32], true, behind_proxy, PHOTOS.clone()), None, None);
         Self { app, cookie: None, forwarded: None, bearer: None, ip: [10, 0, 0, 1].into() }
     }
 

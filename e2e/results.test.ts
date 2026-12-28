@@ -3,6 +3,7 @@ import { type Browser, chromium } from "playwright";
 import { enterAsAdmin, open, shot } from "./browser";
 import { collect } from "./seed";
 import { startServer } from "./server";
+import { streets } from "./streets";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 let browser: Browser;
@@ -37,6 +38,7 @@ test("a week is read, reviewed and traced", async () => {
       ago: `${days} days`,
     })),
   ]);
+  await Bun.write(`${server.files}/map.pmtiles`, streets(19.4, -99.1));
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "ana@example.test");
 
@@ -49,6 +51,7 @@ test("a week is read, reviewed and traced", async () => {
   const rows = page.locator("main .rows li");
   expect(await rows.count()).toBe(6);
   await page.locator("point-map[data-ready]").waitFor();
+  await page.getByText("© OpenStreetMap").waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m5-results", { fullPage: true });
   await withEggs.click();

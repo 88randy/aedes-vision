@@ -95,7 +95,7 @@ pub fn Home(today: Today) -> impl IntoView {
             </div>
             {move || if on_map.get() {
                 let marks = marks.clone();
-                view! { <PointMap marks=Signal::derive(move || marks.clone()) pick /> }.into_any()
+                view! { <Streets marks pick /> }.into_any()
             } else {
                 ().into_any()
             }}
@@ -118,6 +118,49 @@ pub fn Home(today: Today) -> impl IntoView {
                 }}
             </footer>
         </main>
+    }
+}
+
+/// The points over the streets, which are downloaded once because the field has no signal.
+#[component]
+fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
+    let has_streets = RwSignal::new(None::<bool>);
+    let downloading = RwSignal::new(false);
+    let problem = RwSignal::new("");
+    spawn_local(async move {
+        has_streets.try_set(Some(call("has_map", &json!(null)).await.unwrap_or(false)));
+    });
+    let download = move |_| {
+        downloading.set(true);
+        problem.set("");
+        spawn_local(async move {
+            let result = call::<()>("download_map", &json!(null)).await;
+            // The person may have left this screen; the download still counts.
+            downloading.try_set(false);
+            match result {
+                Ok(()) => drop(has_streets.try_set(Some(true))),
+                Err(code) => drop(problem.try_set(explain(&code))),
+            }
+        });
+    };
+    let marks = Signal::stored(marks);
+    move || {
+        has_streets
+            .get()
+            .map(|has_streets| {
+                view! {
+                    <PointMap marks pick />
+                    {(!has_streets)
+                        .then(|| {
+                            view! {
+                                <button class="quiet" disabled=downloading on:click=download>
+                                    {move || if downloading.get() { "Descargando calles…" } else { "Descargar calles (usa Wi-Fi)" }}
+                                </button>
+                                <p class="problem">{problem}</p>
+                            }
+                        })}
+                }
+            })
     }
 }
 

@@ -139,6 +139,29 @@ fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
     }
 }
 
+/// Where to get the application, when the person who operates the server left it there.
+#[component]
+fn Install() -> impl IntoView {
+    const APP: &str = "/files/aedes-vision.apk";
+    let exists = RwSignal::new(false);
+    let open = RwSignal::new(false);
+    leptos::task::spawn_local(async move {
+        exists.try_set(api::file_exists(APP).await);
+    });
+    let link = StoredValue::new(format!("{}{APP}", window().location().origin().unwrap_or_default()));
+    view! {
+        <Show when=move || exists.get()>
+            <button class="quiet" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|v| *v = !*v)>
+                "Instalar la aplicación primero"
+            </button>
+            <Show when=move || open.get()>
+                <p>"Escanea este código con la cámara del teléfono, descarga el archivo y ábrelo para instalarlo."</p>
+                <div class="qr"><Qr text=link.get_value() label="Dirección para descargar la aplicación" /></div>
+            </Show>
+        </Show>
+    }
+}
+
 /// Waits for the phone to scan the code.
 #[component]
 fn Scan(code: NewDeviceCode, phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
@@ -161,6 +184,7 @@ fn Scan(code: NewDeviceCode, phones: Remote<Vec<Device>>, close: Callback<()>) -
         }
         view! {
             <div class="stack">
+                <Install />
                 <p>"Abre Aedes Vision en el teléfono y escanea este código. Vence en 15 minutos."</p>
                 <div class="qr large"><Qr text=text.clone() label="Código para conectar el teléfono" /></div>
             </div>

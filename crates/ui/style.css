@@ -24,6 +24,9 @@
   --on-action: #ffffff;
   --danger: #a3261b;
   --notice: #f5b700;
+  --water: #bcd6e2;
+  --park: #cfe2d3;
+  --building: #d8e0dd;
 
   --small: 0.875rem;
   --body: 1rem;
@@ -53,6 +56,9 @@
     --action-hover: #93e0c9;
     --on-action: #06241c;
     --danger: #ff9d92;
+    --water: #1c3a4a;
+    --park: #1e3a2c;
+    --building: #2c3b36;
   }
 }
 

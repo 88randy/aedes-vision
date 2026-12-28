@@ -148,10 +148,16 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let distance = RwSignal::new(settings.max_distance_m.to_string());
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
+    let routes = RwSignal::new(settings.route_days.to_string());
     let submit = move || {
         saved.set(false);
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
-        let body = Settings { max_distance_m: read(distance), max_clock_min: read(clock), max_bag_hours: read(bag) };
+        let body = Settings {
+            max_distance_m: read(distance),
+            max_clock_min: read(clock),
+            max_bag_hours: read(bag),
+            route_days: read(routes),
+        };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, move |()| saved.set(true));
     };
     let row = |id: &'static str,
@@ -177,6 +183,10 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("distance", "La visita se guarda lejos del punto, a más de", "metros", distance, ("10", "5000"))}
                 {row("clock", "El reloj del teléfono está mal por más de", "minutos", clock, ("1", "1440"))}
                 {row("bag", "La bolsa no llega al laboratorio en", "horas", bag, ("1", "720"))}
+            </div>
+            <h2>"Recorridos"</h2>
+            <div class="rows">
+                {row("routes", "Borrar la ruta de cada jornada después de", "días", routes, ("1", "3650"))}
             </div>
             <Show when=move || saved.get()><p role="status">"Ajustes guardados."</p></Show>
         </Form>

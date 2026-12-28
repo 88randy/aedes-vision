@@ -5,6 +5,7 @@ mod assignments;
 pub mod auth;
 mod bags;
 mod centers;
+pub mod cleaning;
 pub mod db;
 mod devices;
 pub mod error;
@@ -18,6 +19,8 @@ mod points;
 mod results;
 mod reviews;
 pub mod web;
+
+use std::path::Path;
 
 use axum::{
     Router,
@@ -50,7 +53,7 @@ impl App {
     }
 }
 
-pub fn router(app: App, web: Option<Web>) -> Router {
+pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
     let api = Router::new()
         .merge(auth::routes())
         .merge(centers::routes())
@@ -73,6 +76,9 @@ pub fn router(app: App, web: Option<Web>) -> Router {
         .layer(middleware::from_fn(require_app_header))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));
     let mut router = Router::new().nest("/api", api).route("/health", get(health)).with_state(app);
+    if let Some(files) = files {
+        router = router.nest_service("/files", web::files(files));
+    }
     let mut script_hashes = String::new();
     if let Some(web) = web {
         router = router.merge(web.router);

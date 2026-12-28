@@ -70,44 +70,50 @@ jobs:
       - run: bunx playwright install --with-deps chromium
       - run: bun test e2e
 
+  # The image of production, from the first deployment to the restore of a backup.
+  production:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag aedes-vision .
+      - run: deploy/test.sh
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Known vulnerabilities, licenses and origins
+        run: |
+          curl -fsSL -o deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.19.0/cargo-deny-0.19.0-x86_64-unknown-linux-musl.tar.gz
+          echo "0e8c2aa59128612c90d9e09c02204e912f29a5b8d9a64671b94608cbe09e064f  deny.tgz" | sha256sum --check
+          tar xzf deny.tgz --strip-components 1 --directory "$RUNNER_TEMP"
+          "$RUNNER_TEMP/cargo-deny" --locked check
+      - run: npm install --global bun@1.4.5 && bun audit
+      - name: Secrets in the history
+        run: docker run --rm --volume "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: android-${{ hashFiles('Cargo.lock') }}
-          restore-keys: android-
-      - run: npm install --global bun@1.4.5
-      - run: bun install --frozen-lockfile
-      - name: Install Trunk and Tauri
-        run: |
-          curl -fsSL -o trunk.tgz https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz
-          echo "755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797  trunk.tgz" | sha256sum --check
-          curl -fsSL -o tauri.tgz https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz
-          echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  tauri.tgz" | sha256sum --check
-          tar xzf trunk.tgz -C ~/.cargo/bin trunk
-          tar xzf tauri.tgz -C ~/.cargo/bin
-      - name: Install the Android NDK
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-37.0" > /dev/null
-          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          # OpenSSL looks for the old name of this tool.
-          echo "RANLIB_aarch64_linux_android=$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib" >> "$GITHUB_ENV"
-      - run: cargo tauri android build --ci --debug --apk --target aarch64
+      - uses: ./.github/actions/android
+      # As it is published, because removing unused code can break what works in development.
+      - name: Build the app with a key that only lives here
         working-directory: crates/mobile
+        env:
+          ANDROID_KEYSTORE: ${{ runner.temp }}/test.jks
+          ANDROID_KEYSTORE_PASSWORD: only-for-tests
+        run: |
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias aedes-vision -keyalg RSA -keysize 4096 -validity 30 -dname CN=test
+          cargo tauri android build --ci --apk --target aarch64
       - uses: actions/upload-artifact@v4
         with:
-          name: aedes-vision-debug
+          name: aedes-vision-test
           path: crates/mobile/gen/android/app/build/outputs/apk/**/*.apk
           retention-days: 7

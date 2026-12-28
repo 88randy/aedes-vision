@@ -9,7 +9,7 @@ use axum::{
     Router,
     extract::{Path as Param, State},
     http::StatusCode,
-    routing::post,
+    routing::{get, post},
 };
 use tower_http::services::ServeDir;
 
@@ -30,6 +30,10 @@ async fn call(State(phone): State<Phone>, Param(name): Param<String>, body: Stri
     }
 }
 
+async fn map(State(phone): State<Phone>, Param((offset, length)): Param<(u64, u64)>) -> (StatusCode, Vec<u8>) {
+    phone.map_bytes(offset, length).map_or((StatusCode::NO_CONTENT, Vec::new()), |bytes| (StatusCode::OK, bytes))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data = env::var("DATA")?;
@@ -42,7 +46,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let web = env::var("WEB_DIR").unwrap_or_else(|_| "dist-field".to_owned());
-    let app = Router::new().route("/call/{name}", post(call)).with_state(phone).fallback_service(ServeDir::new(web));
+    let app = Router::new()
+        .route("/call/{name}", post(call))
+        .route("/map/{offset}/{length}", get(map))
+        .with_state(phone)
+        .fallback_service(ServeDir::new(web));
     let listener = tokio::net::TcpListener::bind(env::var("LISTEN")?).await?;
     axum::serve(listener, app).await?;
     Ok(())
