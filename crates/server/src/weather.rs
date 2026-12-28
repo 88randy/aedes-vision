@@ -124,8 +124,14 @@ impl Service {
         }
         // The address holds the key, so it stays out of the errors.
         let hide = |e: reqwest::Error| e.without_url().to_string();
-        let answer = self.client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(hide)?;
+        let answer = self.client.get(url).send().await.map_err(hide)?;
+        let status = answer.status();
         let answer = answer.bytes().await.map_err(hide)?;
+        if !status.is_success() {
+            // It says why, for example that the free requests of the day are over.
+            let why: String = String::from_utf8_lossy(&answer).chars().take(200).collect();
+            return Err(format!("{status}: {why}"));
+        }
         let found = match serde_json::from_slice(&answer).map_err(|e| e.to_string())? {
             Answer::Many(found) => found,
             Answer::One(place) => vec![place],

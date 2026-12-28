@@ -159,3 +159,17 @@ async fn releases_stopped_by_the_weather_are_counted(pool: PgPool) {
     assert_eq!((on, released.planned, released.done, released.stopped), (day, 4, 2, 1));
     assert_eq!(report.weeks.last().unwrap().released, released);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_service_that_refuses_says_why(pool: PgPool) {
+    let (_, organization) = admin(&pool, "norte", "jefa@norte.test").await;
+    join(&pool, organization, "campo@norte.test", "field").await;
+    Seed::default().save(&pool, organization).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let router = Router::new().fallback(async || (StatusCode::TOO_MANY_REQUESTS, "Try again tomorrow"));
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let service = Service::new(&url, Some("secret".to_owned())).unwrap();
+    let error = update(&as_server(&pool).await, &service).await.unwrap_err();
+    assert_eq!(error, "429 Too Many Requests: Try again tomorrow");
+}
