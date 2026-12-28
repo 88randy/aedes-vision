@@ -22,6 +22,7 @@ mod results;
 mod reviews;
 mod territory;
 pub mod web;
+mod wolbachia;
 
 use std::path::Path;
 
@@ -69,6 +70,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(lab::routes())
         .merge(releases::routes())
         .merge(results::routes())
+        .merge(wolbachia::routes())
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(territory::routes())

@@ -110,6 +110,17 @@ fn OneStep(step: Step) -> impl IntoView {
         What::Counted { eggs: n } => (format!("Contó: {}", eggs(n)), String::new()),
         What::Corrected { eggs: n, reason } => (format!("Corrigió el conteo: {}", eggs(n)), reason),
         What::Accepted { kind } => (accepted(kind).to_owned(), String::new()),
+        What::Sampled { code, quantity } => (
+            format!("Tomó {} para la muestra {code}", count(quantity as usize, "mosquito", "mosquitos")),
+            String::new(),
+        ),
+        What::Tested { code, positive, negative, invalid } => (
+            format!("Guardó el resultado de Wolbachia de {code}"),
+            format!(
+                "{positive} con Wolbachia, {negative} sin Wolbachia, {}",
+                count(invalid as usize, "inválido", "inválidos")
+            ),
+        ),
         What::Voided { reason } => ("Anuló la visita".to_owned(), reason),
     };
     view! {

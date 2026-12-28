@@ -11,3 +11,4 @@ pub mod shapes;
 pub mod territory;
 pub mod text;
 pub mod week;
+pub mod wolbachia;

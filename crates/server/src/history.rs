@@ -102,7 +102,7 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
     ))
 }
 
-/// Counts and accepted problems, by visit.
+/// What happened after each visit.
 async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap<Uuid, Vec<Step>>> {
     let mut steps = HashMap::<Uuid, Vec<Step>>::new();
     // A count that replaces another one says why.
@@ -126,12 +126,36 @@ async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap
          from accepted_problem a join person on person.id = a.accepted_by where a.visit_id = any($1)",
     )
     .bind(visits)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     for (visit, at, person_name, kind) in accepted {
         if let Some(kind) = ProblemKind::parse(&kind) {
             steps.entry(visit).or_default().push(Step { at, person_name, what: What::Accepted { kind } });
         }
+    }
+    let sampled: Vec<(Uuid, OffsetDateTime, String, String, i32)> = sqlx::query_as(
+        "select s.visit_id, s.created_at, person.name, s.code, s.quantity
+         from pcr_sample s join person on person.id = s.created_by
+         where s.visit_id = any($1) and s.voided_at is null",
+    )
+    .bind(visits)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (visit, at, person_name, code, quantity) in sampled {
+        steps.entry(visit).or_default().push(Step { at, person_name, what: What::Sampled { code, quantity } });
+    }
+    type TestRow = (Uuid, OffsetDateTime, String, String, i32, i32, i32);
+    let tested: Vec<TestRow> = sqlx::query_as(
+        "select s.visit_id, t.recorded_at, person.name, s.code, t.positive, t.negative, t.invalid
+         from pcr_test t join pcr_sample s on s.id = t.sample_id join person on person.id = t.recorded_by
+         where s.visit_id = any($1) and s.voided_at is null",
+    )
+    .bind(visits)
+    .fetch_all(conn)
+    .await?;
+    for (visit, at, person_name, code, positive, negative, invalid) in tested {
+        let what = What::Tested { code, positive, negative, invalid };
+        steps.entry(visit).or_default().push(Step { at, person_name, what });
     }
     Ok(steps)
 }

@@ -26,6 +26,7 @@ use crate::{
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
     visits::Visits,
+    wolbachia::{SamplesPage, Wolbachia},
 };
 
 #[component]
@@ -62,6 +63,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                 <Routes fallback=|| view! { <Redirect path="/" /> }>
                     <Route path=path!("/") view=Start />
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
+                    <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
@@ -93,6 +95,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/insumos") view=|| view! { <Only roles=PLANNERS><Supplies /></Only> } />
                     <Route path=path!("/codigos") view=|| view! { <Only roles=PLANNERS><QrCodes /></Only> } />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
+                    <Route path=path!("/muestras") view=|| view! { <Only roles=COUNTERS><SamplesPage /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
                     <Route path=path!("/personas") view=|| view! { <Only roles=ADMINS><People /></Only> } />
@@ -107,7 +110,12 @@ type Page = (&'static str, &'static str);
 
 /// Each section with its icon and its pages. The first page opens with the section.
 const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
-    ("Resultados", "M4 20V10M10 20V4M16 20v-7M21 20H3", PLANNERS, &[("/resultados", "Resultados")]),
+    (
+        "Resultados",
+        "M4 20V10M10 20V4M16 20v-7M21 20H3",
+        PLANNERS,
+        &[("/resultados", "Huevos"), ("/wolbachia", "Wolbachia")],
+    ),
     ("Por revisar", "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1", PLANNERS, &[("/revisar", "Por revisar")]),
     ("Historial", "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2", PLANNERS, &[("/historial", "Historial")]),
     (
@@ -125,8 +133,8 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
     (
         "Laboratorio",
         "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
-        ADMINS,
-        &[("/laboratorio", "Laboratorio")],
+        COUNTERS,
+        &[("/laboratorio", "Conteo de huevos"), ("/muestras", "Muestras de mosquitos")],
     ),
     (
         "Inventario",
