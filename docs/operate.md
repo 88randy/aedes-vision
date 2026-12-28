@@ -77,6 +77,12 @@ mv files/new.pmtiles files/map.pmtiles
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 
+## Weather
+
+Optional. `WEATHER_URL` and `WEATHER_KEY` in `server.env` turn it on, and `./deploy.sh` with the same version applies the change. The machine has to reach that address.
+
+The free address of [Open-Meteo](https://open-meteo.com/en/pricing) is only for non-commercial use, with less than 10,000 requests a day. Any other use needs a paid plan, which has another address and a key. The credit to Open-Meteo on the page is part of its license (CC BY 4.0).
+
 ## Backups
 
 - **Database.** Use the backups of the managed service and check how far back they go. For an extra copy, `pg_dump` needs a role with `bypassrls` and `pg_read_all_data`. Without it, `pg_dump` stops with an error. Do not add `--enable-row-security`: it would write an empty copy without complaining.

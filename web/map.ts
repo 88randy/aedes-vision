@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map as MapLibre } from "maplibre-gl";
 import { boundsOf, EMPTY, open } from "./base";
 import "./live";
 import "./territory";
+import "./weather";
 
 type Point = {
   id: string;

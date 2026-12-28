@@ -28,6 +28,7 @@ mod shell;
 mod spreadsheet;
 mod territory;
 mod visits;
+mod weather;
 mod wolbachia;
 
 use aedes_domain::access::{Me, SecondFactor};

@@ -76,6 +76,15 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - The odometer of a motorcycle is the highest one written on the last day with records. Services and fuel are voided with a reason, never deleted.
 - The **month** shows liters, money and kilometers per liter of the center.
 
+### Weather
+
+- The server brings the temperature, rain and wind of each day by itself, from a service that speaks like Open-Meteo. It asks for the corners of a grid of a twentieth of a degree (about 5 km) around the active points, so the exact place of a house never leaves the server.
+- The first time it brings the last 92 days, which is the most that the service gives. After that it asks every 6 hours, and keeps every day. Today and the next six days are a forecast.
+- The **map** paints temperature, rain or wind between the corners, with the ovitraps of the week on top. The values come from models, not from stations, and inside of a small area they hardly change. Colors do not exaggerate small differences.
+- Each day shows its weather, the releases that were done, and the ones that someone stopped because of the weather.
+- **Relation with results.** Half of the weeks had more heat, rain or wind, and half had less. The page compares the eggs for each ovitrap, the releases done or the mosquitoes with Wolbachia in both halves, in the same week or up to 4 weeks later. It needs 8 weeks.
+- It says that there is a relation only when the Spearman correlation is at least 2/√n, for n weeks. By chance, about one of every twenty comparisons passes that limit, and passing it does not prove a cause.
+
 ### Exceptions
 
 One inbox for the supervisor. An item appears for two months when a visit is too far from its point or has no precise location, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. The distance is measured when the visit arrives, so moving a point later does not reopen anything. Thresholds have defaults and admins can change them.
@@ -102,7 +111,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.

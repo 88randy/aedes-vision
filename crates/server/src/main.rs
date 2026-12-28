@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, photos::Photos, router, web};
+use aedes_server::{App, admin, cleaning, db, photos::Photos, router, weather, web};
 use sqlx::postgres::PgPoolOptions;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -76,10 +76,15 @@ async fn serve() -> Outcome {
     }
     let behind_proxy = enabled("BEHIND_PROXY", false)?;
     let photos = Photos::from_url(&required("PHOTOS_URL")?)?;
-    let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos);
+    let optional = |name| env::var(name).ok().filter(|value| !value.is_empty());
+    let service =
+        optional("WEATHER_URL").map(|url| weather::Service::new(&url, optional("WEATHER_KEY"))).transpose()?;
+    let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos)
+        .with_weather(service);
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     let files = env::var("FILES_DIR").ok().filter(|directory| !directory.is_empty());
     tokio::spawn(cleaning::keep_clean(app.clone()));
+    tokio::spawn(weather::keep_current(app.clone()));
     let address = listen();
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "listening");
