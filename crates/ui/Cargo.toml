@@ -44,6 +44,18 @@ web-sys = { version = "0.3.108", features = [
   "WheelEvent",
   "PopStateEvent",
   "EventTarget",
+  "BlobPropertyBag",
+  "CanvasRenderingContext2d",
+  "CssStyleDeclaration",
+  "DataTransfer",
+  "DragEvent",
+  "HtmlAnchorElement",
+  "HtmlCanvasElement",
+  "HtmlDetailsElement",
+  "HtmlImageElement",
+  "PointerEvent",
+  "ResizeObserver",
+  "Url",
 ] }
 
 [lints]

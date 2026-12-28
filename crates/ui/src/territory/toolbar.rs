@@ -4,20 +4,14 @@ use aedes_domain::territory::Kind;
 use leptos::prelude::*;
 
 use super::{Tool, editor, order};
-use crate::parts::Panel;
-
-/// Drawn on a grid of 24, like every icon of the application.
-#[component]
-pub fn Icon(path: &'static str) -> impl IntoView {
-    view! { <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=path></path></svg> }
-}
+use crate::parts::{Icon, Panel};
 
 pub const LOCATE: &str = "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 2v3M12 19v3M2 12h3M19 12h3";
 pub const REMOVE: &str = "M6 6l12 12M18 6 6 18";
 pub const UNDO: &str = "M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3";
-const REDO: &str = "M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3";
+pub const REDO: &str = "M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3";
 const TRASH: &str = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5";
-const FIT: &str = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
+pub const FIT: &str = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
 
 pub fn kind_icon(kind: Kind) -> &'static str {
     match kind {

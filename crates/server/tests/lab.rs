@@ -90,7 +90,9 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
 
     let outside = count(&opened, &photo, json!([{ "x": 41, "y": 0 }]), Value::Null);
     lab.post("/api/lab/counts", outside).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_mark");
-    let two = json!([{ "x": 1, "y": 2 }, { "x": 3, "y": 4 }]);
+    let cut = count(&opened, &photo, json!([{ "x": 30, "y": 0, "size": [11, 5] }]), Value::Null);
+    lab.post("/api/lab/counts", cut).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_mark");
+    let two = json!([{ "x": 1, "y": 2 }, { "x": 3, "y": 4, "size": [5, 6] }]);
     lab.post("/api/lab/counts", count(&opened, &photo, two.clone(), Value::Null)).await.read::<()>();
     // The same person sending the same again only lost the answer.
     lab.post("/api/lab/counts", count(&opened, &photo, two.clone(), Value::Null)).await.read::<()>();
@@ -105,6 +107,7 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
 
     let counted: Bag = lab.post("/api/lab/bags/B-1/receive", json!({})).await.read();
     assert_eq!((counted.counts[0].marks.len(), counted.photo.as_ref()), (2, Some(&photo)));
+    assert_eq!(counted.counts[0].marks[1].size, Some((5, 6)));
     let correct = |reason: &str| {
         let corrects = json!({ "count_id": counted.counts[0].id, "reason": reason });
         count(&opened, &photo, json!([]), corrects)

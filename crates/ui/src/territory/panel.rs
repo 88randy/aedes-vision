@@ -10,9 +10,9 @@ use uuid::Uuid;
 use super::{
     Editor, Tool, draft, editor, order,
     quadrants::Record,
-    toolbar::{Icon, LOCATE, REMOVE, UNDO, kind_icon},
+    toolbar::{LOCATE, REMOVE, UNDO, kind_icon},
 };
-use crate::parts::number;
+use crate::parts::{Icon, number};
 
 /// `850 m²`, `12.24 ha`
 pub fn surface(m2: f64) -> String {
