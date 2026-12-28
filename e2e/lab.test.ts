@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Page } from "playwright";
 import { enterAsAdmin, open, shot } from "./browser";
+import { collect } from "./seed";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -17,29 +18,6 @@ afterAll(async () => {
   await browser?.close();
   await server?.stop();
 });
-
-/** Bags as a phone would have sent them. */
-async function collect(organization: string, bags: string[]) {
-  const { db } = server;
-  const id = () => crypto.randomUUID();
-  const [center, device, workday] = [id(), id(), id()];
-  const [person] =
-    await db`select id, user_id from membership where organization_id = ${organization}`;
-  await db`insert into center (id, organization_id, code, name) values (${center}, ${organization}, 'N1', 'Norte')`;
-  await db`insert into device (id, organization_id, membership_id, name, location_mode, code_hash, code_expires_at, created_by)
-    values (${device}, ${organization}, ${person.id}, 'Moto', 'visits', sha256('x'), now(), ${person.user_id})`;
-  await db`insert into workday (id, organization_id, device_id, membership_id, started_at)
-    values (${workday}, ${organization}, ${device}, ${person.id}, now())`;
-  for (const [i, bag] of bags.entries()) {
-    const point = id();
-    await db`insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)
-      values (${point}, ${organization}, ${center}, ${`P-${i}`}, ${`Casa ${i}`}, 19, -99)`;
-    await db`insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
-        has_eggs, bag_code, device_time, clock_offset_s)
-      values (${id()}, ${organization}, ${center}, ${point}, ${workday}, ${device}, ${person.id}, 'collected',
-        ${i === 0}, ${bag}, now() - interval '3 hours', 0)`;
-  }
-}
 
 const EGGS: [number, number][] = [
   [300, 200],
@@ -65,7 +43,10 @@ test("a bag goes from the scanner to a corrected count", async () => {
     "Centro Norte",
     "ana@example.test",
   );
-  await collect(organization, ["B-000001", "B-000002"]);
+  await collect(server.db, organization, [
+    { bag: "B-000001", hasEggs: true },
+    { bag: "B-000002", hasEggs: false },
+  ]);
   const drawing = await browser.newPage();
   const photo = {
     name: "papeleta.png",

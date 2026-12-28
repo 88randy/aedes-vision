@@ -10,7 +10,7 @@ type Point = {
   code: string;
   lat: number;
   lon: number;
-  look: "free" | "assigned" | "selected";
+  look: "free" | "assigned" | "selected" | "alert" | "unknown";
 };
 
 /** The library is large, so only screens with a map download it. */
@@ -24,11 +24,17 @@ class PointMap extends HTMLElement {
   #map?: MapLibre;
   #ready = false;
   #points: Point[] = [];
-  #framed = "";
+  #line: [lat: number, lon: number][] = [];
+  #framed = " 0";
 
   /** JSON, because the interface is written in Rust. */
   set points(json: string) {
     this.#points = JSON.parse(json);
+    this.#draw();
+  }
+
+  set line(json: string) {
+    this.#line = JSON.parse(json);
     this.#draw();
   }
 
@@ -37,12 +43,14 @@ class PointMap extends HTMLElement {
     if (!this.isConnected) return;
     const color = (name: string) =>
       getComputedStyle(this).getPropertyValue(name).trim();
-    const [ink, surface, page, action] = [
+    const [ink, soft, surface, page, action, danger] = [
       "--ink",
+      "--line",
       "--surface",
       "--hover",
       "--action",
-    ].map(color) as [string, string, string, string];
+      "--danger",
+    ].map(color) as [string, string, string, string, string, string];
     try {
       this.#map = new Map({
         container: this,
@@ -63,6 +71,10 @@ class PointMap extends HTMLElement {
               type: "geojson",
               data: { type: "FeatureCollection", features: [] },
             },
+            line: {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: [] },
+            },
           },
           layers: [
             {
@@ -71,11 +83,26 @@ class PointMap extends HTMLElement {
               paint: { "background-color": page },
             },
             {
+              id: "line",
+              type: "line",
+              source: "line",
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: { "line-color": action, "line-width": 3 },
+            },
+            {
               id: "points",
               type: "circle",
               source: "points",
               paint: {
-                "circle-radius": ["match", ["get", "look"], "selected", 9, 6],
+                "circle-radius": [
+                  "match",
+                  ["get", "look"],
+                  "selected",
+                  9,
+                  "alert",
+                  8,
+                  6,
+                ],
                 "circle-color": [
                   "match",
                   ["get", "look"],
@@ -83,12 +110,16 @@ class PointMap extends HTMLElement {
                   action,
                   "assigned",
                   ink,
+                  "alert",
+                  danger,
+                  "unknown",
+                  soft,
                   surface,
                 ],
                 "circle-stroke-color": [
                   "match",
                   ["get", "look"],
-                  "selected",
+                  ["selected", "alert"],
                   surface,
                   ink,
                 ],
@@ -174,13 +205,25 @@ class PointMap extends HTMLElement {
         geometry: { type: "Point", coordinates: [lon, lat] },
       })),
     });
+    this.#map.getSource<GeoJSONSource>("line")?.setData({
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "LineString",
+        coordinates: this.#line.map(([lat, lon]) => [lon, lat]),
+      },
+    });
+    const places = [
+      ...this.#points.map((p) => [p.lat, p.lon] as const),
+      ...this.#line,
+    ];
     // Frames the points when they change, not when someone selects one.
-    const frame = this.#points.map((p) => p.id).join();
-    if (frame === this.#framed || !this.#points.length) return;
+    const frame = `${this.#points.map((p) => p.id).join()} ${this.#line.length}`;
+    if (frame === this.#framed || !places.length) return;
     this.#framed = frame;
     const [lats, lons] = [
-      this.#points.map((p) => p.lat),
-      this.#points.map((p) => p.lon),
+      places.map(([lat]) => lat),
+      places.map(([, lon]) => lon),
     ];
     const bounds: LngLatBoundsLike = [
       [Math.min(...lons), Math.min(...lats)],

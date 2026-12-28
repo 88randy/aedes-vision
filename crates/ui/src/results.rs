@@ -1,0 +1,353 @@
+//! How a week went. Each number filters the visits below, which are the ones it counts.
+
+use aedes_domain::{
+    results::{Counted, Reading, ResultRow, TrendWeek, WeekResults},
+    week,
+};
+use leptos::prelude::*;
+use leptos_router::components::A;
+use time::Date;
+
+use crate::{
+    dates,
+    map::{Mark, PointMap},
+    parts::{CenterChoice, Panel, Remote, WeekChoice, count, matches, number, remote, work},
+    points::{More, SHOWN},
+    visits::NextStep,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Only {
+    All,
+    Missed,
+    WithEggs,
+    Uncounted,
+}
+
+impl Only {
+    fn takes(self, reading: Reading) -> bool {
+        match self {
+            Self::All => true,
+            Self::Missed => reading == Reading::Missed,
+            Self::WithEggs => matches!(reading, Reading::Counted { eggs } if eggs > 0),
+            Self::Uncounted => reading == Reading::Uncounted,
+        }
+    }
+}
+
+#[component]
+pub fn Results() -> impl IntoView {
+    let work = work();
+    let start = RwSignal::new(week::start(dates::today()));
+    let results: Remote<WeekResults> =
+        remote(work.state, move || work.center().map(|id| format!("/api/results?center_id={id}&on={}", start.get())));
+    let downloading = RwSignal::new(false);
+    view! {
+        <header class="title">
+            <h1>"Resultados"</h1>
+            <div class="actions">
+                <CenterChoice />
+                <WeekChoice start />
+                <button class="quiet" on:click=move |_| downloading.set(true)>"Descargar"</button>
+            </div>
+        </header>
+        {move || {
+            if work.centers.value().is_some() && work.center().is_none() {
+                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+            }
+            results.show(move |week| view! { <OneWeek week start /> }).into_any()
+        }}
+        <Show when=move || downloading.get()>
+            <Download close=Callback::new(move |()| downloading.set(false)) />
+        </Show>
+    }
+}
+
+/// `12.5`, `40`
+fn short(value: f64) -> String {
+    let text = format!("{value:.1}");
+    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+}
+
+#[component]
+fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
+    let only = RwSignal::new(Only::All);
+    let search = RwSignal::new(String::new());
+    let totals = Counted::of(&week.rows);
+    let of = |which: Only| week.rows.iter().filter(|r| which.takes(r.reading)).count();
+    let (missed, uncounted) = (of(Only::Missed), of(Only::Uncounted));
+    let planned = week.rows.iter().filter(|r| r.reading == Reading::Planned).count();
+    let made = count(week.rows.len() - planned - missed, "visita hecha", "visitas hechas");
+    let is_empty = week.rows.is_empty();
+    let figure = move |which: Only, value: String, label: &'static str, detail: String| {
+        view! {
+            <button
+                class="figure"
+                aria-pressed=move || (only.get() == which).to_string()
+                on:click=move |_| only.update(|now| *now = if *now == which { Only::All } else { which })
+            >
+                <span>{label}</span>
+                <strong>{value}</strong>
+                <span class="soft">{detail}</span>
+            </button>
+        }
+    };
+    let none = || "Sin datos".to_owned();
+    let figures = view! {
+        <div class="figures">
+            {figure(
+                Only::WithEggs,
+                totals.positivity().map_or_else(none, |v| format!("{} %", short(v))),
+                "Ovitrampas con huevos",
+                format!("{} de {} contadas", number(totals.positive as usize), number(totals.traps as usize)),
+            )}
+            {figure(
+                Only::WithEggs,
+                totals.density().map_or_else(none, short),
+                "Promedio de huevos",
+                match totals.positive {
+                    0 => String::new(),
+                    n => format!("{} en {}", count(totals.eggs as usize, "huevo", "huevos"), count(n as usize, "ovitrampa", "ovitrampas")),
+                },
+            )}
+            {figure(Only::Uncounted, number(uncounted), "Bolsas sin contar", String::new())}
+            {figure(
+                Only::Missed,
+                number(missed),
+                "Puntos sin visitar",
+                if planned > 0 { format!("{made}, {} por hacer", number(planned)) } else { made },
+            )}
+        </div>
+    };
+    let marks = marks(&week.rows);
+    let rows = StoredValue::new(week.rows);
+    let shown = Memo::new(move |_| {
+        let (only, search) = (only.get(), search.get());
+        rows.with_value(|rows| {
+            rows.iter()
+                .filter(|r| only.takes(r.reading) && matches(&search, &r.point_code, &r.point_name))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+    let navigate = leptos_router::hooks::use_navigate();
+    let pick = Callback::new(move |code: String| navigate(&format!("/historial/{code}"), Default::default()));
+    view! {
+        {(!is_empty)
+            .then(|| {
+                view! {
+                    {figures}
+                    <figure class="results-map">
+                        <PointMap marks=Signal::stored(marks) pick />
+                        <figcaption class="legend">
+                            <span><i class="alert"></i>"Con huevos"</span>
+                            <span><i></i>"Sin huevos"</span>
+                            <span><i class="unknown"></i>"Sin conteo"</span>
+                        </figcaption>
+                    </figure>
+                }
+            })}
+        {is_empty.then(|| view! { <p>"No hay visitas en esta semana."</p> })}
+        <Trend weeks=week.trend start />
+        {(!is_empty)
+            .then(|| {
+                view! {
+                    <div class="filters">
+                        <input
+                            type="search"
+                            aria-label="Buscar punto"
+                            placeholder="Buscar por código o nombre"
+                            bind:value=search
+                        />
+                        <Show when=move || only.get() != Only::All>
+                            <button class="quiet" on:click=move |_| only.set(Only::All)>"Ver todas"</button>
+                        </Show>
+                    </div>
+                    {move || {
+                        let shown = shown.get();
+                        let total = shown.len();
+                        if total == 0 {
+                            return view! { <p>"Ninguna visita coincide."</p> }.into_any();
+                        }
+                        let rows = shown.into_iter().take(SHOWN).map(|row| view! { <Row row /> }).collect_view();
+                        view! { <ul class="rows">{rows}</ul><More total /> }.into_any()
+                    }}
+                }
+            })}
+    }
+}
+
+/// One mark for each point. If it had several visits, the one with eggs matters most.
+fn marks(rows: &[ResultRow]) -> Vec<Mark> {
+    let weight = |look| ["unknown", "free", "alert"].iter().position(|l| *l == look);
+    let mut marks: Vec<Mark> = Vec::new();
+    for row in rows {
+        let look = match row.reading {
+            Reading::Counted { eggs } if eggs > 0 => "alert",
+            Reading::Counted { .. } => "free",
+            _ => "unknown",
+        };
+        match marks.iter_mut().find(|m| m.id == row.point_code) {
+            Some(mark) if weight(look) > weight(mark.look) => mark.look = look,
+            Some(_) => {}
+            None => marks.push(Mark {
+                id: row.point_code.clone(),
+                code: row.point_code.clone(),
+                lat: row.latitude,
+                lon: row.longitude,
+                look,
+            }),
+        }
+    }
+    marks
+}
+
+#[component]
+fn Row(row: ResultRow) -> impl IntoView {
+    let reading = match row.reading {
+        Reading::Planned => "Por visitar".to_owned(),
+        Reading::Missed => "Sin visitar".to_owned(),
+        Reading::Closed => "Casa cerrada".to_owned(),
+        Reading::Damaged => "Ovitrampa dañada o perdida".to_owned(),
+        Reading::Uncounted => "Sin contar".to_owned(),
+        Reading::Counted { eggs: 0 } => "Sin huevos".to_owned(),
+        Reading::Counted { eggs } => count(eggs as usize, "huevo", "huevos"),
+    };
+    let code = row.bag_code.unwrap_or_else(|| row.point_code.clone());
+    view! {
+        <li>
+            <A href=format!("/historial/{code}") attr:class="row">
+                <span class="two"><span>{row.point_name}</span><span class="code soft">{row.point_code}</span></span>
+                <span class="two end-text">
+                    <span>{reading}</span>
+                    <span class="soft">{format!("{}, {}", row.person_name, dates::day(row.on))}</span>
+                </span>
+            </A>
+        </li>
+    }
+}
+
+/// Two small charts, because the two numbers have different scales. A week without counts has no bar.
+#[component]
+fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
+    if weeks.iter().all(|w| w.totals.traps == 0) {
+        return None;
+    }
+    let value =
+        |value: Option<f64>, unit: &str| value.map_or("Sin datos".to_owned(), |v| format!("{}{unit}", short(v)));
+    let table = weeks
+        .iter()
+        .map(|w| {
+            view! {
+                <tr>
+                    <th scope="row">{dates::week(w.start)}</th>
+                    <td>{value(w.totals.positivity(), " %")}</td>
+                    <td>{value(w.totals.density(), "")}</td>
+                </tr>
+            }
+        })
+        .collect_view();
+    let chart = |title: &'static str, unit: &'static str, top: Option<f64>, read: fn(Counted) -> Option<f64>| {
+        let values: Vec<_> = weeks.iter().map(|w| (w.start, read(w.totals))).collect();
+        view! { <Bars title unit top values start /> }
+    };
+    Some(view! {
+        <section class="stack" aria-label="Últimas 12 semanas">
+            <div class="charts">
+                {chart("Ovitrampas con huevos", " %", Some(100.0), Counted::positivity)}
+                {chart("Promedio de huevos en ellas", "", None, Counted::density)}
+            </div>
+            <details>
+                <summary>"Ver las 12 semanas en una tabla"</summary>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">"Semana"</th>
+                            <th scope="col">"Ovitrampas con huevos"</th>
+                            <th scope="col">"Promedio de huevos en ellas"</th>
+                        </tr>
+                    </thead>
+                    <tbody>{table}</tbody>
+                </table>
+            </details>
+        </section>
+    })
+}
+
+#[component]
+fn Bars(
+    title: &'static str,
+    unit: &'static str,
+    top: Option<f64>,
+    values: Vec<(Date, Option<f64>)>,
+    start: RwSignal<Date>,
+) -> impl IntoView {
+    let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
+    let top = top.unwrap_or(highest).max(1.0);
+    let current = start.get_untracked();
+    let bars = values
+        .into_iter()
+        .map(|(week_start, value)| {
+            let text = value.map_or("Sin datos".to_owned(), |v| format!("{}{unit}", short(v)));
+            let number = week::Week::of(week_start).number;
+            view! {
+                <button
+                    class="bar-slot"
+                    aria-label=format!("{}: {text}", dates::week(week_start))
+                    aria-current=(week_start == current).then_some("true")
+                    on:click=move |_| start.set(week_start)
+                >
+                    <span class="value">{text.clone()}</span>
+                    <span class="bar-area">
+                        {value.map(|v| view! { <span class="bar-fill" style:height=format!("{}%", v * 100.0 / top)></span> })}
+                    </span>
+                    <span class="soft">{number}</span>
+                </button>
+            }
+        })
+        .collect_view();
+    view! {
+        <figure class="chart">
+            <figcaption>{title}<span class="soft">" por semana"</span></figcaption>
+            <div class="bars">{bars}</div>
+        </figure>
+    }
+}
+
+#[component]
+fn Download(close: Callback<()>) -> impl IntoView {
+    let work = work();
+    let today = dates::today();
+    let from =
+        RwSignal::new(Date::from_calendar_date(today.year(), time::Month::January, 1).unwrap_or(today).to_string());
+    let to = RwSignal::new(today.to_string());
+    let link = move || {
+        let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
+        let is_valid = first <= last && last - first <= time::Duration::days(366);
+        let center = work.center().filter(|_| is_valid)?;
+        Some(format!("/api/results.csv?center_id={center}&from={first}&to={last}"))
+    };
+    view! {
+        <Panel title="Descargar resultados" close>
+            <div class="stack">
+                <div class="pair">
+                    <div class="field">
+                        <label for="from">"Desde"</label>
+                        <input id="from" type="date" bind:value=from />
+                    </div>
+                    <div class="field">
+                        <label for="to">"Hasta"</label>
+                        <input id="to" type="date" bind:value=to />
+                    </div>
+                </div>
+                {move || match link() {
+                    Some(link) => {
+                        view! { <a class="primary" href=link download="resultados.csv" rel="external">"Descargar para Excel"</a> }
+                            .into_any()
+                    }
+                    None => view! { <p class="message">"Elige un periodo de hasta un año."</p> }.into_any(),
+                }}
+            </div>
+        </Panel>
+    }
+}

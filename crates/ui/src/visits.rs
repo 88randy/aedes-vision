@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use aedes_domain::points::{Assignment, AssignmentsSaved, FieldPerson, MAX_WEEKS, NewAssignments, Point};
+use aedes_domain::week;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use time::{Date, Duration};
@@ -11,7 +12,7 @@ use uuid::Uuid;
 use crate::{
     api, dates,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Check, Remote, Sending, count, matches, remote, work},
+    parts::{CenterChoice, Check, Remote, Sending, WeekChoice, count, matches, remote, work},
     points::{self, More, SHOWN},
 };
 
@@ -19,9 +20,9 @@ use crate::{
 pub fn Visits() -> impl IntoView {
     let work = work();
     let points = points::load();
-    let monday = RwSignal::new(dates::monday(dates::today()));
+    let start = RwSignal::new(week::start(dates::today()));
     let visits: Remote<Vec<Assignment>> = remote(work.state, move || {
-        let (from, to) = (monday.get(), monday.get() + Duration::days(6));
+        let (from, to) = (start.get(), start.get() + Duration::days(6));
         work.center().map(|id| format!("/api/assignments?center_id={id}&from={from}&to={to}"))
     });
     let selected = RwSignal::new(HashSet::<Uuid>::new());
@@ -108,14 +109,14 @@ pub fn Visits() -> impl IntoView {
             </div>
             {move || view! { <More total=shown.get().len() /> }}
             <Show when=move || !selected.get().is_empty()>
-                <Assign selected monday visits />
+                <Assign selected start visits />
             </Show>
         }
     };
     view! {
         <header class="title">
             <h1>"Visitas"</h1>
-            <div class="actions"><CenterChoice /><Week monday /></div>
+            <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
@@ -137,24 +138,8 @@ pub fn Visits() -> impl IntoView {
 }
 
 #[component]
-fn NextStep(text: &'static str, href: &'static str, link: &'static str) -> impl IntoView {
+pub fn NextStep(text: &'static str, href: &'static str, link: &'static str) -> impl IntoView {
     view! { <p>{text} " " {work().is_admin().then(|| view! { <A href=href>{link}</A> })}</p> }
-}
-
-#[component]
-fn Week(monday: RwSignal<Date>) -> impl IntoView {
-    let shift = move |days| move |_| monday.update(|date| *date += Duration::days(days));
-    view! {
-        <div class="week">
-            <button class="quiet" aria-label="Semana anterior" on:click=shift(-7)>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
-            </button>
-            <span aria-live="polite">{move || dates::week(monday.get())}</span>
-            <button class="quiet" aria-label="Semana siguiente" on:click=shift(7)>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
-            </button>
-        </div>
-    }
 }
 
 #[component]
@@ -215,14 +200,14 @@ fn PointRow(
 
 /// Stays at the bottom while there are points selected.
 #[component]
-fn Assign(selected: RwSignal<HashSet<Uuid>>, monday: RwSignal<Date>, visits: Remote<Vec<Assignment>>) -> impl IntoView {
+fn Assign(selected: RwSignal<HashSet<Uuid>>, start: RwSignal<Date>, visits: Remote<Vec<Assignment>>) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
     let people: Remote<Vec<FieldPerson>> =
         remote(work.state, move || work.center().map(|id| format!("/api/centers/{id}/field-people")));
     let person = RwSignal::new(None::<Uuid>);
     let today = dates::today();
-    let date = RwSignal::new(monday.get_untracked().max(today).to_string());
+    let date = RwSignal::new(start.get_untracked().max(today).to_string());
     let weeks = RwSignal::new(1_u8);
     let notice = RwSignal::new(String::new());
 
@@ -237,7 +222,7 @@ fn Assign(selected: RwSignal<HashSet<Uuid>>, monday: RwSignal<Date>, visits: Rem
         let body = NewAssignments { center_id, point_ids, person_id, due_on, weeks: weeks.get_untracked() };
         let request = async move { api::post::<AssignmentsSaved>("/api/assignments", &body).await };
         sending.run(request, move |saved| {
-            monday.set(dates::monday(due_on));
+            start.set(week::start(due_on));
             visits.reload();
             if saved.skipped == 0 {
                 selected.set(HashSet::new());

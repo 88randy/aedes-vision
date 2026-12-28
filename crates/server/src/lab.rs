@@ -55,13 +55,13 @@ async fn pending(
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
     let rows: Vec<(String, String, OffsetDateTime, bool)> = sqlx::query_as(
-        "select v.bag_code, p.name, v.device_time, r.visit_id is not null
+        "select v.bag_code, p.name, v.happened_at, r.visit_id is not null
          from visit v
          join sampling_point p on p.id = v.point_id
          left join bag_receipt r on r.visit_id = v.id
          where v.center_id = $1 and v.result = 'collected' and v.voided_at is null
            and not exists (select 1 from egg_count c where c.visit_id = v.id and c.voided_at is null)
-         order by r.received_at, v.device_time, v.id limit 1000",
+         order by r.received_at, v.happened_at, v.id limit 1000",
     )
     .bind(center_id)
     .fetch_all(&mut *tx)
@@ -117,7 +117,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
         OffsetDateTime,
         bool,
     ) = sqlx::query_as(
-        "select v.bag_code, p.code, p.name, u.display_name, v.device_time, v.has_eggs
+        "select v.bag_code, p.code, p.name, u.display_name, v.happened_at, v.has_eggs
          from visit v
          join sampling_point p on p.id = v.point_id
          join membership m on m.id = v.membership_id
@@ -169,7 +169,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
 async fn require_received(member: &Member, conn: &mut PgConnection, visit: Uuid) -> Result<()> {
     let center: Option<Uuid> = sqlx::query_scalar(
         "select v.center_id from visit v join bag_receipt r on r.visit_id = v.id
-         where v.id = $1 and v.voided_at is null",
+         where v.id = $1 and v.voided_at is null for share of v",
     )
     .bind(visit)
     .fetch_optional(&mut *conn)
@@ -202,6 +202,8 @@ async fn add_photo(
 
 async fn record_photo(app: &App, member: &Member, visit: Uuid, photo: &Photo) -> Result<()> {
     let mut tx = member.begin(app).await?;
+    // Someone may have undone the reception while the photo travelled.
+    require_received(member, &mut tx, visit).await?;
     sqlx::query(
         "insert into photo (id, organization_id, visit_id, width, height, created_by) values ($1, $2, $3, $4, $5, $6)",
     )
@@ -221,6 +223,8 @@ async fn record_photo(app: &App, member: &Member, visit: Uuid, photo: &Photo) ->
 async fn give_back(State(app): State<App>, member: Member, Path(visit): Path<Uuid>) -> Result<Json<()>> {
     member.require(COUNTERS)?;
     let mut tx = member.begin(&app).await?;
+    // Waits for a photo that is being saved.
+    sqlx::query("select 1 from visit where id = $1 for update").bind(visit).execute(&mut *tx).await?;
     require_received(&member, &mut tx, visit).await?;
     let undone = sqlx::query(
         "delete from bag_receipt r where r.visit_id = $1

@@ -1,0 +1,238 @@
+//! What a week of visits says. The numbers come from the same rows that people see.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reading {
+    /// Its day has not passed.
+    Planned,
+    /// Its day passed and nobody went that week.
+    Missed,
+    Closed,
+    Damaged,
+    /// Collected, without a count yet.
+    Uncounted,
+    Counted {
+        eggs: i32,
+    },
+}
+
+/// A visit, or the plan of one that nobody made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResultRow {
+    pub point_id: Uuid,
+    pub point_code: String,
+    pub point_name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub person_name: String,
+    pub on: Date,
+    pub bag_code: Option<String>,
+    pub reading: Reading,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeekResults {
+    pub rows: Vec<ResultRow>,
+    /// The last weeks, oldest first, up to the one on screen.
+    pub trend: Vec<TrendWeek>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrendWeek {
+    pub start: Date,
+    pub totals: Counted,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Counted {
+    pub traps: i64,
+    pub positive: i64,
+    pub eggs: i64,
+}
+
+impl Counted {
+    /// An ovitrap counts once, however many visits it had.
+    pub fn of(rows: &[ResultRow]) -> Self {
+        let mut ovitraps = HashMap::<Uuid, i64>::new();
+        for row in rows {
+            if let Reading::Counted { eggs } = row.reading {
+                *ovitraps.entry(row.point_id).or_default() += i64::from(eggs);
+            }
+        }
+        Self {
+            traps: ovitraps.len() as i64,
+            positive: ovitraps.values().filter(|eggs| **eggs > 0).count() as i64,
+            eggs: ovitraps.values().sum(),
+        }
+    }
+
+    /// Ovitraps with eggs of every hundred counted. Without counts there is no value, which is not zero.
+    pub fn positivity(self) -> Option<f64> {
+        (self.traps > 0).then_some(self.positive as f64 * 100.0 / self.traps as f64)
+    }
+
+    /// Eggs per ovitrap with eggs.
+    pub fn density(self) -> Option<f64> {
+        (self.positive > 0).then_some(self.eggs as f64 / self.positive as f64)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    Far,
+    /// Without a position, or with a vague one.
+    Nowhere,
+    Clock,
+    Eggs,
+    Late,
+}
+
+impl ProblemKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Far => "far",
+            Self::Nowhere => "nowhere",
+            Self::Clock => "clock",
+            Self::Eggs => "eggs",
+            Self::Late => "late",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Far, Self::Nowhere, Self::Clock, Self::Eggs, Self::Late].into_iter().find(|kind| kind.as_str() == value)
+    }
+}
+
+/// A visit that someone should look at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Problem {
+    pub visit_id: Uuid,
+    pub kind: ProblemKind,
+    /// Meters, minutes, eggs or hours.
+    pub amount: f64,
+    pub point_code: String,
+    pub point_name: String,
+    pub person_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub bag_code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Problems {
+    /// Can be more than the ones in the list.
+    pub total: i64,
+    pub newest: Vec<Problem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AcceptProblem {
+    pub visit_id: Uuid,
+    pub kind: ProblemKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Reason {
+    pub reason: String,
+}
+
+/// When a visit needs attention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    pub max_distance_m: i32,
+    pub max_clock_min: i32,
+    pub max_bag_hours: i32,
+}
+
+impl Settings {
+    pub fn is_valid(self) -> bool {
+        (10..=5000).contains(&self.max_distance_m)
+            && (1..=1440).contains(&self.max_clock_min)
+            && (1..=720).contains(&self.max_bag_hours)
+    }
+}
+
+/// Everything that happened in each visit, newest visit first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VisitHistory {
+    pub visit_id: Uuid,
+    pub point_code: String,
+    pub point_name: String,
+    pub bag_code: Option<String>,
+    pub photo_id: Option<Uuid>,
+    pub is_void: bool,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub person_name: String,
+    pub what: What,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum What {
+    Assigned { to: String, due_on: Date },
+    Collected { has_eggs: bool, meters: Option<f64> },
+    Closed { meters: Option<f64> },
+    Damaged { meters: Option<f64> },
+    Received,
+    Counted { eggs: i32 },
+    Corrected { eggs: i32, reason: String },
+    Accepted { kind: ProblemKind },
+    Voided { reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkdaySummary {
+    pub id: Uuid,
+    pub person_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub ended_at: Option<OffsetDateTime>,
+    /// Started recently and has not ended.
+    pub is_open: bool,
+    pub visits: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkdayRoute {
+    /// False when the person also worked in a center that the reader cannot see. Then there is no track.
+    pub is_whole: bool,
+    /// Latitude and longitude, in order. Empty when the phone only records visits.
+    pub track: Vec<(f64, f64)>,
+    pub stops: Vec<Stop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stop {
+    pub visit_id: Uuid,
+    pub point_code: String,
+    pub point_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub place: Option<(f64, f64)>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_counts_is_not_zero() {
+        assert_eq!((Counted::default().positivity(), Counted::default().density()), (None, None));
+        let clean = Counted { traps: 4, positive: 0, eggs: 0 };
+        assert_eq!((clean.positivity(), clean.density()), (Some(0.0), None));
+    }
+}

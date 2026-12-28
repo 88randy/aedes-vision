@@ -89,6 +89,7 @@ test("a workday without signal reaches the server once", async () => {
   await shot(page, "m3-labels");
 
   // The admin shows a code and the phone reads it.
+  await page.getByRole("link", { name: "Organización" }).click();
   await page.getByRole("link", { name: "Teléfonos" }).click();
   await page.getByRole("button", { name: "Conectar teléfono" }).click();
   const panel = page.getByRole("dialog");

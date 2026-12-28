@@ -44,6 +44,7 @@ test("an admin signs in, protects the account, changes organization and leaves",
     .waitFor();
   await shot(page, "3-organization");
   await page.getByRole("button", { name: "Centro Norte" }).click();
+  await page.getByRole("link", { name: "Organización" }).click();
   await page.getByRole("link", { name: "Centros" }).click();
   await page.getByText("Laboratorio Norte").waitFor();
 

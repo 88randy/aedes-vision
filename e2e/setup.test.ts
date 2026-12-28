@@ -60,7 +60,7 @@ test("an admin prepares a center, invites field staff and plans the week", async
   await panel.waitFor({ state: "detached" });
 
   // The invited person chooses a password from the link.
-  await page.getByRole("link", { name: "Personas" }).click();
+  await page.getByRole("link", { name: "Organización" }).click();
   await page.getByRole("button", { name: "Invitar persona" }).click();
   await panel.getByLabel("Nombre").fill("Luz Mora");
   await panel.getByLabel("Correo").fill("luz@example.test");
@@ -142,7 +142,7 @@ test("someone with an account signs in to accept, and a used link says so", asyn
   await server.createAdmin("Centro Este", "eva@example.test");
   const { page } = await open(browser, server.url);
   await enterAsAdmin(page, "leo@example.test");
-  await page.getByRole("link", { name: "Personas" }).click();
+  await page.getByRole("link", { name: "Organización" }).click();
   await page.getByRole("button", { name: "Invitar persona" }).click();
   const panel = page.getByRole("dialog");
   await panel.getByLabel("Nombre").fill("Eva");
