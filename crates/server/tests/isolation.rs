@@ -124,6 +124,13 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
         "insert into release (id, organization_id, center_id, point_id, plan_id, workday_id, device_id, membership_id,
                               lot_id, quantity, device_time, clock_offset_s)
          select $1, $1, id, $1, $1, $1, $1, $2, $1, 9, now(), 0 from center where organization_id = $1 returning $3",
+        "insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by)
+         select $1, $1, id, $1, 'W-000001', 'adult', now(), 9, $2 from center where organization_id = $1 returning $3",
+        "insert into pcr_shipment (id, organization_id, center_id, code, laboratory, sent_on, created_by)
+         select $1, $1, id, 'E-000001', 'L', now(), $2 from center where organization_id = $1 returning $3",
+        "insert into pcr_shipment_sample (shipment_id, sample_id, organization_id) values ($1, $1, $1) returning $2, $3",
+        "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by)
+         values ($1, 1, $1, 9, 0, 0, now(), $2) returning $3",
         "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
          values ($1, 'far', 0, $1, $2) returning $3",
         "insert into supply (id, organization_id, name, unit, expires) values ($1, $1, 'Bolsas', 'piece', false)

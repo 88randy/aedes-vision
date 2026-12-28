@@ -186,15 +186,45 @@ pub struct Step {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum What {
-    Assigned { to: String, due_on: Date },
-    Collected { has_eggs: bool, meters: Option<f64> },
-    Closed { meters: Option<f64> },
-    Damaged { meters: Option<f64> },
+    Assigned {
+        to: String,
+        due_on: Date,
+    },
+    Collected {
+        has_eggs: bool,
+        meters: Option<f64>,
+    },
+    Closed {
+        meters: Option<f64>,
+    },
+    Damaged {
+        meters: Option<f64>,
+    },
     Received,
-    Counted { eggs: i32 },
-    Corrected { eggs: i32, reason: String },
-    Accepted { kind: ProblemKind },
-    Voided { reason: String },
+    Counted {
+        eggs: i32,
+    },
+    Corrected {
+        eggs: i32,
+        reason: String,
+    },
+    Accepted {
+        kind: ProblemKind,
+    },
+    /// Mosquitoes of this bag were taken to know if they carry Wolbachia.
+    Sampled {
+        code: String,
+        quantity: i32,
+    },
+    Tested {
+        code: String,
+        positive: i32,
+        negative: i32,
+        invalid: i32,
+    },
+    Voided {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

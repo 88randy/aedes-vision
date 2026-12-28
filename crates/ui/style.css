@@ -887,7 +887,7 @@ main.page .pages a[aria-current="page"] {
   font-variant-numeric: tabular-nums;
 }
 
-.figure:hover {
+button.figure:hover {
   background: var(--hover);
 }
 
@@ -2884,5 +2884,58 @@ section.empty .primary {
   .finders input[type="date"] {
     width: 100%;
     padding-inline: 8px;
+  }
+}
+
+/* One line for each sample of a laboratory's answer. */
+.panel:has(.answers) {
+  width: min(640px, 100%);
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: 1fr repeat(2, 8rem) 7rem;
+  gap: 12px;
+}
+
+.answers li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.level {
+  display: grid;
+  grid-template-columns: minmax(80px, 200px) 4.5rem;
+  gap: 12px;
+  align-items: center;
+}
+
+.ledger input[type="checkbox"] {
+  display: block;
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.figure dd {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .answers {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .answers li > .two,
+  .answers li > [role="status"] {
+    grid-column: 1 / -1;
+  }
+
+  .answers li[aria-hidden] :first-child,
+  .answers li[aria-hidden] :last-child {
+    display: none;
   }
 }

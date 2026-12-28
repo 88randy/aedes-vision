@@ -26,6 +26,7 @@ mod shell;
 mod spreadsheet;
 mod territory;
 mod visits;
+mod wolbachia;
 
 use aedes_domain::access::{Me, SecondFactor};
 use leptos::{prelude::*, task::spawn_local};

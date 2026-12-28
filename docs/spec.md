@@ -4,14 +4,14 @@
 
 Let a vector control program know what happened to every ovitrap paddle: who collected it, when, where, and how many eggs it had. Five steps: assign, visit, receive, count, see results.
 
-Out of scope for the first version: PCR, vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
+Out of scope for the first version: vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
 
 ## Roles
 
 | Role       | Can do                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------- |
 | Field      | See own work, record visits and releases, start and end the workday                               |
-| Lab        | Receive bags, upload paddle photos, mark eggs, save counts                                        |
+| Lab        | Receive bags, count eggs, send mosquito samples, save PCR results                                 |
 | Supervisor | Assign visits and releases, follow progress, resolve exceptions, void records, keep the inventory |
 | Admin      | Manage centers, users, devices, settings and imports                                              |
 
@@ -48,6 +48,14 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - A release already happened, so one that leaves its lot below zero, or comes from a closed lot, is saved, and the lot says that it does not add up. A void needs a reason, returns the mosquitoes to the lot and opens the plan again.
 - The **week** shows mosquitoes released, plans to do and not made, a map, the last twelve weeks and the total of each quadrant.
 
+### Wolbachia
+
+- A **sample** (`W-000001`) is a number of mosquitoes caught in a quadrant, or raised from the eggs of a bag, whose point gives the quadrant. Each mosquito is tested on its own, never in pools.
+- Samples can be sent together in a **shipment** (`E-000001`) with laboratory, date and tracking number.
+- For each sample the lab writes how many were positive and negative. The rest was invalid and stays without a result until it is tested again, so no mosquito counts twice.
+- A wrong result is corrected by voiding the sample with a reason and adding it again. The timeline of a bag includes its samples and results.
+- **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero.
+
 ### Exceptions
 
 One inbox for the supervisor. An item appears for two months when a visit is too far from its point or has no precise location, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. The distance is measured when the visit arrives, so moving a point later does not reopen anything. Thresholds have defaults and admins can change them.
@@ -74,7 +82,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `mosquito_lot`, `release_plan`, `release`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `mosquito_lot`, `release_plan`, `release`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.
