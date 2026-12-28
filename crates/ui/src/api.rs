@@ -61,6 +61,8 @@ pub fn explain(code: &str) -> &'static str {
         "already_started" => "Esta bolsa ya tiene foto, así que ya no se puede devolver.",
         "already_counted" => "Alguien más ya contó esta bolsa. Ábrela otra vez para ver el resultado.",
         "already_corrected" => "Alguien más ya corrigió este conteo. Abre la bolsa otra vez.",
+        "already_resolved" => "Alguien más ya lo revisó. Actualiza la página.",
+        "invalid_settings" => "Revisa las cantidades. Alguna es muy chica o muy grande.",
         "invalid_reason" => "Explica el motivo en pocas palabras.",
         "too_many_marks" => "Son demasiadas marcas en una foto.",
         "invalid_count" => "Escribe una cantidad de 1 a 500.",

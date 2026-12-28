@@ -23,11 +23,11 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
-5. **Results.** Dashboard by center and epidemiological week: positive ovitraps, eggs per positive ovitrap, visit completion, and a map. Every number opens the records behind it.
+5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. Every number filters the visits it counts, and each visit opens its history. A visit belongs to the day it was made. The definitions are ours: they were not checked against an official guideline.
 
 ### Exceptions
 
-One inbox for the supervisor. An item appears when a visit is too far from its point, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Each item is accepted or voided with a reason. Thresholds have defaults and admins can change them.
+One inbox for the supervisor. An item appears when a visit is too far from its point, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. Thresholds have defaults and admins can change them.
 
 ### Traceability
 
@@ -49,12 +49,12 @@ Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScr
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `sampling_point`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `sampling_point`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `track_point`, `audit_event`.
 
 - A sampling point has one ovitrap. Its code is the QR printed on it.
 - Identifiers are UUIDv7. Records captured on a phone get theirs on the phone.
 - Captured records keep `device_time` and `received_at`.
-- A void points at the original and requires a reason. Voided records leave the totals and stay in the timeline.
+- A void requires a reason. Voided visits and counts leave the results and stay in the history.
 
 ## Organization isolation
 

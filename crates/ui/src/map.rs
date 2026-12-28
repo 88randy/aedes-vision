@@ -18,6 +18,9 @@ pub fn PointMap(
     #[prop(into)] marks: Signal<Vec<Mark>>,
     pick: Callback<String>,
     #[prop(optional)] place: bool,
+    /// A route, as latitude and longitude.
+    #[prop(optional)]
+    line: Vec<(f64, f64)>,
 ) -> impl IntoView {
     let json = Memo::new(move |_| serde_json::to_string(&marks.get()).unwrap_or_else(|_| "[]".to_owned()));
     let heard = move |event: web_sys::Event| {
@@ -27,9 +30,11 @@ pub fn PointMap(
         }
     };
     let place = place.then_some("");
+    let line = serde_json::to_string(&line).unwrap_or_else(|_| "[]".to_owned());
     view! {
         <point-map
             place=place
+            prop:line=line
             prop:points=move || json.get()
             on:pick=heard
         ></point-map>

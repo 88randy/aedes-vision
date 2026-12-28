@@ -1,13 +1,18 @@
 //! Pieces every screen uses. One component per job.
 
-use aedes_domain::access::{Center, Me, Role};
+use aedes_domain::{
+    access::{Center, Me, Role},
+    results::Problem,
+};
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
 use serde::de::DeserializeOwned;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 use crate::{
     State,
     api::{self, Failure},
+    dates,
 };
 
 /// What every screen of an organization shares.
@@ -16,6 +21,8 @@ pub struct Work {
     pub state: RwSignal<State>,
     pub role: Role,
     pub centers: Remote<Vec<Center>>,
+    /// Of the center on screen. The menu shows how many there are.
+    pub problems: Remote<Vec<Problem>>,
     chosen: RwSignal<Option<Uuid>>,
 }
 
@@ -24,7 +31,12 @@ impl Work {
         let role =
             me.organizations.iter().find(|o| Some(o.id) == me.active_organization).map_or(Role::Field, |o| o.role);
         let centers = remote(state, || Some("/api/centers".to_owned()));
-        Self { state, role, centers, chosen: RwSignal::new(None) }
+        let chosen = RwSignal::new(None);
+        let problems = remote(state, move || {
+            let center = center_on_screen(centers, chosen).filter(|_| matches!(role, Role::Supervisor | Role::Admin));
+            center.map(|id| format!("/api/problems?center_id={id}"))
+        });
+        Self { state, role, centers, problems, chosen }
     }
 
     pub fn is_admin(self) -> bool {
@@ -32,15 +44,22 @@ impl Work {
     }
 
     pub fn active_centers(self) -> Vec<Center> {
-        self.centers.value().into_iter().flatten().filter(|c| c.is_active).collect()
+        active(self.centers)
     }
 
     /// The center on screen: the chosen one, or the first.
     pub fn center(self) -> Option<Uuid> {
-        let centers = self.active_centers();
-        let chosen = self.chosen.get();
-        centers.iter().find(|c| Some(c.id) == chosen).or(centers.first()).map(|c| c.id)
+        center_on_screen(self.centers, self.chosen)
     }
+}
+
+fn active(centers: Remote<Vec<Center>>) -> Vec<Center> {
+    centers.value().into_iter().flatten().filter(|c| c.is_active).collect()
+}
+
+fn center_on_screen(centers: Remote<Vec<Center>>, chosen: RwSignal<Option<Uuid>>) -> Option<Uuid> {
+    let (centers, chosen) = (active(centers), chosen.get());
+    centers.iter().find(|c| Some(c.id) == chosen).or(centers.first()).map(|c| c.id)
 }
 
 pub fn work() -> Work {
@@ -252,6 +271,22 @@ pub fn CenterChoice() -> impl IntoView {
                 </select>
             }
         })
+    }
+}
+
+#[component]
+pub fn WeekChoice(start: RwSignal<Date>) -> impl IntoView {
+    let shift = move |days| move |_| start.update(|date| *date += Duration::days(days));
+    view! {
+        <div class="week">
+            <button class="quiet" aria-label="Semana anterior" on:click=shift(-7)>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
+            </button>
+            <span aria-live="polite">{move || dates::week(start.get())}</span>
+            <button class="quiet" aria-label="Semana siguiente" on:click=shift(7)>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
+            </button>
+        </div>
     }
 }
 

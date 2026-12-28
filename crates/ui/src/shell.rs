@@ -3,20 +3,25 @@
 use aedes_domain::access::{Me, Role};
 use leptos::{prelude::*, task::spawn_local};
 use leptos_router::{
-    components::{A, Redirect, Route, Router, Routes},
+    components::{Redirect, Route, Router, Routes},
+    hooks::use_location,
     path,
 };
 
 use crate::{
     State, api,
     centers::Centers,
+    history::History,
     lab::Lab,
     labels::Labels,
-    parts::{Work, work},
+    parts::{Work, number, work},
     people::People,
     phones::Phones,
     points::Points,
+    results::Results,
+    reviews::{Reviews, Rules},
     visits::Visits,
+    workdays::Workdays,
 };
 
 #[component]
@@ -48,8 +53,14 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                 </div>
             </header>
             <main class="page">
+                <Pages />
                 <Routes fallback=|| view! { <Redirect path="/" /> }>
                     <Route path=path!("/") view=Start />
+                    <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
+                    <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
+                    <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
+                    <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Workdays /></Only> } />
+                    <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
@@ -63,23 +74,59 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     }
 }
 
+type Page = (&'static str, &'static str);
+
+/// Each section with its pages. The first page opens with the section.
+const SECTIONS: &[(&str, &[Role], &[Page])] = &[
+    ("Resultados", PLANNERS, &[("/resultados", "Resultados")]),
+    ("Por revisar", PLANNERS, &[("/revisar", "Por revisar")]),
+    ("Historial", PLANNERS, &[("/historial", "Historial")]),
+    ("Visitas", PLANNERS, &[("/visitas", "Plan"), ("/recorridos", "Recorridos")]),
+    ("Laboratorio", ADMINS, &[("/laboratorio", "Laboratorio")]),
+    ("Puntos", PLANNERS, &[("/puntos", "Lista"), ("/etiquetas", "Etiquetas")]),
+    (
+        "Organización",
+        ADMINS,
+        &[("/personas", "Personas"), ("/telefonos", "Teléfonos"), ("/centros", "Centros"), ("/ajustes", "Ajustes")],
+    ),
+];
+
+fn is_open(path: &str, page: &str) -> bool {
+    path == page || path.strip_prefix(page).is_some_and(|rest| rest.starts_with('/'))
+}
+
 #[component]
 fn Sections() -> impl IntoView {
-    let pages: &[(&str, &str)] = match work().role {
-        Role::Admin => &[
-            ("/visitas", "Visitas"),
-            ("/laboratorio", "Laboratorio"),
-            ("/puntos", "Puntos"),
-            ("/etiquetas", "Etiquetas"),
-            ("/personas", "Personas"),
-            ("/telefonos", "Teléfonos"),
-            ("/centros", "Centros"),
-        ],
-        Role::Supervisor => &[("/visitas", "Visitas"), ("/puntos", "Puntos"), ("/etiquetas", "Etiquetas")],
-        Role::Field | Role::Lab => &[],
-    };
-    let links = pages.iter().map(|(href, text)| view! { <A href=*href>{*text}</A> }).collect_view();
+    let work = work();
+    let path = use_location().pathname;
+    let links = SECTIONS
+        .iter()
+        .filter(|(_, roles, _)| roles.contains(&work.role))
+        .map(|(title, _, pages)| {
+            let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
+            let waiting = move || {
+                let count = work.problems.value().map_or(0, |list| list.len());
+                (*title == "Por revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
+            };
+            view! { <a href=pages[0].0 aria-current=current>{*title} {waiting}</a> }
+        })
+        .collect_view();
     view! { <nav aria-label="Secciones">{links}</nav> }
+}
+
+/// The pages of the section on screen, when it has several.
+#[component]
+fn Pages() -> impl IntoView {
+    let path = use_location().pathname;
+    move || {
+        let path = path.get();
+        let (_, _, pages) = SECTIONS.iter().find(|(_, _, pages)| pages.iter().any(|(href, _)| is_open(&path, href)))?;
+        let links = pages
+            .iter()
+            .map(|(href, text)| view! { <a href=*href aria-current=is_open(&path, href).then_some("page")>{*text}</a> })
+            .collect_view();
+        (pages.len() > 1).then(|| view! { <nav class="pages no-print" aria-label="Páginas">{links}</nav> })
+    }
 }
 
 const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
@@ -95,7 +142,7 @@ fn Only(roles: &'static [Role], children: ChildrenFn) -> impl IntoView {
 #[component]
 fn Start() -> impl IntoView {
     match work().role {
-        Role::Supervisor | Role::Admin => view! { <Redirect path="/visitas" /> }.into_any(),
+        Role::Supervisor | Role::Admin => view! { <Redirect path="/resultados" /> }.into_any(),
         Role::Field => view! { <h1>"Tus visitas están en la app del teléfono"</h1> }.into_any(),
         Role::Lab => view! { <Redirect path="/laboratorio" /> }.into_any(),
     }

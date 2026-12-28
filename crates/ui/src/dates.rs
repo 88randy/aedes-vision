@@ -1,5 +1,6 @@
 //! Dates the way people here write them.
 
+use aedes_domain::week::Week;
 use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
 
 const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -14,28 +15,39 @@ pub fn day(date: Date) -> String {
     format!("{} {} {}", DAYS[usize::from(date.weekday().number_days_from_monday())], date.day(), month(date))
 }
 
-/// `28 dic 2026 al 3 ene 2027`, without repeating what both dates share.
-pub fn week(monday: Date) -> String {
-    let sunday = monday + Duration::days(6);
-    let end = format!("{} {} {}", sunday.day(), month(sunday), sunday.year());
-    if monday.year() != sunday.year() {
-        format!("{} {} {} al {end}", monday.day(), month(monday), monday.year())
-    } else if monday.month() != sunday.month() {
-        format!("{} {} al {end}", monday.day(), month(monday))
+/// `Semana 53, 28 dic 2025 al 3 ene 2026`
+pub fn week(start: Date) -> String {
+    format!("Semana {}, {}", Week::of(start).number, days(start))
+}
+
+/// `28 dic 2025 al 3 ene 2026`, without repeating what both dates share.
+fn days(start: Date) -> String {
+    let last = start + Duration::days(6);
+    let end = format!("{} {} {}", last.day(), month(last), last.year());
+    if start.year() != last.year() {
+        format!("{} {} {} al {end}", start.day(), month(start), start.year())
+    } else if start.month() != last.month() {
+        format!("{} {} al {end}", start.day(), month(start))
     } else {
-        format!("{} al {end}", monday.day())
+        format!("{} al {end}", start.day())
     }
 }
 
-pub fn monday(date: Date) -> Date {
-    date - Duration::days(i64::from(date.weekday().number_days_from_monday()))
+/// In the time zone of this device.
+fn here(at: OffsetDateTime) -> OffsetDateTime {
+    let behind = js_sys::Date::new_0().get_timezone_offset() as i32;
+    at.to_offset(UtcOffset::from_whole_seconds(-behind * 60).unwrap_or(UtcOffset::UTC))
 }
 
-/// `mar 29 dic, 14:05`, in the time zone of this device.
+/// `mar 29 dic, 14:05`
 pub fn moment(at: OffsetDateTime) -> String {
-    let behind = js_sys::Date::new_0().get_timezone_offset() as i32;
-    let at = at.to_offset(UtcOffset::from_whole_seconds(-behind * 60).unwrap_or(UtcOffset::UTC));
-    format!("{}, {}:{:02}", day(at.date()), at.hour(), at.minute())
+    format!("{}, {}", day(here(at).date()), hour(at))
+}
+
+/// `14:05`
+pub fn hour(at: OffsetDateTime) -> String {
+    let at = here(at);
+    format!("{}:{:02}", at.hour(), at.minute())
 }
 
 /// Reads the value of a date input.
@@ -58,11 +70,10 @@ mod tests {
     use time::macros::date;
 
     #[test]
-    fn weeks_start_on_monday_and_read_naturally() {
-        assert_eq!(monday(date!(2027 - 01 - 03)), date!(2026 - 12 - 28));
-        assert_eq!(week(date!(2026 - 12 - 28)), "28 dic 2026 al 3 ene 2027");
-        assert_eq!(week(date!(2027 - 01 - 25)), "25 al 31 ene 2027");
-        assert_eq!(week(date!(2027 - 03 - 29)), "29 mar al 4 abr 2027");
+    fn weeks_read_naturally() {
+        assert_eq!(week(date!(2025 - 12 - 28)), "Semana 53, 28 dic 2025 al 3 ene 2026");
+        assert_eq!(week(date!(2027 - 01 - 24)), "Semana 4, 24 al 30 ene 2027");
+        assert_eq!(week(date!(2027 - 03 - 28)), "Semana 13, 28 mar al 3 abr 2027");
         assert_eq!(day(date!(2026 - 12 - 30)), "mié 30 dic");
     }
 

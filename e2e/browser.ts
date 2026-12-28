@@ -31,8 +31,13 @@ export async function open(
   return { page, problems };
 }
 
-export async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+export async function shot(
+  page: Page,
+  name: string,
+  options: { fullPage?: boolean } = {},
+) {
+  if (SHOTS)
+    await page.screenshot({ path: `${SHOTS}/${name}.png`, ...options });
 }
 
 export async function signIn(page: Page, email: string, password = PASSWORD) {
