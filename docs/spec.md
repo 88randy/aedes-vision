@@ -45,7 +45,9 @@ Cargo workspace:
 | `field`  | What the phone does without signal: encrypted SQLite and sync |
 | `mobile` | Tauri Android shell: camera, location, Keystore               |
 
-Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScript module. Map tiles come from a self-hosted OpenStreetMap extract, so the phone can keep its area offline.
+Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScript module. Streets come from one file extracted from OpenStreetMap that the server hosts. A phone downloads it once and draws it without signal. Without the file, maps show only the points.
+
+Production is one container behind Caddy, with PostgreSQL and photos outside. See [Operate it](operate.md).
 
 ## Data model
 

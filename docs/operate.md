@@ -20,21 +20,21 @@ The server connects as `aedes_server`, which owns nothing. It refuses to start w
 
 **3. Machine.** With Docker, 2 GB of memory, ports 80 and 443 open, and the domain pointing to it. As a user named `deploy` that can use Docker, create `~/aedes-vision` with:
 
-| File | Content |
-| --- | --- |
-| `.env` | `SITE=aedes.example.org` |
+| File         | Content                          |
+| ------------ | -------------------------------- |
+| `.env`       | `SITE=aedes.example.org`         |
 | `server.env` | From `deploy/server.env.example` |
-| `owner.env` | From `deploy/owner.env.example` |
-| `files/` | An empty folder |
+| `owner.env`  | From `deploy/owner.env.example`  |
+| `files/`     | An empty folder                  |
 
 Run `chmod 600 *.env`. Allow only this machine to connect to the database.
 
 **4. GitHub.** In Settings, Environments:
 
-| Environment | Secrets | Variables |
-| --- | --- | --- |
-| `release` | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | |
-| `production` | `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` | `DEPLOY_HOST` |
+| Environment  | Secrets                                                | Variables     |
+| ------------ | ------------------------------------------------------ | ------------- |
+| `release`    | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` |               |
+| `production` | `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`                 | `DEPLOY_HOST` |
 
 Create the key of the phone app once. Keep the file and its password in two safe places: without them, phones cannot update the app and lose their unsent visits when it is installed again.
 
@@ -85,12 +85,12 @@ To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DA
 
 ## When something happens
 
-| Situation | What to do |
-| --- | --- |
-| Someone forgot their password | An admin creates a new link in Organización, Personas |
-| That person belongs to several organizations, or is the only admin | `docker compose run --rm -T owner reset-password ana@example.org < password.txt` |
-| A phone was lost | Organización, Teléfonos, Desconectar. Unsent visits are lost with it |
-| The site does not answer | `docker compose ps` and `docker compose logs server`. `/health` also checks the database |
-| Logs | `docker compose logs`, up to 100 MB for each service, without passwords or codes |
+| Situation                                                          | What to do                                                                               |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Someone forgot their password                                      | An admin creates a new link in Organización, Personas                                    |
+| That person belongs to several organizations, or is the only admin | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`         |
+| A phone was lost                                                   | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                     |
+| The site does not answer                                           | `docker compose ps` and `docker compose logs server`. `/health` also checks the database |
+| Logs                                                               | `docker compose logs`, up to 100 MB for each service, without passwords or codes         |
 
 Routes are deleted after the days that each organization chooses in Ajustes, 90 at first. Copies of the database keep them until those copies expire.

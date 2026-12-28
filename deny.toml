@@ -1,7 +1,11 @@
 # cargo deny check: known vulnerabilities, licenses and where the code comes from.
 
 [graph]
-targets = ["x86_64-unknown-linux-gnu", "wasm32-unknown-unknown", "aarch64-linux-android"]
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "wasm32-unknown-unknown",
+  "aarch64-linux-android",
+]
 all-features = false
 
 [advisories]
