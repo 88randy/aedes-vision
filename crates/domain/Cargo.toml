@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
+time = { version = "0.3.55", features = ["serde", "serde-human-readable", "parsing", "formatting", "macros"] }
 uuid = { version = "1.30.0", features = ["v7", "serde", "js"] }
 
 [lints]

@@ -26,7 +26,7 @@ use attempts::Attempt;
 pub use session::{ClientIp, Cookies, Member, Session};
 
 /// Long enough for any passphrase, short enough to hash cheaply.
-const MAX_PASSWORD_BYTES: usize = 256;
+pub(crate) const MAX_PASSWORD_BYTES: usize = 256;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -61,19 +61,25 @@ async fn login(State(app): State<App>, ip: ClientIp, Json(request): Json<LoginRe
         return Err(ApiError::InvalidCredentials);
     };
 
-    let (token, token_hash) = secrets::new_token();
     let mut tx = db::begin(&app.pool, user, None).await?;
-    sqlx::query("insert into session (token_hash, user_id, expires_at) values ($1, $2, now() + interval '12 hours')")
-        .bind(&token_hash)
-        .bind(user)
-        .execute(&mut *tx)
-        .await?;
-    let session = Session::load(&mut tx, user, token_hash).await?;
-    let me = describe(&mut tx, &session).await?;
+    let (token, me) = open_session(&mut tx, user).await?;
     db::audit(&mut tx, None, user, "signed_in").await?;
     attempt.succeed(&mut tx).await?;
     tx.commit().await?;
     Ok((app.cookies.set(&token), Json(me)))
+}
+
+/// Starts a session for a person whose identity was already proven.
+pub(crate) async fn open_session(conn: &mut PgConnection, user: Uuid) -> Result<(String, Me)> {
+    let (token, token_hash) = secrets::new_token();
+    sqlx::query("insert into session (token_hash, user_id, expires_at) values ($1, $2, now() + interval '12 hours')")
+        .bind(&token_hash)
+        .bind(user)
+        .execute(&mut *conn)
+        .await?;
+    let session = Session::load(conn, user, token_hash).await?;
+    let me = describe(conn, &session).await?;
+    Ok((token, me))
 }
 
 async fn logout(State(app): State<App>, session: Session) -> Result<impl IntoResponse> {
@@ -182,7 +188,7 @@ async fn select_organization(
     Ok(Json(me))
 }
 
-async fn activate(conn: &mut PgConnection, session: &Session, organization: Uuid) -> Result<()> {
+pub(crate) async fn activate(conn: &mut PgConnection, session: &Session, organization: Uuid) -> Result<()> {
     sqlx::query("update session set active_organization = $2 where token_hash = $1")
         .bind(&session.token_hash)
         .bind(organization)
@@ -209,7 +215,7 @@ async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<Organi
 }
 
 /// Describes the person, entering the organization when there is only one.
-async fn describe(conn: &mut PgConnection, session: &Session) -> Result<Me> {
+pub(crate) async fn describe(conn: &mut PgConnection, session: &Session) -> Result<Me> {
     let (email, display_name): (String, String) =
         sqlx::query_as("select email, display_name from app_user where id = $1")
             .bind(session.user)

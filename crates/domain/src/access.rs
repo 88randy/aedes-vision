@@ -21,6 +21,15 @@ impl Role {
         self == Role::Admin
     }
 
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Field => "field",
+            Role::Lab => "lab",
+            Role::Supervisor => "supervisor",
+            Role::Admin => "admin",
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "field" => Some(Role::Field),
