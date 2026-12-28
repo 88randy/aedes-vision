@@ -1,0 +1,91 @@
+# aedes-vision specification
+
+## Goal
+
+Let a vector control program know what happened to every ovitrap paddle: who collected it, when, where, and how many eggs it had. Five steps: assign, visit, receive, count, see results.
+
+Out of scope for the first version: mosquito releases, PCR, vehicles, fuel, inventory, community work, public portal, and automatic egg counting.
+
+## Roles
+
+| Role | Can do |
+| --- | --- |
+| Field | See own visits, record visits, start and end the workday |
+| Lab | Receive bags, upload paddle photos, mark eggs, save counts |
+| Supervisor | Assign visits, follow progress, resolve exceptions, void records |
+| Admin | Manage centers, users, devices, settings and imports |
+
+Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
+
+## Flows
+
+1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The import shows a preview with errors per row and saves all rows or none.
+2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly.
+3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count.
+4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving opens the next bag.
+5. **Results.** Dashboard by center and epidemiological week: positive ovitraps, eggs per positive ovitrap, visit completion, and a map. Every number opens the records behind it.
+
+### Exceptions
+
+One inbox for the supervisor. An item appears when a visit is too far from its point, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Each item is accepted or voided with a reason. Thresholds have defaults and admins can change them.
+
+### Traceability
+
+Each bag and each point has a timeline: assigned, visited, received, counted, corrected. Each entry shows the person, time and place.
+
+## Architecture
+
+Cargo workspace:
+
+| Crate | Purpose |
+| --- | --- |
+| `domain` | Types, validation and rules. No I/O. Shared by all the others |
+| `server` | Axum API, SQLx, authentication, jobs. Serves the web app |
+| `ui` | Leptos components and screens for web and phone |
+| `mobile` | Tauri Android shell, encrypted SQLite, sync, camera, location |
+
+Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScript module. Map tiles come from a self-hosted OpenStreetMap extract, so the phone can keep its area offline.
+
+## Data model
+
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `sampling_point`, `ovitrap`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `egg_mark`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
+
+- Identifiers are UUIDv7. Records captured on a phone get theirs on the phone.
+- Captured records keep `device_time` and `received_at`.
+- A void points at the original and requires a reason. Voided records leave the totals and stay in the timeline.
+
+## Organization isolation
+
+One database. Every business table has `organization_id` and a forced row-level security policy that compares it with a setting made per transaction. The server connects with a role that cannot bypass policies. Foreign keys include `organization_id`, so records cannot reference another organization. A missing setting returns no rows. Center scope is checked in the server.
+
+## Security
+
+- Argon2id passwords, revocable server sessions in `HttpOnly`, `Secure`, `SameSite` cookies, and CSRF protection on the web.
+- Phones use a revocable token per device, stored with the Android Keystore.
+- TOTP second factor, required for admins. Attempt limits on login and recovery.
+- Validated input, parameterized queries only, strict content security policy.
+- Photos are re-encoded to remove metadata, and served through short-lived authorized links.
+- Sign-ins, permission changes, voids and exports are audited.
+
+## Offline sync
+
+The phone saves locally first and the interface never waits for the network. An outbox sends batches; the server applies each record once by UUID and answers per record. A rejected record stays visible with its reason. Photos upload separately and can resume.
+
+## Location
+
+The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service. Route data has a retention period set by the organization.
+
+## Milestones
+
+1. Access, organizations and isolation
+2. Centers, users, points, import and assignment
+3. Field app and sync
+4. Lab reception and counting
+5. Dashboard, exceptions and timelines
+6. Hardening, APK and DigitalOcean deployment files
+
+A milestone is done when its flow works end to end, its tests pass in CI, isolation is proven for its tables, and its screens pass `docs/ui.md`.
+
+## To confirm on real devices
+
+Background location with the screen off, QR scanning in sunlight, and battery use over a full workday.
