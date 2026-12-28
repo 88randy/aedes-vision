@@ -109,6 +109,14 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          values ($1, $1, $1, 9, 9, $2) returning $3",
         "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
          values ($1, $1, $1, $1, '{1}', '{1}', $2) returning $3",
+        "insert into area (id, organization_id, center_id, kind, code)
+         select $1, $1, id, 'quadrant', 'C-1' from center where organization_id = $1 returning $2, $3",
+        "insert into area_version (area_id, organization_id, revision, shape, area_m2, perimeter_m, created_by)
+         values ($1, $1, 1, '[]', 1, 1, $2) returning $3",
+        "insert into release_point (id, organization_id, center_id, quadrant_id, code, latitude, longitude)
+         select $1, $1, id, $1, 'R1', 19, -99 from center where organization_id = $1 returning $2, $3",
+        "insert into spot_change (id, organization_id, release_point_id, event, latitude, longitude, created_by)
+         values ($1, $1, $1, 'created', 19, -99, $2) returning $3",
         "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
          values ($1, 'far', 0, $1, $2) returning $3",
     ] {

@@ -18,6 +18,7 @@ pub mod photos;
 mod points;
 mod results;
 mod reviews;
+mod territory;
 pub mod web;
 
 use std::path::Path;
@@ -67,10 +68,12 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(results::routes())
         .merge(reviews::routes())
         .merge(history::routes())
+        .merge(territory::routes())
         .merge(field::routes())
         // Room for the marks of the fullest paddle, or for assigning every point of a large center.
         .layer(RequestBodyLimitLayer::new(256 * 1024))
         .merge(points::import_route())
+        .merge(territory::large_routes())
         .merge(field::sync_route())
         .merge(lab::photo_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
