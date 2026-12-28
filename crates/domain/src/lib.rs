@@ -1,5 +1,6 @@
 pub mod access;
 pub mod field;
+pub mod incidents;
 pub mod inventory;
 pub mod lab;
 pub mod people;

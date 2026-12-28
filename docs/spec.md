@@ -8,12 +8,12 @@ Out of scope for the first version: vehicles, fuel, storage temperatures of supp
 
 ## Roles
 
-| Role       | Can do                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| Field      | See own work, record visits and releases, start and end the workday                               |
-| Lab        | Receive bags, count eggs, send mosquito samples, save PCR results                                 |
-| Supervisor | Assign visits and releases, follow progress, resolve exceptions, void records, keep the inventory |
-| Admin      | Manage centers, users, devices, settings and imports                                              |
+| Role       | Can do                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| Field      | See own work, record visits and releases, report incidents, start and end the workday                           |
+| Lab        | Receive bags, count eggs, send mosquito samples, save PCR results                                               |
+| Supervisor | Assign visits and releases, follow progress, resolve exceptions and incidents, void records, keep the inventory |
+| Admin      | Manage centers, users, devices, settings and imports                                                            |
 
 Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
 
@@ -55,6 +55,14 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - For each sample the lab writes how many were positive and negative. The rest was invalid and stays without a result until it is tested again, so no mosquito counts twice.
 - A wrong result is corrected by voiding the sample with a reason and adding it again. The timeline of a bag includes its samples and results.
 - **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero.
+
+### Incidents
+
+- Field staff report a problem from the phone, without signal and outside a workday too: what it is about, what happened, whether it is urgent, and where they are. Supervisors and admins can report one on the web.
+- An incident has a folio (`I-000001`). One from a phone belongs to the center of the closest sampling point, among the centers of the person.
+- A supervisor of the center or an admin is put in charge. Comments, changes of person or urgency, solving and opening again are kept in order and never edited.
+- Solving needs to say what was done. Who reported it reads that answer on the phone. A solved incident only takes comments, or is opened again with a reason.
+- Open incidents count in the menu together with the visits to review.
 
 ### Exceptions
 

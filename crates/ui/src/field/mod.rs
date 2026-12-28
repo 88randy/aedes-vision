@@ -4,6 +4,7 @@ mod bridge;
 mod home;
 mod pieces;
 mod release;
+mod report;
 mod visit;
 
 use std::time::Duration;
@@ -19,6 +20,7 @@ use crate::{dates, parts::count};
 use bridge::{call, explain};
 use home::Home;
 use release::Release;
+use report::Report;
 use visit::Visit;
 
 #[derive(Clone, PartialEq)]
@@ -27,6 +29,7 @@ enum Screen {
     Visit(Stop),
     /// With the lots of that moment, so a change while filling it in moves nothing.
     Release(ReleaseStop, Vec<FieldLot>),
+    Report,
     EndWorkday,
 }
 
@@ -39,6 +42,7 @@ enum View {
     Home(Box<Today>),
     Visit { stop: Stop, working: bool },
     Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
+    Report,
     EndWorkday { left: usize },
 }
 
@@ -145,6 +149,7 @@ pub fn Field() -> impl IntoView {
         (Some(Phone::Ready(today)), Screen::Release(stop, lots)) => {
             View::Release { stop, lots, working: today.workday_started_at.is_some() }
         }
+        (Some(Phone::Ready(_)), Screen::Report) => View::Report,
         (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
             left: today.stops.iter().filter(|s| s.done.is_none()).count()
                 + today.releases.iter().filter(|s| s.done.is_none()).count(),
@@ -163,6 +168,7 @@ pub fn Field() -> impl IntoView {
         View::Home(today) => view! { <Home today=*today /> }.into_any(),
         View::Visit { stop, working } => view! { <Visit stop working /> }.into_any(),
         View::Release { stop, lots, working } => view! { <Release stop lots working /> }.into_any(),
+        View::Report => view! { <Report /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }
 }

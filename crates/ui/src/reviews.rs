@@ -54,7 +54,7 @@ pub fn Reviews() -> impl IntoView {
     // The number in the menu can be old.
     work.problems.reload();
     view! {
-        <header class="title"><h1>"Por revisar"</h1><div class="actions"><CenterChoice /></div></header>
+        <header class="title"><h1>"Visitas por revisar"</h1><div class="actions"><CenterChoice /></div></header>
         {work
             .problems
             .show(move |problems| {

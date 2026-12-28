@@ -52,6 +52,7 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_lot" => "Ese lote no es de este centro. Elige otro.",
         "bag_used" => "Esa bolsa ya se usó. Usa otra.",
         "invalid_code_format" => "Ese código no es de una bolsa.",
+        "invalid_note" => "Escribe qué pasó, con al menos 3 letras.",
         "no_workday" => "Primero inicia tu jornada.",
         "unknown_point" => "Este punto ya no existe. Avisa a tu supervisor.",
         "unauthenticated" | "disconnected" => "Este teléfono fue desconectado.",

@@ -2939,3 +2939,42 @@ section.empty .primary {
     display: none;
   }
 }
+
+/* Incidents */
+
+.said {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.brief {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 56ch;
+  overflow-wrap: anywhere;
+}
+
+.incident {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+.incident .trace {
+  grid-template-columns: 6px 1fr;
+}
+
+.comment {
+  margin-top: 28px;
+}
+
+.phone .choices.kinds {
+  grid-template-columns: 1fr 1fr;
+}
+
+.choices.kinds .choice {
+  text-align: center;
+}

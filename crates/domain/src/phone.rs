@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     field::{FieldLot, FieldPoint, Location, LocationMode, Outcome},
+    incidents::{IncidentKind, OwnIncident},
     releases::ReleaseOutcome,
 };
 
@@ -32,6 +33,8 @@ pub struct Today {
     pub releases: Vec<ReleaseStop>,
     /// The one used last comes first.
     pub lots: Vec<FieldLot>,
+    /// Reported by this person, newest first.
+    pub incidents: Vec<OwnIncident>,
     /// Records that have not reached the server.
     pub waiting: u32,
     /// Records the server did not accept.
@@ -100,5 +103,13 @@ pub struct SaveRelease {
     /// The release being corrected, after the server did not accept it.
     pub corrects: Option<Uuid>,
     pub outcome: ReleaseOutcome,
+    pub location: Option<Location>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveIncident {
+    pub kind: IncidentKind,
+    pub description: String,
+    pub is_urgent: bool,
     pub location: Option<Location>,
 }

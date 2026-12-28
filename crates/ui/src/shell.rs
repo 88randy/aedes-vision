@@ -12,6 +12,7 @@ use crate::{
     State, api,
     centers::Centers,
     history::History,
+    incidents::{IncidentDetail, Incidents},
     inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage},
     lab::Lab,
     labels::Labels,
@@ -65,6 +66,11 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
+                    <Route path=path!("/incidencias") view=|| view! { <Only roles=PLANNERS><Incidents /></Only> } />
+                    <Route
+                        path=path!("/incidencias/:code")
+                        view=|| view! { <Only roles=PLANNERS><IncidentDetail /></Only> }
+                    />
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
@@ -116,7 +122,12 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         PLANNERS,
         &[("/resultados", "Huevos"), ("/wolbachia", "Wolbachia")],
     ),
-    ("Por revisar", "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1", PLANNERS, &[("/revisar", "Por revisar")]),
+    (
+        "Por revisar",
+        "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1",
+        PLANNERS,
+        &[("/revisar", "Visitas"), ("/incidencias", "Incidencias")],
+    ),
     ("Historial", "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2", PLANNERS, &[("/historial", "Historial")]),
     (
         "Visitas",
@@ -177,7 +188,8 @@ fn Sections() -> impl IntoView {
         .map(|(title, icon, _, pages)| {
             let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
             let waiting = move || {
-                let count = work.problems.value().map_or(0, |problems| problems.total as usize);
+                let count = work.problems.value().map_or(0, |problems| problems.total as usize)
+                    + work.incidents.value().map_or(0, |open| open.incidents.len());
                 (*title == "Por revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
             };
             view! { <a href=pages[0].0 aria-current=current><Icon path=icon />{*title} {waiting}</a> }

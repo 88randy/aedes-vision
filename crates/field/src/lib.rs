@@ -18,7 +18,8 @@ use aedes_domain::{
         FieldLot, LONGEST_WORKDAY, Location, LocationMode, Outcome, Pairing, ReleaseRecord, Snapshot, VisitRecord,
         WorkdayRecord,
     },
-    phone::{Done, Phone, ReleaseDone, ReleaseStop, Route, SaveRelease, SaveVisit, Stop, Today},
+    incidents::{IncidentRecord, OwnIncident, OwnState, note},
+    phone::{Done, Phone, ReleaseDone, ReleaseStop, Route, SaveIncident, SaveRelease, SaveVisit, Stop, Today},
     releases::ReleaseOutcome,
     text,
 };
@@ -90,6 +91,12 @@ struct Free {
     release: SaveRelease,
 }
 
+#[derive(Deserialize)]
+struct Report {
+    today: Date,
+    incident: SaveIncident,
+}
+
 impl<R: Remote> Field<R> {
     pub fn open(path: &Path, key: &[u8; 32], remote: R) -> std::result::Result<Self, StoreError> {
         Ok(Self {
@@ -145,6 +152,10 @@ impl<R: Remote> Field<R> {
                 let Free { today, release } = read(args)?;
                 serde_json::to_value(self.save_release(release, today, now)?)
             }
+            "report" => {
+                let Report { today, incident } = read(args)?;
+                serde_json::to_value(self.report(incident, today, now)?)
+            }
             "has_map" => serde_json::to_value(self.map.is_file()),
             "download_map" => serde_json::to_value(self.download_map()?),
             _ => return Err("not_found".to_owned()),
@@ -197,6 +208,7 @@ impl<R: Remote> Field<R> {
             stops: stops(&store, session.owner, &snapshot, today)?,
             releases: releases(&store, session.owner, &snapshot, today)?,
             lots: lots(&store, session.owner, &snapshot)?,
+            incidents: incidents(&store, session.owner, &snapshot)?,
             waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
             route,
@@ -312,6 +324,21 @@ impl<R: Remote> Field<R> {
             device_time: now,
         };
         Ok(store.save_release(owner, &today.to_string(), &plan.point, &release).map_err(Problem::from)?)
+    }
+
+    /// Problems do not wait for a workday.
+    pub fn report(&self, new: SaveIncident, today: Date, now: OffsetDateTime) -> Result<()> {
+        let store = self.store();
+        let owner = owner(&store)?;
+        let incident = IncidentRecord {
+            id: Uuid::now_v7(),
+            kind: new.kind,
+            description: note(&new.description)?,
+            is_urgent: new.is_urgent,
+            location: new.location,
+            device_time: now,
+        };
+        Ok(store.save_incident(owner, &today.to_string(), &incident).map_err(Problem::from)?)
     }
 
     /// Whether the route has to be recorded now.
@@ -522,6 +549,25 @@ fn lots(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<FieldLot>
     }
     lots.sort_by_key(|lot| Some(lot.id) != last);
     Ok(lots)
+}
+
+/// What the server knows, after what it has not seen yet.
+fn incidents(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<OwnIncident>> {
+    let saved = store.incidents(owner).map_err(Problem::from)?;
+    let known = |id: Uuid| snapshot.incidents.iter().any(|i| i.id == id);
+    let unknown =
+        saved.into_iter().rev().filter(|(i, ..)| !known(i.id)).map(|(incident, is_sent, problem)| OwnIncident {
+            id: incident.id,
+            kind: incident.kind,
+            description: incident.description,
+            at: incident.device_time,
+            state: match problem {
+                Some(problem) => OwnState::Rejected(problem),
+                None if is_sent => OwnState::Open { assignee: None },
+                None => OwnState::Waiting,
+            },
+        });
+    Ok(unknown.chain(snapshot.incidents.iter().cloned()).collect())
 }
 
 fn done(saved: &store::Saved<VisitRecord>) -> Done {

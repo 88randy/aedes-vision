@@ -4,6 +4,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use aedes_domain::{
     field::{Batch, BatchReport, Connected, FieldPoint, PlannedRelease, PlannedVisit, Rejected},
+    incidents::IncidentKind,
     releases::{Sex, Skip},
 };
 use time::macros::{date, datetime};
@@ -16,6 +17,7 @@ const NOW: OffsetDateTime = datetime!(2027-01-05 15:00 UTC);
 /// A server that answers what the test says.
 #[derive(Default)]
 struct Fake {
+    incidents: Mutex<Vec<OwnIncident>>,
     person: Mutex<Uuid>,
     offline: Mutex<bool>,
     revoked: Mutex<bool>,
@@ -58,6 +60,7 @@ impl Remote for Arc<Fake> {
             open_workday: self.open_workday.lock().unwrap().clone(),
             releases: self.releases.lock().unwrap().clone(),
             lots: self.lots.lock().unwrap().clone(),
+            incidents: self.incidents.lock().unwrap().clone(),
         })
     }
 
@@ -480,4 +483,29 @@ fn a_phone_of_the_first_version_keeps_what_it_had() {
     let field = Field::open(&path, &[7; 32], s.server.clone()).unwrap();
     field.sync().unwrap();
     assert_eq!((s.sent().workdays.len(), s.sent().visits.len()), (1, 1));
+}
+
+#[test]
+fn a_problem_is_reported_without_signal_nor_workday_and_its_answer_comes_back() {
+    let s = setup();
+    *s.server.offline.lock().unwrap() = true;
+    let new = |description: &str| SaveIncident {
+        kind: IncidentKind::Safety,
+        description: description.into(),
+        is_urgent: true,
+        location: None,
+    };
+    assert_eq!(s.field.report(new(" "), TODAY, NOW), Err("invalid_note".into()));
+    s.field.report(new(" Perro suelto "), TODAY, NOW).unwrap();
+    assert!(s.field.sync().is_err());
+    let own = s.today().incidents;
+    assert_eq!((own.len(), &own[0].state, own[0].description.as_str()), (1, &OwnState::Waiting, "Perro suelto"));
+
+    *s.server.offline.lock().unwrap() = false;
+    let closed = OwnState::Closed { reason: "Se cambió el punto".into() };
+    *s.server.incidents.lock().unwrap() = vec![OwnIncident { state: closed.clone(), ..own[0].clone() }];
+    s.field.sync().unwrap();
+    assert_eq!((s.sent().incidents.len(), s.sent().incidents[0].device_time), (1, NOW));
+    let own = s.today().incidents;
+    assert_eq!((own.len(), &own[0].state), (1, &closed));
 }

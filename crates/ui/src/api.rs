@@ -43,6 +43,7 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_center" => "Ese centro ya no existe. Actualiza la página.",
         "invalid_name" => "Falta el nombre, o es muy largo.",
         "invalid_email" => "El correo no está completo.",
+        "invalid_note" => "Escribe qué pasó, con al menos 3 letras.",
         "invalid_code_format" => "El código solo puede tener letras, números y guiones, hasta 20.",
         "code_taken" => "Ese código ya existe.",
         "repeated_code" => "El código se repite en el archivo.",
