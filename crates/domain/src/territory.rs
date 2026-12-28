@@ -152,7 +152,7 @@ pub struct PlannedSpot {
 }
 
 /// The result of reading a draft: what to save, and what stops it.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plan {
     pub areas: Vec<PlannedArea>,
     pub spots: Vec<PlannedSpot>,
@@ -432,6 +432,30 @@ fn notice(plan: &mut Plan, saved: &Territory, areas: &[Area]) {
         }
     }
     plan.notices = notices;
+}
+
+/// The code of the area where something would go, to name it after.
+pub fn around(saved: &Territory, draft: &[Item], kind: Kind, place: &Place) -> Option<String> {
+    let drafted = draft.iter().filter_map(|item| match &item.place {
+        Place::Area(shape) => Some((item.kind, item.code.as_str(), shape)),
+        Place::Spot(_) => None,
+    });
+    let changing: HashSet<Uuid> = draft.iter().map(|item| item.id).collect();
+    let still = saved.areas.iter().filter(|area| area.is_active && !changing.contains(&area.id));
+    let areas: Vec<_> = still.map(|area| (area.kind, area.code.as_str(), &area.shape)).chain(drafted).collect();
+    let holding = |wanted: Kind| {
+        let mut areas = areas.iter().filter(|(kind, _, _)| *kind == wanted);
+        let found = areas.find(|(_, _, area)| match place {
+            Place::Area(shape) => area.covers(shape),
+            Place::Spot(position) => area.holds(*position),
+        });
+        found.map(|(_, code, _)| (*code).to_owned())
+    };
+    match kind {
+        Kind::Quadrant => None,
+        Kind::Block | Kind::Release => holding(Kind::Quadrant),
+        Kind::Sampling => holding(Kind::Block).or_else(|| Some(format!("{}-M1", holding(Kind::Quadrant)?))),
+    }
 }
 
 /// The number after the last one with this prefix.
@@ -835,6 +859,15 @@ mod tests {
         assert_eq!(suggest(&territory, &[], Kind::Release, Some("C-09")), "C-09-REL-P1");
         let draft = [new(30, Kind::Quadrant, "C-08", Place::Area(Shape(vec![])))];
         assert_eq!(suggest(&territory, &draft, Kind::Quadrant, None), "C-09");
+        for (kind, place, name) in [
+            (Kind::Block, Place::Area(rectangle(6.0, 1.0, 2.0, 2.0)), Some("C-07")),
+            (Kind::Sampling, Place::Spot(at(1.0, 1.0)), Some("C-07-M1")),
+            (Kind::Sampling, Place::Spot(at(7.0, 1.0)), Some("C-07-M1")),
+            (Kind::Release, Place::Spot(at(7.0, 1.0)), Some("C-07")),
+            (Kind::Release, Place::Spot(at(70.0, 1.0)), None),
+        ] {
+            assert_eq!(around(&territory, &draft, kind, &place).as_deref(), name);
+        }
         territory.areas.clear();
         assert_eq!(suggest(&territory, &[], Kind::Quadrant, None), "C-1");
     }

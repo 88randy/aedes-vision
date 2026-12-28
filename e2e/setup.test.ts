@@ -31,6 +31,7 @@ test("an admin prepares a center, invites field staff and plans the week", async
   await page.getByRole("button", { name: "Laboratorio Norte N-01" }).waitFor();
 
   // A file with mistakes names the rows to fix and saves nothing.
+  await page.getByRole("link", { name: "Territorio" }).click();
   await page.getByRole("link", { name: "Puntos" }).click();
   await page.getByRole("button", { name: "Importar puntos" }).click();
   const file = panel.locator("input[type=file]");

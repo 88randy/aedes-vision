@@ -135,9 +135,9 @@ async fn retiring_a_quadrant_retires_what_is_inside(pool: PgPool) {
     let now = territory(&mut boss).await;
     assert!(now.areas.iter().all(|a| !a.is_active) && now.spots.iter().all(|s| !s.is_active));
     let back = json!({ "is_active": true, "reason": "Regresa" });
-    boss.put(&block, back.clone()).await.fails(StatusCode::CONFLICT, "quadrant_retired");
-    let release = format!("/api/release-points/{}/state", saved.spots[0].id);
-    boss.put(&release, back.clone()).await.fails(StatusCode::CONFLICT, "quadrant_retired");
+    boss.put(&block, back.clone()).await.fails(StatusCode::CONFLICT, "area_retired");
+    let release = format!("/api/spots/{}/state", saved.spots[0].id);
+    boss.put(&release, back.clone()).await.fails(StatusCode::CONFLICT, "area_retired");
     for path in [&quadrant, &block, &release] {
         boss.put(path, back.clone()).await.read::<()>();
     }

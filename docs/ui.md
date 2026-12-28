@@ -13,7 +13,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 
 ## Layout
 
-- Every page has the same width and the same left edge. Align everything exactly.
+- Every page has the same width and the same left edge. Align everything exactly. The map editor, the photo count and the live map use the whole window, because there the picture is the work.
 - Prefer space over borders. No colored left borders.
 - Three font sizes per view at most.
 - Reserve space for content that loads. Use one skeleton, shaped like the result.

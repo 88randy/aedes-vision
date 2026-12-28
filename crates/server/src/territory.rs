@@ -33,7 +33,7 @@ pub fn routes() -> Router<App> {
         .route("/territory", get(show))
         .route("/areas/{id}/history", get(history))
         .route("/areas/{id}/state", put(area_state))
-        .route("/release-points/{id}/state", put(release_state))
+        .route("/spots/{id}/state", put(spot_state))
 }
 
 /// Shapes are larger than any other request.
@@ -63,7 +63,7 @@ async fn read(conn: &mut PgConnection, member: &Member) -> Result<Territory> {
     let areas: Vec<AreaRow> = sqlx::query_as(
         "select id, kind::text, center_id, quadrant_id, code, revision, is_active, shape::text from area_now
          where $1 or center_id in (select center_id from membership_center where membership_id = $2)
-         order by kind, code",
+         order by area_now.kind, code",
     )
     .bind(member.role.covers_every_center())
     .bind(member.membership)
@@ -338,7 +338,7 @@ async fn area_state(
     if change.is_active {
         let quadrant = area.quadrant_id.and_then(|id| saved.area(id));
         if quadrant.is_some_and(|quadrant| !quadrant.is_active) {
-            return Err(ApiError::Conflict("quadrant_retired"));
+            return Err(ApiError::Conflict("area_retired"));
         }
         if quadrant.is_some_and(|quadrant| !quadrant.shape.covers(&area.shape)) {
             return Err(ApiError::Conflict("outside_its_quadrant"));
@@ -361,7 +361,7 @@ async fn area_state(
     Ok(Json(()))
 }
 
-async fn release_state(
+async fn spot_state(
     State(app): State<App>,
     member: Member,
     Path(id): Path<Uuid>,
@@ -372,16 +372,16 @@ async fn release_state(
     let mut tx = member.begin(&app).await?;
     db::lock_territory(&mut tx, member.organization).await?;
     let saved = read(&mut tx, &member).await?;
-    let spot = saved.spot(id).filter(|spot| spot.kind == Kind::Release).ok_or(ApiError::NotFound)?;
+    let spot = saved.spot(id).ok_or(ApiError::NotFound)?;
     if spot.is_active == change.is_active {
         return Err(ApiError::Conflict("changed_meanwhile"));
     }
-    let quadrant = spot.area_id.and_then(|id| saved.area(id));
-    if change.is_active && quadrant.is_none_or(|quadrant| !quadrant.is_active) {
-        return Err(ApiError::Conflict("quadrant_retired"));
+    let area = spot.area_id.and_then(|id| saved.area(id));
+    if change.is_active && area.is_some_and(|area| !area.is_active) {
+        return Err(ApiError::Conflict("area_retired"));
     }
-    set_active(&mut tx, &member, Kind::Release, id, change.is_active, Some(reason)).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "release_point_changed").await?;
+    set_active(&mut tx, &member, spot.kind, id, change.is_active, Some(reason)).await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "spot_changed").await?;
     tx.commit().await?;
     Ok(Json(()))
 }

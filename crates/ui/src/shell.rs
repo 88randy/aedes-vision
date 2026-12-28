@@ -20,6 +20,7 @@ use crate::{
     points::Points,
     results::Results,
     reviews::{Reviews, Rules},
+    territory::{ImportQuadrants, MapEditor, Quadrants, watch_back},
     visits::Visits,
     workdays::Workdays,
 };
@@ -40,6 +41,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
             }
         });
     };
+    watch_back();
     view! {
         <Router>
             <header class="bar">
@@ -63,6 +65,12 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
+                    <Route path=path!("/mapa") view=|| view! { <Only roles=PLANNERS><MapEditor /></Only> } />
+                    <Route path=path!("/cuadrantes") view=|| view! { <Only roles=PLANNERS><Quadrants /></Only> } />
+                    <Route
+                        path=path!("/cuadrantes/importar")
+                        view=|| view! { <Only roles=ADMINS><ImportQuadrants /></Only> }
+                    />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
@@ -83,7 +91,11 @@ const SECTIONS: &[(&str, &[Role], &[Page])] = &[
     ("Historial", PLANNERS, &[("/historial", "Historial")]),
     ("Visitas", PLANNERS, &[("/visitas", "Plan"), ("/recorridos", "Recorridos")]),
     ("Laboratorio", ADMINS, &[("/laboratorio", "Laboratorio")]),
-    ("Puntos", PLANNERS, &[("/puntos", "Lista"), ("/etiquetas", "Etiquetas")]),
+    (
+        "Territorio",
+        PLANNERS,
+        &[("/mapa", "Mapa"), ("/cuadrantes", "Cuadrantes"), ("/puntos", "Puntos"), ("/etiquetas", "Etiquetas")],
+    ),
     (
         "Organización",
         ADMINS,

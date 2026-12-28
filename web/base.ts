@@ -1,0 +1,98 @@
+// The map every screen starts from: streets when there are, zoom buttons and nothing else.
+import type {
+  GeoJSONSourceSpecification,
+  LayerSpecification,
+  Map as MapLibre,
+  SourceSpecification,
+} from "maplibre-gl";
+import { layers, streets } from "./streets";
+
+export type Library = typeof import("maplibre-gl");
+export type Color = (name: string) => string;
+
+export const EMPTY: GeoJSONSourceSpecification = {
+  type: "geojson",
+  data: { type: "FeatureCollection", features: [] },
+};
+
+/** Nothing when the element is gone or the computer cannot draw maps. */
+export async function open(
+  host: HTMLElement,
+  sources: Record<string, SourceSpecification>,
+  own: (color: Color) => LayerSpecification[],
+): Promise<{ map: MapLibre; library: Library; color: Color } | undefined> {
+  // The library is large, so only screens with a map download it.
+  const library = await import("maplibre-gl");
+  library.setWorkerUrl("/assets/map/maplibre-gl-worker.mjs");
+  const base = await streets(library.addProtocol);
+  if (!host.isConnected) return;
+  const color: Color = (name) =>
+    getComputedStyle(host).getPropertyValue(name).trim();
+  let map: MapLibre;
+  try {
+    map = new library.Map({
+      container: host,
+      attributionControl: base ? { compact: false } : false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      center: [-102, 23.6],
+      zoom: 4,
+      locale: {
+        "Map.Title": "Mapa",
+        "NavigationControl.ZoomIn": "Acercar",
+        "NavigationControl.ZoomOut": "Alejar",
+      },
+      style: {
+        version: 8,
+        sources: { ...(base && { streets: base }), ...sources },
+        layers: [
+          {
+            id: "page",
+            type: "background",
+            paint: { "background-color": color("--hover") },
+          },
+          ...(base
+            ? layers({
+                street: color("--surface"),
+                water: color("--water"),
+                park: color("--park"),
+                building: color("--building"),
+                text: color("--ink-soft"),
+                page: color("--hover"),
+              })
+            : []),
+          ...own(color),
+        ],
+      },
+    });
+  } catch {
+    // Without WebGL the lists still do what the map does.
+    host.hidden = true;
+    host.dispatchEvent(new CustomEvent("unavailable"));
+    return;
+  }
+  map.touchZoomRotate.disableRotation();
+  map.addControl(
+    new library.NavigationControl({ showCompass: false }),
+    "top-right",
+  );
+  return { map, library, color };
+}
+
+/** The lowest and highest corner of some places. */
+export function boundsOf(
+  places: number[][],
+): [[number, number], [number, number]] | undefined {
+  if (!places.length) return;
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x = 0, y = 0] of places) {
+    west = Math.min(west, x);
+    south = Math.min(south, y);
+    east = Math.max(east, x);
+    north = Math.max(north, y);
+  }
+  return [
+    [west, south],
+    [east, north],
+  ];
+}

@@ -93,10 +93,14 @@ impl Shape {
 
     /// The edge is inside.
     pub fn holds(&self, position: Position) -> bool {
-        Euclidean.distance(&Point::from(position), &self.polygon()) <= EDGE
+        let near = [position.map(|n| n - EDGE), position.map(|n| n + EDGE)];
+        touch(&self.bounds(), &near) && Euclidean.distance(&Point::from(position), &self.polygon()) <= EDGE
     }
 
     pub fn covers(&self, other: &Self) -> bool {
+        if !touch(&self.bounds(), &other.bounds()) {
+            return false;
+        }
         let (outer, inner) = (self.polygon(), other.polygon());
         outer.relate(&inner).is_covers() || inner.difference(&outer).unsigned_area() <= inner.unsigned_area() * SLACK
     }
