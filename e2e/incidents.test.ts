@@ -1,0 +1,95 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { type Browser, chromium } from "playwright";
+import { enterAsAdmin, open, shot } from "./browser";
+import { startPhone } from "./phone";
+import { startServer } from "./server";
+import { team } from "./team";
+
+let server: Awaited<ReturnType<typeof startServer>>;
+let phone: Awaited<ReturnType<typeof startPhone>>;
+let browser: Browser;
+
+beforeAll(async () => {
+  [server, phone, browser] = await Promise.all([
+    startServer(),
+    startPhone(),
+    chromium.launch(),
+  ]);
+}, 30_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await phone?.stop();
+  await server?.stop();
+});
+
+test("a problem is reported without signal, solved and answered", async () => {
+  await server.createAdmin("Centro Norte", "ana@example.test");
+  const { page, problems } = await open(browser, server.url);
+  await enterAsAdmin(page, "ana@example.test");
+  await page.getByRole("link", { name: "Ir a Centros" }).waitFor();
+  const { mobile, tap, ...field } = await team(browser, page, phone.url);
+
+  await mobile
+    .getByRole("heading", { name: "Hoy no tienes visitas" })
+    .waitFor({ timeout: 15_000 });
+  await server.pause();
+  await tap("Reportar un problema");
+  await tap("Zona insegura");
+  await mobile.getByLabel("Qué pasó").fill("Hay perros sueltos en la cuadra");
+  await mobile.getByLabel("Es urgente").check();
+  await shot(mobile, "m10-phone-report", { fullPage: true });
+  await tap("Guardar reporte");
+  await mobile.getByText("Reporte guardado").waitFor();
+  await tap("Reportar un problema");
+  await mobile.getByText("Por enviar", { exact: true }).waitFor();
+  await mobile.goBack();
+  await server.resume();
+  await mobile.getByText("Todo está enviado").waitFor({ timeout: 15_000 });
+
+  await page.goto("/incidencias");
+  await page.getByRole("link", { name: "I-000001" }).waitFor();
+  await page.getByRole("button", { name: "Reportar incidencia" }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByLabel("De qué se trata").selectOption("Falta material");
+  await panel.getByLabel("Qué pasó").fill("Se acabaron las bolsas");
+  await shot(page, "m10-new");
+  await panel.getByRole("button", { name: "Reportar incidencia" }).click();
+  await page.getByRole("heading", { name: "Falta material" }).waitFor();
+  await page.getByRole("link", { name: "Incidencias" }).click();
+  await page.getByRole("row", { name: /I-000002/ }).waitFor();
+  expect(await page.getByText("Sin asignar").count()).toBe(2);
+  await shot(page, "m10-list");
+
+  await page.getByRole("link", { name: "I-000001" }).click();
+  await page.getByLabel("Responsable").selectOption({ index: 1 });
+  await page.getByText(/^Quedó a cargo de/).waitFor();
+  await page.getByLabel("Comentario").fill("Ya hablé con la dueña");
+  await page.getByRole("button", { name: "Agregar comentario" }).click();
+  await page.getByText("Ya hablé con la dueña").waitFor();
+  await page.locator("point-map[data-ready]").waitFor();
+  await page.waitForTimeout(300);
+  await shot(page, "m10-detail", { fullPage: true });
+  await page.getByRole("button", { name: "Resolver", exact: true }).click();
+  await panel
+    .getByLabel("Qué se hizo")
+    .fill("La dueña los amarra por la mañana");
+  await panel.getByRole("button", { name: "Resolver incidencia" }).click();
+  await page.getByText("Resuelta", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await shot(page, "m10-small-detail", { fullPage: true });
+  await page.goto("/incidencias");
+  await page.getByRole("row", { name: /I-000002/ }).waitFor();
+  expect(await page.getByRole("row", { name: /I-000001/ }).count()).toBe(0);
+  await shot(page, "m10-small", { fullPage: true });
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+
+  // The answer arrives with something new to send.
+  await tap("Iniciar jornada");
+  await mobile.getByText("Todo está enviado").waitFor({ timeout: 15_000 });
+  await tap("Reportar un problema");
+  await mobile.getByText(/^Resuelto: La dueña/).waitFor();
+  await shot(mobile, "m10-phone-own", { fullPage: true });
+  expect([...problems, ...field.problems]).toEqual([]);
+}, 90_000);

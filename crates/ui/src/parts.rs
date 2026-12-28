@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::{Center, Me, Role},
+    incidents::Incidents,
     results::{Problems, Reason},
 };
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
@@ -23,6 +24,8 @@ pub struct Work {
     pub centers: Remote<Vec<Center>>,
     /// Of the center on screen. The menu shows how many there are.
     pub problems: Remote<Problems>,
+    /// The open ones, also counted in the menu.
+    pub incidents: Remote<Incidents>,
     chosen: RwSignal<Option<Uuid>>,
 }
 
@@ -32,11 +35,11 @@ impl Work {
             me.organizations.iter().find(|o| Some(o.id) == me.active_organization).map_or(Role::Field, |o| o.role);
         let centers = remote(state, || Some("/api/centers".to_owned()));
         let chosen = RwSignal::new(None);
-        let problems = remote(state, move || {
-            let center = center_on_screen(centers, chosen).filter(|_| matches!(role, Role::Supervisor | Role::Admin));
-            center.map(|id| format!("/api/problems?center_id={id}"))
-        });
-        Self { state, role, centers, problems, chosen }
+        let watched =
+            move || center_on_screen(centers, chosen).filter(|_| matches!(role, Role::Supervisor | Role::Admin));
+        let problems = remote(state, move || watched().map(|id| format!("/api/problems?center_id={id}")));
+        let incidents = remote(state, move || watched().map(|id| format!("/api/incidents?center_id={id}")));
+        Self { state, role, centers, problems, incidents, chosen }
     }
 
     pub fn is_admin(self) -> bool {

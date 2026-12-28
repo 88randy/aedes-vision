@@ -11,7 +11,16 @@ const binary = `${import.meta.dir}/../target/debug/aedes-server`;
 
 export const PASSWORD = "una frase larga de prueba";
 
-export const freePort = () => 20000 + Math.floor(Math.random() * 20000);
+/** Below the ports that Linux gives to outgoing connections, and really free. */
+export function freePort(): number {
+  const port = 20_000 + Math.floor(Math.random() * 12_000);
+  try {
+    Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop();
+    return port;
+  } catch {
+    return freePort();
+  }
+}
 
 export async function startServer() {
   const name = `aedes_e2e_${crypto.randomUUID().replaceAll("-", "")}`;

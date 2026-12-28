@@ -6,6 +6,7 @@ mod dates;
 mod entry;
 mod field;
 mod history;
+mod incidents;
 mod inventory;
 mod lab;
 mod labels;

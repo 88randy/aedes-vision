@@ -1,0 +1,100 @@
+//! Telling the supervisor that something went wrong, and reading what was done about it.
+
+use aedes_domain::{
+    incidents::{IncidentKind, OwnIncident, OwnState},
+    phone::{Phone, SaveIncident},
+};
+use leptos::prelude::*;
+use serde_json::json;
+
+use super::{
+    Problem,
+    bridge::{call, explain},
+    pieces::{Choice, Place},
+    shared,
+};
+use crate::{
+    dates,
+    incidents::{LongText, kind_name},
+    parts::Check,
+};
+
+#[component]
+pub fn Report() -> impl IntoView {
+    let shared = shared();
+    let kind = RwSignal::new(None::<IncidentKind>);
+    let description = RwSignal::new(String::new());
+    let is_urgent = RwSignal::new(false);
+    let place = Place::look(true);
+    let is_ready = move || kind.get().is_some() && description.get().trim().chars().count() >= 3;
+    let save = move |_| {
+        let Some(kind) = kind.get_untracked() else { return };
+        shared.run(async move {
+            let location = place.now().await;
+            let (description, is_urgent) = (description.get_untracked(), is_urgent.get_untracked());
+            let incident = SaveIncident { kind, description, is_urgent, location };
+            call::<()>("report", &json!({ "today": dates::today(), "incident": incident })).await?;
+            shared.finish();
+            shared.notice.set("Reporte guardado");
+            Ok(())
+        });
+    };
+    let kinds = IncidentKind::ALL
+        .map(|which| {
+            let chosen = Signal::derive(move || kind.get() == Some(which));
+            view! { <Choice text=kind_name(which) chosen choose=Callback::new(move |()| kind.set(Some(which))) /> }
+        })
+        .into_iter()
+        .collect_view();
+    // Answers can arrive while the form is being filled in, and only this list changes.
+    let own = Memo::new(move |_| match shared.phone.get() {
+        Some(Phone::Ready(today)) => today.incidents,
+        _ => Vec::new(),
+    });
+    let reports = move || {
+        let own = own.get();
+        (!own.is_empty()).then(|| {
+            let rows = own.into_iter().map(|incident| view! { <Own incident /> }).collect_view();
+            view! { <section class="stack"><h2>"Tus reportes"</h2><ul class="rows">{rows}</ul></section> }
+        })
+    };
+    view! {
+        <main class="phone">
+            <h1>"Reportar un problema"</h1>
+            <div class="choices kinds" role="group" aria-label="De qué se trata">{kinds}</div>
+            <Show when=move || kind.get().is_some()>
+                <LongText label="Qué pasó" value=description />
+                <Check label="Es urgente" checked=is_urgent change=Callback::new(move |v| is_urgent.set(v)) />
+            </Show>
+            {reports}
+            <footer>
+                <Problem />
+                <p role="status">{move || place.message()}</p>
+                <button class="primary" disabled=move || !is_ready() || shared.busy.get() on:click=save>"Guardar reporte"</button>
+                <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
+            </footer>
+        </main>
+    }
+}
+
+#[component]
+fn Own(incident: OwnIncident) -> impl IntoView {
+    let state = match incident.state {
+        OwnState::Waiting => view! { <span class="soft">"Por enviar"</span> }.into_any(),
+        OwnState::Rejected(code) => view! { <span class="problem">{explain(&code)}</span> }.into_any(),
+        OwnState::Open { assignee: None } => view! { <span class="soft">"Enviado"</span> }.into_any(),
+        OwnState::Open { assignee: Some(name) } => {
+            view! { <span class="soft">{format!("A cargo de {name}")}</span> }.into_any()
+        }
+        OwnState::Closed { reason } => view! { <span class="done">{format!("Resuelto: {reason}")}</span> }.into_any(),
+    };
+    view! {
+        <li class="row">
+            <span class="two">
+                <span>{incident.description}</span>
+                <span class="soft">{format!("{}, {}", kind_name(incident.kind), dates::moment(incident.at))}</span>
+                {state}
+            </span>
+        </li>
+    }
+}

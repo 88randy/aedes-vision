@@ -11,6 +11,7 @@ mod devices;
 pub mod error;
 mod field;
 mod history;
+mod incidents;
 mod inventory;
 mod lab;
 mod links;
@@ -70,6 +71,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(lab::routes())
         .merge(releases::routes())
         .merge(results::routes())
+        .merge(incidents::routes())
         .merge(wolbachia::routes())
         .merge(reviews::routes())
         .merge(history::routes())

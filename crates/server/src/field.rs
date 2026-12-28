@@ -20,7 +20,7 @@ use crate::{
     App,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
-    releases,
+    incidents, releases,
 };
 
 pub fn routes() -> Router<App> {
@@ -73,11 +73,13 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .await?;
     let planned = releases::planned_for(&mut tx, device.membership).await?;
     let lots = releases::lots_for(&mut tx, device.membership).await?;
+    let reported = incidents::reported_by(&mut tx, device.membership).await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(Snapshot {
         releases: planned,
         lots,
+        incidents: reported,
         open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,
@@ -116,6 +118,16 @@ async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Bat
     for release in batch.releases {
         let id = release.id;
         if let Some(code) = attempt(&mut tx, async |conn| save_release(conn, &device, release, offset).await).await? {
+            rejected.push(Rejected { id, code: code.to_owned() });
+        }
+    }
+    for incident in batch.incidents {
+        let id = incident.id;
+        let save = async |conn: &mut PgConnection| match is_saved(conn, &device, "incident", id).await? {
+            true => Ok(()),
+            false => incidents::receive(conn, &device, incident, offset).await,
+        };
+        if let Some(code) = attempt(&mut tx, save).await? {
             rejected.push(Rejected { id, code: code.to_owned() });
         }
     }
@@ -198,6 +210,7 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
 async fn is_saved(conn: &mut PgConnection, device: &FieldDevice, table: &'static str, id: Uuid) -> Result<bool> {
     let sql = match table {
         "visit" => "select membership_id = $2 from visit where id = $1",
+        "incident" => "select reported_by = $2 from incident where id = $1",
         _ => "select membership_id = $2 from release where id = $1",
     };
     let own: Option<bool> = sqlx::query_scalar(sql).bind(id).bind(device.membership).fetch_optional(conn).await?;

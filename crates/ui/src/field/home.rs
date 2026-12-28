@@ -144,6 +144,9 @@ pub fn Home(today: Today) -> impl IntoView {
                     }
                     .into_any()
                 }}
+                <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
+                    "Reportar un problema"
+                </button>
             </footer>
         </main>
     }
