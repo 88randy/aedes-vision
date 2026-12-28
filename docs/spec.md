@@ -19,8 +19,8 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 
 ## Flows
 
-1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The import shows a preview with errors per row and saves all rows or none.
-2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly.
+1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The browser reads the file, the server checks each row, and all rows are saved or none. People join through a one-time link that the admin sends, and recover their account the same way.
+2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving opens the next bag.
 5. **Results.** Dashboard by center and epidemiological week: positive ovitraps, eggs per positive ovitrap, visit completion, and a map. Every number opens the records behind it.
@@ -48,8 +48,9 @@ Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScr
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `sampling_point`, `ovitrap`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `egg_mark`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `sampling_point`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `egg_mark`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
 
+- A sampling point has one ovitrap. Its code is the QR printed on it.
 - Identifiers are UUIDv7. Records captured on a phone get theirs on the phone.
 - Captured records keep `device_time` and `received_at`.
 - A void points at the original and requires a reason. Voided records leave the totals and stay in the timeline.

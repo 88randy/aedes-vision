@@ -5,3 +5,4 @@ node_modules
 *.jks
 *.keystore
 /crates/mobile/gen/android/.gradle
+/crates/ui/assets/map/

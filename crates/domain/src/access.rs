@@ -105,6 +105,7 @@ pub struct Center {
     pub id: Uuid,
     pub code: String,
     pub name: String,
+    pub is_active: bool,
 }
 
 /// The server sends codes; the interface owns the words.

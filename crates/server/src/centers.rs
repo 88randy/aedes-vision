@@ -23,17 +23,18 @@ pub fn routes() -> Router<App> {
 
 async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Center>>> {
     let mut tx = member.begin(&app).await?;
-    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "select id, code, name from center c
-         where is_active and ($1 or exists (select 1 from membership_center mc
+    // Admins also see inactive centers, to activate them again.
+    let rows: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
+        "select id, code, name, is_active from center c
+         where $1 or (is_active and exists (select 1 from membership_center mc
                                             where mc.center_id = c.id and mc.membership_id = $2))
-         order by name",
+         order by is_active desc, name",
     )
     .bind(member.role.covers_every_center())
     .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(Json(rows.into_iter().map(|(id, code, name)| Center { id, code, name }).collect()))
+    Ok(Json(rows.into_iter().map(|(id, code, name, is_active)| Center { id, code, name, is_active }).collect()))
 }
 
 async fn create(State(app): State<App>, member: Member, Json(new): Json<NewCenter>) -> Result<Json<Center>> {
@@ -52,7 +53,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewCente
         .map_err(taken("code_taken"))?;
     db::audit(&mut tx, Some(member.organization), member.user, "center_created").await?;
     tx.commit().await?;
-    Ok(Json(Center { id, code, name }))
+    Ok(Json(Center { id, code, name, is_active: true }))
 }
 
 async fn change(

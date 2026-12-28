@@ -7,3 +7,11 @@ port = 8081
 
 [[proxy]]
 backend = "http://127.0.0.1:8080/api"
+
+[[hooks]]
+stage = "pre_build"
+command = "bun"
+command_arguments = ["../../web/build.ts"]
+
+[watch]
+ignore = ["assets/map"]

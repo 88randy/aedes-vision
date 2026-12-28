@@ -1,12 +1,22 @@
 mod api;
+mod centers;
+mod dates;
 mod entry;
-mod home;
+mod link;
+mod map;
+mod parts;
+mod people;
+mod points;
+mod shell;
+mod spreadsheet;
+mod visits;
 
 use aedes_domain::access::{Me, SecondFactor};
 use leptos::{prelude::*, task::spawn_local};
 
 use entry::{ChooseOrganization, SecondStep, SignIn};
-use home::Home;
+use link::OpenLink;
+use shell::Shell;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
@@ -34,20 +44,25 @@ fn Root() -> impl IntoView {
         });
     };
     load();
-    move || match state.get() {
-        State::Loading => ().into_any(),
-        State::Unreachable(text) => view! {
+    let link = RwSignal::new(link::token());
+    move || match (state.get(), link.get()) {
+        (State::Loading, _) => ().into_any(),
+        (State::Unreachable(text), _) => view! {
             <main class="page">
                 <h1>{text}</h1>
                 <div><button class="primary" on:click=move |_| load()>"Reintentar"</button></div>
             </main>
         }
         .into_any(),
-        State::Out => view! { <SignIn state /> }.into_any(),
-        State::In(me) if me.second_factor != SecondFactor::Done => {
+        // A pending second factor comes first, because without it nothing else is allowed.
+        (State::In(me), _) if me.second_factor != SecondFactor::Done => {
             view! { <SecondStep state step=me.second_factor /> }.into_any()
         }
-        State::In(me) if me.active_organization.is_none() => view! { <ChooseOrganization state me /> }.into_any(),
-        State::In(me) => view! { <Home state me /> }.into_any(),
+        (_, Some(token)) => view! { <OpenLink state link token /> }.into_any(),
+        (State::Out, None) => view! { <SignIn state /> }.into_any(),
+        (State::In(me), None) if me.active_organization.is_none() => {
+            view! { <ChooseOrganization state me /> }.into_any()
+        }
+        (State::In(me), None) => view! { <Shell state me /> }.into_any(),
     }
 }
