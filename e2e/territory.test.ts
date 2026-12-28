@@ -188,18 +188,18 @@ test("proposals, the ruler and corners work without saving anything", async () =
   await at(0.2, 0.7);
   await side.getByText("Cuadrante nuevo").waitFor();
   const area = page.locator(".measures dd").nth(1);
-  // The last square meters change with the rounding of what is saved.
-  const size = async () => (await area.innerText()).split(" (")[0];
+  // Saved corners are rounded to about 10 cm, which moves some square meters.
+  const size = async () => Number.parseFloat(await area.innerText());
   const before = await size();
   // The middle of a side becomes a corner, and the right button removes it.
   await at(0.45, 0.2);
   await drag([0.45, 0.2], [0.45, 0.1]);
   const larger = await size();
-  expect(larger).not.toBe(before);
+  expect(larger - before).toBeGreaterThan(1);
   await at(0.45, 0.1, { button: "right" });
-  expect(await size()).toBe(before);
+  expect(await size()).toBeCloseTo(before, 1);
   await page.getByRole("button", { name: "Deshacer", exact: true }).click();
-  expect(await size()).toBe(larger);
+  expect(await size()).toBeCloseTo(larger, 1);
 
   await side.getByRole("button", { name: "Proponer manzanas" }).click();
   await side.getByText("Manzana nueva").waitFor();

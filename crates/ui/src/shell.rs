@@ -16,7 +16,7 @@ use crate::{
     labels::Labels,
     leave::watch_back,
     live::Live,
-    parts::{Work, number, work},
+    parts::{Icon, Work, number, work},
     people::People,
     phones::Phones,
     points::Points,
@@ -85,20 +85,32 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
 
 type Page = (&'static str, &'static str);
 
-/// Each section with its pages. The first page opens with the section.
-const SECTIONS: &[(&str, &[Role], &[Page])] = &[
-    ("Resultados", PLANNERS, &[("/resultados", "Resultados")]),
-    ("Por revisar", PLANNERS, &[("/revisar", "Por revisar")]),
-    ("Historial", PLANNERS, &[("/historial", "Historial")]),
-    ("Visitas", PLANNERS, &[("/visitas", "Plan"), ("/recorridos", "Recorridos")]),
-    ("Laboratorio", ADMINS, &[("/laboratorio", "Laboratorio")]),
+/// Each section with its icon and its pages. The first page opens with the section.
+const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
+    ("Resultados", "M4 20V10M10 20V4M16 20v-7M21 20H3", PLANNERS, &[("/resultados", "Resultados")]),
+    ("Por revisar", "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1", PLANNERS, &[("/revisar", "Por revisar")]),
+    ("Historial", "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2", PLANNERS, &[("/historial", "Historial")]),
+    (
+        "Visitas",
+        "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
+        PLANNERS,
+        &[("/visitas", "Plan"), ("/recorridos", "Recorridos")],
+    ),
+    (
+        "Laboratorio",
+        "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
+        ADMINS,
+        &[("/laboratorio", "Laboratorio")],
+    ),
     (
         "Territorio",
+        "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
         PLANNERS,
         &[("/mapa", "Mapa"), ("/cuadrantes", "Cuadrantes"), ("/puntos", "Puntos"), ("/etiquetas", "Etiquetas")],
     ),
     (
         "Organización",
+        "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1",
         ADMINS,
         &[("/personas", "Personas"), ("/telefonos", "Teléfonos"), ("/centros", "Centros"), ("/ajustes", "Ajustes")],
     ),
@@ -114,14 +126,14 @@ fn Sections() -> impl IntoView {
     let path = use_location().pathname;
     let links = SECTIONS
         .iter()
-        .filter(|(_, roles, _)| roles.contains(&work.role))
-        .map(|(title, _, pages)| {
+        .filter(|(_, _, roles, _)| roles.contains(&work.role))
+        .map(|(title, icon, _, pages)| {
             let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
             let waiting = move || {
                 let count = work.problems.value().map_or(0, |problems| problems.total as usize);
                 (*title == "Por revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
             };
-            view! { <a href=pages[0].0 aria-current=current>{*title} {waiting}</a> }
+            view! { <a href=pages[0].0 aria-current=current><Icon path=icon />{*title} {waiting}</a> }
         })
         .collect_view();
     view! { <nav aria-label="Secciones">{links}</nav> }
@@ -133,7 +145,8 @@ fn Pages() -> impl IntoView {
     let path = use_location().pathname;
     move || {
         let path = path.get();
-        let (_, _, pages) = SECTIONS.iter().find(|(_, _, pages)| pages.iter().any(|(href, _)| is_open(&path, href)))?;
+        let (_, _, _, pages) =
+            SECTIONS.iter().find(|(_, _, _, pages)| pages.iter().any(|(href, _)| is_open(&path, href)))?;
         let links = pages
             .iter()
             .map(|(href, text)| view! { <a href=*href aria-current=is_open(&path, href).then_some("page")>{*text}</a> })

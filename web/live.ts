@@ -32,6 +32,7 @@ type Scene = {
   frame: string;
   is_replay: boolean;
   follow: string | null;
+  area: Place[];
 };
 
 const lonLat = ([lat, lon]: Place): [number, number] => [lon, lat];
@@ -223,7 +224,7 @@ class LiveMap extends HTMLElement {
   }
 
   /** Shows everything when asked, and later only follows the person who leaves the picture. */
-  #look(map: MapLibre, { people, stops, known, frame, follow }: Scene) {
+  #look(map: MapLibre, { people, stops, known, frame, follow, area }: Scene) {
     // The sheet covers the left side on a wide screen.
     const left = this.clientWidth > 900 ? 420 : 48;
     const padding = { top: 64, right: 64, bottom: 48, left };
@@ -233,7 +234,7 @@ class LiveMap extends HTMLElement {
         ...stops.map((s) => s.place),
         ...known.flat(),
       ];
-      const bounds = boundsOf(places.map(lonLat));
+      const bounds = boundsOf((places.length ? places : area).map(lonLat));
       if (!bounds) return;
       map.fitBounds(bounds, {
         padding,

@@ -13,25 +13,27 @@
 }
 
 :root {
-  --ink: #12201c;
-  --ink-soft: #50605a;
-  --page: #f2f5f4;
+  --ink: #20252d;
+  --ink-soft: #4b5563;
+  --page: #f5f7fa;
   --surface: #ffffff;
-  --hover: #e6edea;
-  --line: #81908a;
-  --action: #0c5a49;
-  --action-hover: #084436;
+  --hover: #e9edf3;
+  --line: #7a8490;
+  --action: #1a5dff;
+  --action-hover: #0044e6;
   --on-action: #ffffff;
   --danger: #a3261b;
   --notice: #f5b700;
   --water: #bcd6e2;
   --park: #cfe2d3;
-  --building: #d8e0dd;
-  --map-first: #1f5fc4;
+  --building: #dbe0e7;
+  --map-first: #1a5dff;
   --map-second: #8a4b08;
-  --map-block: #4d5a56;
+  --map-block: #4b5563;
   --map-release: #14703a;
-  --tint: #e2ecfb;
+  --tint: #e5edff;
+
+  --lift: 0 1px 3px rgb(16 24 40 / 0.1);
 
   --small: 0.875rem;
   --body: 1rem;
@@ -51,24 +53,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #eaf1ee;
-    --ink-soft: #a6b5af;
-    --page: #0f1614;
-    --surface: #18211e;
-    --hover: #22302b;
-    --line: #71827b;
-    --action: #6fd0b3;
-    --action-hover: #93e0c9;
-    --on-action: #06241c;
+    --ink: #f1f3f5;
+    --ink-soft: #afb8c3;
+    --page: #171a1f;
+    --surface: #22262d;
+    --hover: #303640;
+    --line: #7e8997;
+    --action: #7fa4ff;
+    --action-hover: #9dbbff;
+    --on-action: #0a1a3f;
     --danger: #ff9d92;
     --water: #1c3a4a;
     --park: #1e3a2c;
-    --building: #2c3b36;
-    --map-first: #7fb0ff;
+    --building: #343b46;
+    --map-first: #7fa4ff;
     --map-second: #f0b072;
-    --map-block: #b4c2bc;
+    --map-block: #b4bcc7;
     --map-release: #6fdc98;
-    --tint: #1c2d47;
+    --tint: #1f2d50;
   }
 }
 
@@ -272,6 +274,7 @@ main.page {
   overflow: hidden;
   background: var(--surface);
   border-radius: var(--radius);
+  box-shadow: var(--lift);
 }
 
 .row {
@@ -345,8 +348,72 @@ button.row:focus-visible {
   background: var(--hover);
 }
 
+.bar nav a[aria-current="page"] {
+  color: var(--action-hover);
+  background: var(--tint);
+}
+
 .bar nav a:focus-visible {
   outline-offset: -3px;
+}
+
+.bar nav .icon {
+  flex: none;
+  margin-right: 8px;
+}
+
+/* On a computer the sections stay in sight beside the page. */
+@media (min-width: 1000px) {
+  body:has(> .bar) {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .bar {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-right: 1px solid var(--hover);
+  }
+
+  .bar > div {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    min-height: 100%;
+    padding: 24px 12px 16px;
+  }
+
+  .bar strong {
+    padding: 0 12px;
+  }
+
+  .bar nav {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .bar nav a {
+    min-height: 44px;
+  }
+
+  .bar nav .count {
+    margin-left: auto;
+  }
+
+  .bar .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bar .quiet,
+  .bar .quiet:last-child {
+    margin: 0;
+    text-align: left;
+  }
 }
 
 main.page a {
@@ -793,6 +860,7 @@ main.page .pages a[aria-current="page"] {
   background: var(--surface);
   border: 2px solid transparent;
   border-radius: var(--radius);
+  box-shadow: var(--lift);
 }
 
 .figure strong {
@@ -962,6 +1030,23 @@ a.row:focus-visible {
   outline-offset: -3px;
 }
 
+/* A row that opens something says so. */
+.rows a.row::after,
+.rows button.row:not([aria-pressed])::after {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
+  border: solid var(--ink-soft);
+  border-width: 2px 2px 0 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.row > .end {
+  margin-left: auto;
+}
+
 .end-text {
   text-align: right;
 }
@@ -1097,6 +1182,12 @@ main.page:has(.desk) {
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+@media (min-width: 1000px) and (max-width: 1500px) {
+  .editor {
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
 }
 
 .side {
@@ -1858,12 +1949,12 @@ kbd {
   color: var(--map-first);
 }
 
-.pick {
+.offer {
   position: relative;
   margin-top: 12px;
 }
 
-.pick input {
+.offer input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1871,7 +1962,7 @@ kbd {
   cursor: pointer;
 }
 
-.pick span {
+.offer span {
   display: grid;
   place-items: center;
   min-height: 48px;
@@ -1882,7 +1973,7 @@ kbd {
   border-radius: var(--radius);
 }
 
-.pick input:focus-visible + span {
+.offer input:focus-visible + span {
   outline: 3px solid var(--action);
   outline-offset: 2px;
 }
