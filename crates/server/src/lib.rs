@@ -1,0 +1,73 @@
+//! HTTP API for the web interface and the field app.
+
+pub mod admin;
+pub mod auth;
+mod centers;
+pub mod db;
+pub mod error;
+
+use axum::{
+    Router,
+    extract::Request,
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::Response,
+    routing::get,
+};
+use sqlx::PgPool;
+use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLayer, trace::TraceLayer};
+
+use auth::{Cookies, secrets::Vault};
+use error::{ApiError, Result};
+
+#[derive(Clone)]
+pub struct App {
+    pool: PgPool,
+    vault: Vault,
+    cookies: Cookies,
+    behind_proxy: bool,
+}
+
+impl App {
+    pub fn new(pool: PgPool, secret_key: [u8; 32], secure_cookies: bool, behind_proxy: bool) -> Self {
+        Self { pool, vault: Vault::new(secret_key), cookies: Cookies { secure: secure_cookies }, behind_proxy }
+    }
+}
+
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+    img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+pub fn router(app: App) -> Router {
+    let api = Router::new()
+        .merge(auth::routes())
+        .merge(centers::routes())
+        .fallback(|| async { StatusCode::NOT_FOUND })
+        .layer(middleware::from_fn(require_app_header))
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
+        .layer(RequestBodyLimitLayer::new(64 * 1024));
+    let mut router = Router::new().nest("/api", api).route("/health", get(health)).with_state(app);
+    for (name, value) in [
+        (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"),
+        (HeaderName::from_static("permissions-policy"), "camera=(self), geolocation=(self), microphone=()"),
+    ] {
+        router = router.layer(SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value)));
+    }
+    router.layer(TraceLayer::new_for_http())
+}
+
+/// Other sites cannot send this header without permission, which stops forged requests.
+async fn require_app_header(request: Request, next: Next) -> Result<Response> {
+    let reads = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !reads && !request.headers().contains_key("x-aedes") {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(next.run(request).await)
+}
+
+async fn health(axum::extract::State(app): axum::extract::State<App>) -> Result<StatusCode> {
+    sqlx::query("select 1").execute(&app.pool).await?;
+    Ok(StatusCode::OK)
+}

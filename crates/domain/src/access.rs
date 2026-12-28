@@ -1,0 +1,123 @@
+//! Types shared by the server and the interface for signing in.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Shortest password accepted, in characters.
+pub const MIN_PASSWORD: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Field,
+    Lab,
+    Supervisor,
+    Admin,
+}
+
+impl Role {
+    /// Admins work with every center; everyone else only with the assigned ones.
+    pub fn covers_every_center(self) -> bool {
+        self == Role::Admin
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "field" => Some(Role::Field),
+            "lab" => Some(Role::Lab),
+            "supervisor" => Some(Role::Supervisor),
+            "admin" => Some(Role::Admin),
+            _ => None,
+        }
+    }
+}
+
+/// What is left to do for the second factor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecondFactor {
+    Done,
+    Enroll,
+    Verify,
+}
+
+impl SecondFactor {
+    pub fn pending(is_admin: bool, enrolled: bool, verified: bool) -> Self {
+        match (enrolled, verified, is_admin) {
+            (true, true, _) | (false, _, false) => SecondFactor::Done,
+            (true, false, _) => SecondFactor::Verify,
+            (false, _, true) => SecondFactor::Enroll,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CodeRequest {
+    pub code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Enrollment {
+    pub secret: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SelectOrganization {
+    pub organization_id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrganizationAccess {
+    pub id: Uuid,
+    pub name: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Me {
+    pub id: Uuid,
+    pub email: String,
+    pub display_name: String,
+    pub second_factor: SecondFactor,
+    /// Empty until the second factor is done.
+    pub organizations: Vec<OrganizationAccess>,
+    pub active_organization: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Center {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+/// The server sends codes; the interface owns the words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErrorBody {
+    pub code: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn admins_need_a_second_factor() {
+        assert_eq!(SecondFactor::pending(true, false, false), SecondFactor::Enroll);
+        assert_eq!(SecondFactor::pending(true, true, false), SecondFactor::Verify);
+        assert_eq!(SecondFactor::pending(true, true, true), SecondFactor::Done);
+    }
+
+    #[test]
+    fn others_verify_only_when_enrolled() {
+        assert_eq!(SecondFactor::pending(false, false, false), SecondFactor::Done);
+        assert_eq!(SecondFactor::pending(false, true, false), SecondFactor::Verify);
+    }
+}

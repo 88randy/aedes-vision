@@ -1,0 +1,120 @@
+use std::{env, error::Error, io::Read, net::SocketAddr, time::Duration};
+
+use aedes_server::{App, admin, db, router};
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+type Outcome = Result<(), Box<dyn Error>>;
+
+const USAGE: &str = "usage:
+  aedes-server serve
+  aedes-server migrate
+  aedes-server create-admin <organization> <email> <name>   (password on standard input)";
+
+#[tokio::main]
+async fn main() -> Outcome {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().json().with_env_filter(filter).init();
+
+    let args: Vec<String> = env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["serve"] => serve().await,
+        ["migrate"] => migrate().await,
+        ["create-admin", organization, email, name] => create_admin(organization, email, name).await,
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn required(name: &str) -> Result<String, String> {
+    env::var(name).map_err(|_| format!("{name} is not set"))
+}
+
+fn enabled(name: &str, default: bool) -> Result<bool, String> {
+    match env::var(name).as_deref() {
+        Err(_) => Ok(default),
+        Ok("true") => Ok(true),
+        Ok("false") => Ok(false),
+        Ok(_) => Err(format!("{name} has to be true or false")),
+    }
+}
+
+/// 32 bytes written as 64 hexadecimal digits, for example from `openssl rand -hex 32`.
+fn secret_key(value: &str) -> Result<[u8; 32], String> {
+    let invalid = || "SECRET_KEY needs 64 hexadecimal digits".to_owned();
+    if value.len() != 64 || !value.is_ascii() {
+        return Err(invalid());
+    }
+    let mut key = [0; 32];
+    for (byte, start) in key.iter_mut().zip((0..64).step_by(2)) {
+        *byte = u8::from_str_radix(&value[start..start + 2], 16).map_err(|_| invalid())?;
+    }
+    Ok(key)
+}
+
+async fn serve() -> Outcome {
+    let pool = PgPoolOptions::new()
+        .max_connections(20)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&required("DATABASE_URL")?)
+        .await?;
+    db::check_role(&pool).await?;
+    let app = App::new(
+        pool,
+        secret_key(&required("SECRET_KEY")?)?,
+        enabled("SECURE_COOKIES", true)?,
+        enabled("BEHIND_PROXY", false)?,
+    );
+    let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
+    let listener = tokio::net::TcpListener::bind(&address).await?;
+    tracing::info!(%address, "listening");
+    axum::serve(listener, router(app).into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(stop_requested())
+        .await?;
+    Ok(())
+}
+
+async fn stop_requested() {
+    let interrupt = async { tokio::signal::ctrl_c().await.ok() };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => signal.recv().await,
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! { _ = interrupt => {}, _ = terminate => {} }
+}
+
+/// Migrations and administration connect as the owner; the server never does.
+async fn owner() -> Result<sqlx::PgPool, Box<dyn Error>> {
+    Ok(PgPoolOptions::new().max_connections(1).connect(&required("OWNER_DATABASE_URL")?).await?)
+}
+
+async fn migrate() -> Outcome {
+    sqlx::migrate!("../../migrations").run(&owner().await?).await?;
+    Ok(())
+}
+
+async fn create_admin(organization: &str, email: &str, name: &str) -> Outcome {
+    let mut password = String::new();
+    std::io::stdin().read_to_string(&mut password)?;
+    let id = admin::create_admin(&owner().await?, organization, email, name, password.trim_end_matches(['\r', '\n']))
+        .await?;
+    println!("{id}");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::secret_key;
+
+    #[test]
+    fn secret_keys_are_exactly_32_bytes() {
+        assert_eq!(secret_key(&"0f".repeat(32)), Ok([15; 32]));
+        for bad in ["", "0f", &"0g".repeat(32), &"é".repeat(32)] {
+            assert!(secret_key(bad).is_err());
+        }
+    }
+}
