@@ -17,6 +17,23 @@ const phone: Source = {
   },
 };
 
+/**
+ * Browsers sometimes answer part of a file with fewer bytes than it has. The map never asks
+ * twice for a part, so that would leave a hole in the streets.
+ */
+export class WholeSource extends FetchSource {
+  override async getBytes(...asked: Parameters<FetchSource["getBytes"]>) {
+    const [offset, length] = asked;
+    for (let tries = 1; ; tries++) {
+      const part = await super.getBytes(...asked);
+      // The first part may ask for more than a small file has.
+      const isWhole = part.data.byteLength >= (offset ? length : 1);
+      if (isWhole) return part;
+      if (tries === 3) throw new Error("Part of the streets is missing");
+    }
+  }
+}
+
 let protocol: Protocol | undefined;
 
 /** Where the streets are, or nothing when there is no file. */
@@ -26,7 +43,7 @@ export async function streets(
   const file = new PMTiles(
     window.aedes
       ? phone
-      : new FetchSource(`${location.origin}/files/map.pmtiles`),
+      : new WholeSource(`${location.origin}/files/map.pmtiles`),
   );
   try {
     const { minZoom, maxZoom } = await file.getHeader();

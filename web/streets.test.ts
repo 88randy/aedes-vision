@@ -1,0 +1,34 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { WholeSource } from "./streets";
+
+const fetched = spyOn(globalThis, "fetch");
+afterEach(() => fetched.mockReset());
+
+/** Answers with this many bytes each time, one after the other. */
+function answers(...sizes: number[]) {
+  for (const size of sizes)
+    fetched.mockImplementationOnce(
+      (async () =>
+        new Response(new Uint8Array(size), {
+          status: 206,
+        })) as unknown as typeof fetch,
+    );
+}
+const source = new WholeSource("https://example.test/map.pmtiles");
+
+test("a part that arrives short is asked for again", async () => {
+  answers(0, 40, 100);
+  expect((await source.getBytes(500, 100)).data.byteLength).toBe(100);
+  expect(fetched).toHaveBeenCalledTimes(3);
+});
+
+test("a part that never arrives whole is an error", async () => {
+  answers(0, 0, 0);
+  expect(source.getBytes(500, 100)).rejects.toThrow("missing");
+});
+
+test("a file smaller than its first part is fine", async () => {
+  answers(60);
+  expect((await source.getBytes(0, 100)).data.byteLength).toBe(60);
+  expect(fetched).toHaveBeenCalledTimes(1);
+});

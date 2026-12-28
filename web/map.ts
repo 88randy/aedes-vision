@@ -1,6 +1,7 @@
 // An element that draws points and says what was touched.
 import type { GeoJSONSource, Map as MapLibre } from "maplibre-gl";
 import { boundsOf, EMPTY, open } from "./base";
+import "./live";
 import "./territory";
 
 type Point = {
@@ -15,8 +16,7 @@ class PointMap extends HTMLElement {
   #map?: MapLibre;
   #ready = false;
   #points: Point[] = [];
-  #line: [lat: number, lon: number][] = [];
-  #framed = " 0";
+  #framed = "";
 
   /** JSON, because the interface is written in Rust. */
   set points(json: string) {
@@ -24,13 +24,8 @@ class PointMap extends HTMLElement {
     this.#draw();
   }
 
-  set line(json: string) {
-    this.#line = JSON.parse(json);
-    this.#draw();
-  }
-
   async connectedCallback() {
-    const opened = await open(this, { points: EMPTY, line: EMPTY }, (color) => {
+    const opened = await open(this, { points: EMPTY }, (color) => {
       const [ink, soft, surface, page, action, danger] = [
         "--ink",
         "--line",
@@ -40,13 +35,6 @@ class PointMap extends HTMLElement {
         "--danger",
       ].map(color) as [string, string, string, string, string, string];
       return [
-        {
-          id: "line",
-          type: "line",
-          source: "line",
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": action, "line-width": 3 },
-        },
         {
           id: "points",
           type: "circle",
@@ -157,23 +145,11 @@ class PointMap extends HTMLElement {
         geometry: { type: "Point", coordinates: [lon, lat] },
       })),
     });
-    this.#map.getSource<GeoJSONSource>("line")?.setData({
-      type: "Feature",
-      properties: {},
-      geometry: {
-        type: "LineString",
-        coordinates: this.#line.map(([lat, lon]) => [lon, lat]),
-      },
-    });
-    const places = [
-      ...this.#points.map((p) => [p.lat, p.lon] as const),
-      ...this.#line,
-    ];
     // Frames the points when they change, not when someone selects one.
-    const frame = `${this.#points.map((p) => p.id).join()} ${this.#line.length}`;
-    if (frame === this.#framed || !places.length) return;
+    const frame = this.#points.map((p) => p.id).join();
+    if (frame === this.#framed) return;
     this.#framed = frame;
-    const bounds = boundsOf(places.map(([lat, lon]) => [lon, lat]));
+    const bounds = boundsOf(this.#points.map((p) => [p.lon, p.lat]));
     if (!bounds) return;
     this.#map.fitBounds(bounds, { padding: 48, maxZoom: 15, animate: false });
   }

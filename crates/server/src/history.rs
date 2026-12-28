@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
-    field::LONGEST_WORKDAY,
-    results::{ProblemKind, Step, Stop, VisitHistory, What, WorkdayRoute, WorkdaySummary},
+    field::{LONGEST_WORKDAY, Outcome},
+    results::{PendingStop, ProblemKind, Seen, Step, Stop, VisitHistory, What, WorkdayRoute, WorkdaySummary},
     text,
 };
 use axum::{
@@ -190,15 +190,38 @@ async fn workdays(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let rows: Vec<(Uuid, String, OffsetDateTime, Option<OffsetDateTime>, bool, i64)> = sqlx::query_as(
-        "select w.id, person.name, w.started_at, w.ended_at,
-                w.ended_at is null and w.started_at > now() - make_interval(secs => $3),
-                (select count(*) from visit v where v.workday_id = w.id and v.center_id = $1 and v.voided_at is null)
+    let rows: Vec<WorkdayRow> = sqlx::query_as(
+        "select w.id, person.name as person_name, w.started_at, w.ended_at,
+                w.ended_at is null and w.started_at > now() - make_interval(secs => $3) as is_open,
+                (select count(*) from visit v
+                 where v.workday_id = w.id and v.center_id = $1 and v.voided_at is null) as visits,
+                plan.planned, plan.pending, seen.at as seen_at, seen.latitude, seen.longitude, d.last_seen_at
          from organization o
          join workday w on w.organization_id = o.organization_id
           and w.started_at >= $2::date::timestamp at time zone o.time_zone
           and w.started_at < ($2::date + 1)::timestamp at time zone o.time_zone
          join person on person.id = w.membership_id
+         join device d on d.id = w.device_id
+         cross join lateral (
+             select count(*) as planned,
+                    count(*) filter (where not exists (select 1 from visit v
+                                                       where v.assignment_id = a.id and v.voided_at is null)) as pending
+             from assignment a
+             where a.membership_id = w.membership_id and a.due_on = $2 and a.center_id = $1 and a.cancelled_at is null
+         ) plan
+         left join lateral (
+             (select t.recorded_at as at, t.latitude, t.longitude from track_point t
+              where t.workday_id = w.id
+                -- As in the route: the track would show where the person went in another center.
+                and ($4 or not exists (select 1 from visit v where v.workday_id = w.id and v.center_id not in
+                                       (select center_id from membership_center where membership_id = $5)))
+              order by t.recorded_at desc limit 1)
+             union all
+             (select v.happened_at, v.latitude, v.longitude from visit v
+              where v.workday_id = w.id and v.center_id = $1 and v.voided_at is null and v.latitude is not null
+              order by v.happened_at desc limit 1)
+             order by at desc limit 1
+         ) seen on true
          -- The visits say where the person worked. Without them, the centers of today.
          where exists (select 1 from visit v where v.workday_id = w.id and v.center_id = $1)
             or (not exists (select 1 from visit v where v.workday_id = w.id)
@@ -212,23 +235,76 @@ async fn workdays(
     .bind(on)
     .bind(LONGEST_WORKDAY.as_seconds_f64())
     .bind(member.role.covers_every_center())
+    .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|(id, person_name, started_at, ended_at, is_open, visits)| WorkdaySummary {
-                id,
-                person_name,
-                started_at,
-                ended_at,
-                is_open,
-                visits,
-            })
-            .collect(),
-    ))
+    Ok(Json(rows.into_iter().map(WorkdaySummary::from).collect()))
 }
 
-type StopRow = (Uuid, String, String, OffsetDateTime, Option<f64>, Option<f64>);
+#[derive(sqlx::FromRow)]
+struct WorkdayRow {
+    id: Uuid,
+    person_name: String,
+    started_at: OffsetDateTime,
+    ended_at: Option<OffsetDateTime>,
+    is_open: bool,
+    visits: i64,
+    planned: i64,
+    pending: i64,
+    seen_at: Option<OffsetDateTime>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    last_seen_at: Option<OffsetDateTime>,
+}
+
+impl From<WorkdayRow> for WorkdaySummary {
+    fn from(row: WorkdayRow) -> Self {
+        let place = row.latitude.zip(row.longitude);
+        Self {
+            id: row.id,
+            person_name: row.person_name,
+            started_at: row.started_at,
+            ended_at: row.ended_at,
+            is_open: row.is_open,
+            visits: row.visits,
+            planned: row.planned,
+            pending: row.pending,
+            last: row.seen_at.zip(place).map(|(at, place)| Seen { at, place }),
+            connected_at: row.last_seen_at.filter(|_| row.is_open),
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct StopRow {
+    id: Uuid,
+    code: String,
+    name: String,
+    happened_at: OffsetDateTime,
+    result: String,
+    has_eggs: Option<bool>,
+    bag_code: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+}
+
+impl From<StopRow> for Stop {
+    fn from(row: StopRow) -> Self {
+        let outcome = match (row.has_eggs.zip(row.bag_code), row.result.as_str()) {
+            (Some((has_eggs, bag_code)), _) => Outcome::Collected { has_eggs, bag_code },
+            (None, "closed") => Outcome::Closed,
+            _ => Outcome::Damaged,
+        };
+        Self {
+            visit_id: row.id,
+            point_code: row.code,
+            point_name: row.name,
+            at: row.happened_at,
+            outcome,
+            place: row.latitude.zip(row.longitude),
+        }
+    }
+}
 
 async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<WorkdayRoute>> {
     member.require(READERS)?;
@@ -253,14 +329,16 @@ async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> 
     .await?;
     let Some((true, is_whole)) = visits else { return Err(ApiError::NotFound) };
     // The route would also show where the person went in another center.
-    let track: Vec<(f64, f64)> =
-        sqlx::query_as("select latitude, longitude from track_point where workday_id = $1 and $2 order by recorded_at")
-            .bind(id)
-            .bind(is_whole)
-            .fetch_all(&mut *tx)
-            .await?;
+    let track: Vec<(OffsetDateTime, f64, f64)> = sqlx::query_as(
+        "select recorded_at, latitude, longitude from track_point where workday_id = $1 and $2 order by recorded_at",
+    )
+    .bind(id)
+    .bind(is_whole)
+    .fetch_all(&mut *tx)
+    .await?;
     let stops: Vec<StopRow> = sqlx::query_as(
-        "select v.id, p.code, p.name, v.happened_at, v.latitude, v.longitude
+        "select v.id, p.code, p.name, v.happened_at, v.result::text as result, v.has_eggs, v.bag_code,
+                v.latitude, v.longitude
          from visit v join sampling_point p on p.id = v.point_id
          where v.workday_id = $1 and v.voided_at is null
            and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
@@ -271,17 +349,34 @@ async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> 
     .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
+    let pending: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
+        "select a.id, p.code, p.name, p.latitude, p.longitude
+         from workday w
+         join organization o on o.organization_id = w.organization_id
+         join assignment a on a.membership_id = w.membership_id and a.cancelled_at is null
+          and a.due_on = (w.started_at at time zone o.time_zone)::date
+         join sampling_point p on p.id = a.point_id
+         where w.id = $1
+           and ($2 or a.center_id in (select center_id from membership_center where membership_id = $3))
+           and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
+         order by p.code",
+    )
+    .bind(id)
+    .bind(everywhere)
+    .bind(member.membership)
+    .fetch_all(&mut *tx)
+    .await?;
     Ok(Json(WorkdayRoute {
-        track,
         is_whole,
-        stops: stops
+        track: track.into_iter().map(|(at, latitude, longitude)| Seen { at, place: (latitude, longitude) }).collect(),
+        stops: stops.into_iter().map(Stop::from).collect(),
+        pending: pending
             .into_iter()
-            .map(|(visit_id, point_code, point_name, at, latitude, longitude)| Stop {
-                visit_id,
+            .map(|(assignment_id, point_code, point_name, latitude, longitude)| PendingStop {
+                assignment_id,
                 point_code,
                 point_name,
-                at,
-                place: latitude.zip(longitude),
+                place: (latitude, longitude),
             })
             .collect(),
     }))

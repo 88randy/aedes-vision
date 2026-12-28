@@ -98,8 +98,9 @@ test("a week is read, reviewed and traced", async () => {
 
   await page.getByRole("link", { name: "Visitas" }).click();
   await page.getByRole("link", { name: "Recorridos" }).click();
-  await page.getByRole("button", { name: /Persona/ }).click();
-  await page.locator("point-map[data-ready]").waitFor();
+  await page.locator(".people button").first().click();
+  await page.getByText("Inició jornada").waitFor();
+  await page.locator("live-map[data-ready]").waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m5-route");
 

@@ -15,6 +15,7 @@ use crate::{
     lab::Lab,
     labels::Labels,
     leave::watch_back,
+    live::Live,
     parts::{Work, number, work},
     people::People,
     phones::Phones,
@@ -23,7 +24,6 @@ use crate::{
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
     visits::Visits,
-    workdays::Workdays,
 };
 
 #[component]
@@ -62,7 +62,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
-                    <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Workdays /></Only> } />
+                    <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
