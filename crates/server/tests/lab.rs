@@ -61,7 +61,14 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
     assert!((opened.has_eggs, opened.photo.is_none(), opened.counts.is_empty()) == (true, true, true));
     assert!(lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
     upload(&mut lab, opened.visit_id, b"no".to_vec()).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_photo");
+    // A mistyped code can be undone until there is work on the bag.
+    let undo = format!("/api/lab/visits/{}/return", opened.visit_id);
+    lab.post(&undo, json!({})).await.read::<()>();
+    assert!(!lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
+    upload(&mut lab, opened.visit_id, png()).await.fails(StatusCode::NOT_FOUND, "not_found");
+    lab.post("/api/lab/bags/B-1/receive", json!({})).await.read::<Bag>();
     let photo: Photo = upload(&mut lab, opened.visit_id, png()).await.read();
+    lab.post(&undo, json!({})).await.fails(StatusCode::CONFLICT, "already_started");
     assert_eq!((photo.width, photo.height), (40, 20));
     assert_eq!(lab.get(&format!("/api/lab/photos/{}", photo.id)).await.status, StatusCode::OK);
 
@@ -69,7 +76,13 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
     lab.post("/api/lab/counts", outside).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_mark");
     let two = json!([{ "x": 1, "y": 2 }, { "x": 3, "y": 4 }]);
     lab.post("/api/lab/counts", count(&opened, &photo, two.clone(), Value::Null)).await.read::<()>();
-    lab.post("/api/lab/counts", count(&opened, &photo, two, Value::Null))
+    // The same person sending the same again only lost the answer.
+    lab.post("/api/lab/counts", count(&opened, &photo, two.clone(), Value::Null)).await.read::<()>();
+    boss.post("/api/lab/counts", count(&opened, &photo, two, Value::Null))
+        .await
+        .fails(StatusCode::CONFLICT, "already_counted");
+    let most: Vec<Value> = (0..5000).map(|_| json!({ "x": 40, "y": 20 })).collect();
+    lab.post("/api/lab/counts", count(&opened, &photo, json!(most), Value::Null))
         .await
         .fails(StatusCode::CONFLICT, "already_counted");
     assert!(lab.get(&list).await.read::<Vec<PendingBag>>().is_empty());

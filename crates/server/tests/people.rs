@@ -345,6 +345,7 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
         ("PUT", "/api/settings".to_owned(), settings, admins),
         ("POST", "/api/lab/bags/B-1/receive".to_owned(), json!({}), counters),
         ("POST", format!("/api/lab/visits/{id}/photos"), json!({}), counters),
+        ("POST", format!("/api/lab/visits/{id}/return"), json!({}), counters),
         ("POST", "/api/lab/counts".to_owned(), count, counters),
         ("POST", "/api/centers".to_owned(), json!({ "code": "", "name": "" }), admins),
         ("PUT", format!("/api/centers/{id}"), json!({ "name": "X", "is_active": true }), admins),

@@ -39,6 +39,8 @@ web-sys = { version = "0.3.108", features = [
   "KeyboardEvent",
   "MouseEvent",
   "Storage",
+  "SvgElement",
+  "Window",
   "WheelEvent",
 ] }
 

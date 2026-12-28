@@ -7,7 +7,10 @@ let server: Awaited<ReturnType<typeof startServer>>;
 let browser: Browser;
 
 beforeAll(async () => {
-  [server, browser] = await Promise.all([startServer(), chromium.launch()]);
+  [server, browser] = await Promise.all([
+    startServer(), // Visible scrollbars take room, as they do on Windows.
+    chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }),
+  ]);
 }, 30_000);
 
 afterAll(async () => {
@@ -87,6 +90,9 @@ test("a bag goes from the scanner to a corrected count", async () => {
   await page.getByLabel("Escanea la bolsa").focus();
   await scan("b-000001");
   await page.getByText("En campo: con huevos.").waitFor();
+  await page.getByRole("button", { name: "No es esta bolsa" }).click();
+  await page.getByText("B-000001 sigue como no recibida.").waitFor();
+  await scan("B-000001");
   const file = page.locator("input[type=file]");
   await file.setInputFiles({ ...photo, buffer: Buffer.from("no") });
   await page.getByText("No se pudo leer la foto.").waitFor();
@@ -108,6 +114,23 @@ test("a bag goes from the scanner to a corrected count", async () => {
   await click([502, 101]);
   expect(await marks.count()).toBe(3);
 
+  // Undo reverses the last thing done, and two eggs can be side by side.
+  const undo = page.getByRole("button", { name: "Deshacer" });
+  await undo.click();
+  expect(await marks.count()).toBe(4);
+  await click([510, 100]);
+  expect(await marks.count()).toBe(5);
+  await undo.click();
+  await undo.click();
+  expect(await marks.count()).toBe(3);
+
+  // Scanning the next bag too early changes nothing.
+  await frame.focus();
+  await page.keyboard.type("B-000002");
+  await page.keyboard.press("Enter");
+  await page.getByText("antes de escanear otra bolsa").waitFor();
+  expect(await marks.count()).toBe(3);
+
   // Closer, a mark still lands on the same egg.
   await page.getByRole("button", { name: "Acercar" }).click();
   await click(first);
@@ -127,6 +150,7 @@ test("a bag goes from the scanner to a corrected count", async () => {
   await page.reload();
   await page.getByRole("button", { name: /B-000001/ }).click();
   await marks.nth(2).waitFor();
+  await page.getByText("Recuperamos tus marcas sin guardar.").waitFor();
   await page.getByRole("button", { name: "Guardar conteo" }).click();
   await page.getByText("B-000001: 3 huevos guardados.").waitFor();
 
@@ -138,7 +162,9 @@ test("a bag goes from the scanner to a corrected count", async () => {
 
   await scan("B-000001");
   await page.getByRole("button", { name: "Corregir conteo" }).click();
-  await page.getByRole("button", { name: "Quitar la última marca" }).click();
+  const last = EGGS[2];
+  if (last) await click(last);
+  expect(await marks.count()).toBe(2);
   await page.getByLabel("Motivo de la corrección").fill("Era una mancha");
   await page.getByRole("button", { name: "Guardar conteo" }).click();
   await page.getByText("B-000001: 2 huevos guardados.").waitFor();

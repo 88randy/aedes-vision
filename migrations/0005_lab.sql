@@ -57,4 +57,6 @@ begin
 end $$;
 
 grant select, insert on bag_receipt, photo, egg_count to aedes_app;
+-- A bag received by mistake goes back, before anyone works on it.
+grant delete on bag_receipt to aedes_app;
 grant update (voided_at, voided_by, void_reason) on egg_count to aedes_app;
