@@ -115,7 +115,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
             let location = place.now().await;
             let visit = SaveVisit { point_id, corrects, outcome, location };
             call::<()>("save_visit", &json!({ "today": dates::today(), "visit": visit })).await?;
-            shared.finish();
+            shared.finish().await;
             let located = location.is_some() || corrects.is_some();
             shared.notice.set(if located { "Visita guardada" } else { "Visita guardada sin ubicación" });
             Ok(())

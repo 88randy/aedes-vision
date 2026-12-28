@@ -9,7 +9,7 @@ use super::bridge;
 const RECENT_MS: f64 = 60_000.0;
 
 #[component]
-pub fn Choice(text: &'static str, chosen: Signal<bool>, choose: Callback<()>) -> impl IntoView {
+pub fn Choice(#[prop(into)] text: String, chosen: Signal<bool>, choose: Callback<()>) -> impl IntoView {
     view! {
         <button type="button" class="choice" aria-pressed=move || chosen.get().to_string() on:click=move |_| choose.run(())>
             {text}

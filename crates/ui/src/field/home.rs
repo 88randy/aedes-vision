@@ -86,6 +86,7 @@ pub fn Home(today: Today) -> impl IntoView {
         n => format!("{} por enviar", count(n as usize, "registro", "registros")),
     };
     let has_stops = has_releases || stops.with_value(|s| !s.is_empty());
+    let has_motorcycle = !today.motorcycles.is_empty();
     let has_visits = stops.with_value(|s| !s.is_empty());
     view! {
         <main class="phone">
@@ -144,6 +145,14 @@ pub fn Home(today: Today) -> impl IntoView {
                     }
                     .into_any()
                 }}
+                {has_motorcycle
+                    .then(|| {
+                        view! {
+                            <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Fuel)>
+                                "Registrar gasolina"
+                            </button>
+                        }
+                    })}
                 <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
                     "Reportar un problema"
                 </button>

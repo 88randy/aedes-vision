@@ -84,7 +84,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             let location = place.now().await;
             let release = SaveRelease { plan_id: plan, corrects, outcome, location };
             call::<()>("save_release", &json!({ "today": dates::today(), "release": release })).await?;
-            shared.finish();
+            shared.finish().await;
             let located = location.is_some() || corrects.is_some();
             shared.notice.set(if located { "Liberación guardada" } else { "Liberación guardada sin ubicación" });
             Ok(())

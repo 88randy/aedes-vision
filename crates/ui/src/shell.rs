@@ -18,6 +18,7 @@ use crate::{
     labels::Labels,
     leave::watch_back,
     live::Live,
+    motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     parts::{Icon, Work, number, work},
     people::People,
     phones::Phones,
@@ -100,6 +101,10 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/movimientos") view=|| view! { <Only roles=PLANNERS><Movements /></Only> } />
                     <Route path=path!("/insumos") view=|| view! { <Only roles=PLANNERS><Supplies /></Only> } />
                     <Route path=path!("/codigos") view=|| view! { <Only roles=PLANNERS><QrCodes /></Only> } />
+                    <Route path=path!("/motos") view=|| view! { <Only roles=PLANNERS><Motorcycles /></Only> } />
+                    <Route path=path!("/motos/:id") view=|| view! { <Only roles=PLANNERS><MotorcycleDetail /></Only> } />
+                    <Route path=path!("/motos/carta/:folio") view=|| view! { <Only roles=PLANNERS><LoanPaper /></Only> } />
+                    <Route path=path!("/gasolina") view=|| view! { <Only roles=PLANNERS><FuelReport /></Only> } />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
                     <Route path=path!("/muestras") view=|| view! { <Only roles=COUNTERS><SamplesPage /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
@@ -158,6 +163,12 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
             ("/insumos", "Insumos"),
             ("/codigos", "Códigos QR"),
         ],
+    ),
+    (
+        "Motos",
+        "M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM6 17h6l4-7h-6l-3 3M16 10l-2-4h3M16 10l2 3",
+        PLANNERS,
+        &[("/motos", "Motos"), ("/gasolina", "Gasolina")],
     ),
     (
         "Territorio",

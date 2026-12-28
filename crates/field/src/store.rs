@@ -5,6 +5,7 @@ use std::path::Path;
 use aedes_domain::{
     field::{Batch, FieldPoint, Location, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord},
     incidents::IncidentRecord,
+    motorcycles::FuelRecord,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use time::{Date, OffsetDateTime};
@@ -64,6 +65,7 @@ const WORKDAYS: u32 = 50;
 const VISITS: u32 = 200;
 const RELEASES: u32 = 50;
 const INCIDENTS: u32 = 50;
+const FUEL: u32 = 50;
 const TRACK: u32 = 200;
 
 #[derive(Debug)]
@@ -244,13 +246,29 @@ impl Store {
         self.save(owner, incident.id, "incident", day, &serde_json::to_string(incident)?, None)
     }
 
-    /// Oldest first, with whether the server has it, or why it did not accept it.
+    pub fn save_fuel(&self, owner: Uuid, day: &str, load: &FuelRecord) -> Result<()> {
+        self.save(owner, load.id, "fuel", day, &serde_json::to_string(load)?, None)
+    }
+
     pub fn incidents(&self, owner: Uuid) -> Result<Vec<(IncidentRecord, bool, Option<String>)>> {
+        self.of_kind(owner, "incident")
+    }
+
+    pub fn fuel(&self, owner: Uuid) -> Result<Vec<(FuelRecord, bool, Option<String>)>> {
+        self.of_kind(owner, "fuel")
+    }
+
+    /// Oldest first, with whether the server has it, or why it did not accept it.
+    fn of_kind<T: serde::de::DeserializeOwned>(
+        &self,
+        owner: Uuid,
+        kind: &str,
+    ) -> Result<Vec<(T, bool, Option<String>)>> {
         let mut statement = self.db.prepare_cached(
-            "select body, status = 'sent', problem from record where owner = ?1 and kind = 'incident' order by id",
+            "select body, status = 'sent', problem from record where owner = ?1 and kind = ?2 order by id",
         )?;
         let rows = statement
-            .query_map([owner.to_string()], |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([&owner.to_string(), kind], |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter().map(|(body, is_sent, problem)| Ok((serde_json::from_str(&body)?, is_sent, problem))).collect()
     }
@@ -351,11 +369,12 @@ impl Store {
         let visits = parse(take("visit", VISITS)?)?;
         let releases = parse(take("release", RELEASES)?)?;
         let incidents = parse(take("incident", INCIDENTS)?)?;
+        let fuel = parse(take("fuel", FUEL)?)?;
         let mut statement =
             self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
         let track =
             statement.query_map(params![owner, TRACK], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
-        let batch = Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents };
+        let batch = Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents, fuel };
         Ok(Outgoing { batch, versions })
     }
 

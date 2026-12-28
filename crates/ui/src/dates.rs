@@ -6,8 +6,13 @@ use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
 const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DAYS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 
-fn month(date: Date) -> &'static str {
+pub fn month(date: Date) -> &'static str {
     MONTHS[usize::from(u8::from(date.month())) - 1]
+}
+
+/// `dic 2026`
+pub fn whole_month(date: Date) -> String {
+    format!("{} {}", month(date), date.year())
 }
 
 /// `mar 29 dic`

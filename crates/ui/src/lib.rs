@@ -14,6 +14,7 @@ mod leave;
 mod link;
 mod live;
 mod map;
+mod motorcycles;
 mod parts;
 mod people;
 mod phones;

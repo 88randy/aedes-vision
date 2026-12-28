@@ -135,6 +135,15 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          select $1, $1, id, 'I-000001', 'other', 'Algo', now(), $2, false from center where organization_id = $1 returning $3",
         "insert into incident_event (id, organization_id, incident_id, step, created_by)
          values ($1, $1, $1, 'raised', $2) returning $3",
+        "insert into motorcycle (id, organization_id, center_id, plate, name, first_odometer, registered_on, created_by)
+         select $1, $1, id, 'A-1', 'Moto', 0, now(), $2 from center where organization_id = $1 returning $3",
+        "insert into motorcycle_loan (id, organization_id, motorcycle_id, folio, membership_id, given_by, given_odometer)
+         values ($1, $1, $1, 1, $2, $2, 0) returning $3",
+        "insert into motorcycle_service (id, organization_id, motorcycle_id, kind, done_on, odometer, note, created_by)
+         values ($1, $1, $1, 'repair', now(), 0, 'Algo', $2) returning $3",
+        "insert into fuel_load (id, organization_id, motorcycle_id, membership_id, milliliters, cost_cents, odometer,
+                                is_full, happened_at)
+         values ($1, $1, $1, $2, 1, 1, 1, true, now()) returning $3",
         "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
          values ($1, 'far', 0, $1, $2) returning $3",
         "insert into supply (id, organization_id, name, unit, expires) values ($1, $1, 'Bolsas', 'piece', false)

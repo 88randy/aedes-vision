@@ -34,7 +34,7 @@ pub fn Report() -> impl IntoView {
             let (description, is_urgent) = (description.get_untracked(), is_urgent.get_untracked());
             let incident = SaveIncident { kind, description, is_urgent, location };
             call::<()>("report", &json!({ "today": dates::today(), "incident": incident })).await?;
-            shared.finish();
+            shared.finish().await;
             shared.notice.set("Reporte guardado");
             Ok(())
         });

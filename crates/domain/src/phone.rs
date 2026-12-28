@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::{
     field::{FieldLot, FieldPoint, Location, LocationMode, Outcome},
     incidents::{IncidentKind, OwnIncident},
+    motorcycles::{FieldMotorcycle, Fuel},
     releases::ReleaseOutcome,
 };
 
@@ -35,6 +36,9 @@ pub struct Today {
     pub lots: Vec<FieldLot>,
     /// Reported by this person, newest first.
     pub incidents: Vec<OwnIncident>,
+    /// The ones this person signed for.
+    pub motorcycles: Vec<FieldMotorcycle>,
+    pub fuel: Vec<OwnFuel>,
     /// Records that have not reached the server.
     pub waiting: u32,
     /// Records the server did not accept.
@@ -112,4 +116,21 @@ pub struct SaveIncident {
     pub description: String,
     pub is_urgent: bool,
     pub location: Option<Location>,
+}
+
+/// What was loaded lately with this phone, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnFuel {
+    pub id: Uuid,
+    pub fuel: Fuel,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    /// Why the server did not accept it.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveFuel {
+    pub motorcycle_id: Uuid,
+    pub fuel: Fuel,
 }

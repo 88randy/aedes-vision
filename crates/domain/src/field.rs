@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     incidents::{IncidentRecord, OwnIncident},
+    motorcycles::{FieldMotorcycle, FuelRecord},
     releases::ReleaseOutcome,
     text,
 };
@@ -130,6 +131,8 @@ pub struct Snapshot {
     /// Reported by this person, newest first.
     #[serde(default)]
     pub incidents: Vec<OwnIncident>,
+    #[serde(default)]
+    pub motorcycles: Vec<FieldMotorcycle>,
 }
 
 /// The name of the point is its quadrant.
@@ -255,11 +258,18 @@ pub struct Batch {
     pub releases: Vec<ReleaseRecord>,
     #[serde(default)]
     pub incidents: Vec<IncidentRecord>,
+    #[serde(default)]
+    pub fuel: Vec<FuelRecord>,
 }
 
 impl Batch {
     pub fn len(&self) -> usize {
-        self.workdays.len() + self.visits.len() + self.track.len() + self.releases.len() + self.incidents.len()
+        self.workdays.len()
+            + self.visits.len()
+            + self.track.len()
+            + self.releases.len()
+            + self.incidents.len()
+            + self.fuel.len()
     }
 
     pub fn is_empty(&self) -> bool {
