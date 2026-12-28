@@ -22,6 +22,7 @@ test("someone in the field is followed like a delivery", async () => {
     "ana@example.test",
   );
   // One person moving with two points left, and another whose phone went quiet.
+  // The last position is a minute and a half old, far from where the text changes.
   await server.db.unsafe(`
     insert into center (id, organization_id, code, name) values (gen_random_uuid(), '${organization}', 'C1', 'Norte');
     create temp table born as
@@ -55,7 +56,7 @@ test("someone in the field is followed like a delivery", async () => {
       from sampling_point p join assignment a on a.point_id = p.id, born b
       where b.name = 'Luz Mora' and p.code < 'P-4';
     insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
-      select '${organization}', workday, now() - (60 - n) * interval '1 minute', 19.4 + n * 0.0001,
+      select '${organization}', workday, now() - (60.5 - n) * interval '1 minute', 19.4 + n * 0.0001,
              -99.1 + sin(n / 4.0) * 0.001
       from born, generate_series(1, 59) n where name = 'Luz Mora';
     insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
