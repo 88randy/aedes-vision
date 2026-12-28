@@ -36,10 +36,11 @@ pub async fn audit(conn: &mut PgConnection, organization: Option<Uuid>, actor: U
 pub async fn check_role(pool: &PgPool) -> Result<(), String> {
     let (role, unsafe_role): (String, bool) = sqlx::query_as(
         "select session_user::text,
-                rolsuper or rolbypassrls
-                or exists (select 1 from pg_class where relowner = r.oid
-                           and relnamespace = 'public'::regnamespace)
-         from pg_roles r where rolname = session_user",
+                exists (select 1 from pg_roles r
+                        where pg_has_role(session_user, r.oid, 'MEMBER')
+                          and (rolsuper or rolbypassrls
+                               or exists (select 1 from pg_class where relowner = r.oid
+                                          and relnamespace = 'public'::regnamespace)))",
     )
     .fetch_one(pool)
     .await

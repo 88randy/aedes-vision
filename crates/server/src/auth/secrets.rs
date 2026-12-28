@@ -46,7 +46,12 @@ pub async fn verify_password(password: String, stored: Option<String>) -> Result
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
-    let _permit = HASHING.acquire().await.map_err(|_| ApiError::Internal("hashing closed"))?;
+    let permit = HASHING.acquire().await.map_err(|_| ApiError::Internal("hashing closed"))?;
+    // The permit travels with the work, which continues even if the client disconnects.
+    let work = move || {
+        let _permit = permit;
+        work()
+    };
     tokio::task::spawn_blocking(work).await.map_err(|_| ApiError::Internal("hashing task"))
 }
 
@@ -121,5 +126,19 @@ mod tests {
         let sealed = vault.seal(owner, b"secret").unwrap();
         assert_eq!(vault.open(owner, &sealed).unwrap(), b"secret");
         assert!(vault.open(other, &sealed).is_err());
+    }
+
+    #[tokio::test]
+    async fn disconnecting_does_not_free_the_hashing_limit() {
+        let (finish, wait) = std::sync::mpsc::channel::<()>();
+        let before = HASHING.available_permits();
+        let task = tokio::spawn(blocking(move || wait.recv().is_ok()));
+        while HASHING.available_permits() == before {
+            tokio::task::yield_now().await;
+        }
+        task.abort();
+        assert!(task.await.is_err());
+        assert!(HASHING.available_permits() < before, "the work still runs, so it still counts");
+        assert!(finish.send(()).is_ok());
     }
 }
