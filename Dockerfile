@@ -3,7 +3,7 @@
 FROM rust:1.100.1-slim-trixie AS server
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=registry-web,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cargo build --release --locked --package aedes-server && cp target/release/aedes-server /aedes-server
 
 FROM rust:1.100.1-slim-trixie AS web
@@ -14,7 +14,7 @@ RUN tar xzf /tmp/trunk.tgz -C /usr/local/bin trunk && rustup target add wasm32-u
 WORKDIR /src
 COPY . .
 RUN bun install --frozen-lockfile
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=registry-server,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cd crates/ui && trunk build --release --locked
 
 # Without a shell or a package manager.
