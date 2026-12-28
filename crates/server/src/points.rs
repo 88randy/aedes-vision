@@ -7,6 +7,7 @@ use aedes_domain::{
     points::{
         CleanPoint, ImportReport, ImportRequest, MAX_IMPORT_ROWS, NewPoint, Point, PointChange, RawPoint, RowProblem,
     },
+    territory::Kind,
 };
 use axum::{
     Json, Router,
@@ -22,6 +23,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result, taken},
+    territory,
 };
 
 pub fn routes() -> Router<App> {
@@ -61,6 +63,7 @@ async fn list(State(app): State<App>, member: Member, Query(query): Query<InCent
     ))
 }
 
+/// Expects the territory lock.
 async fn insert(conn: &mut PgConnection, member: &Member, center: Uuid, points: &[CleanPoint]) -> Result<Vec<Uuid>> {
     let ids: Vec<Uuid> = points.iter().map(|_| Uuid::now_v7()).collect();
     sqlx::query(
@@ -76,9 +79,10 @@ async fn insert(conn: &mut PgConnection, member: &Member, center: Uuid, points: 
     .bind(points.iter().map(|p| p.name.as_str()).collect::<Vec<_>>())
     .bind(points.iter().map(|p| p.latitude).collect::<Vec<_>>())
     .bind(points.iter().map(|p| p.longitude).collect::<Vec<_>>())
-    .execute(conn)
+    .execute(&mut *conn)
     .await
     .map_err(taken("code_taken"))?;
+    territory::listed(conn, member, &ids).await?;
     Ok(ids)
 }
 
@@ -87,6 +91,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewPoint
     let point = new.point.clean().map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, new.center_id).await?;
+    db::lock_territory(&mut tx, member.organization).await?;
     let ids = insert(&mut tx, &member, new.center_id, &[point]).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "point_created").await?;
     tx.commit().await?;
@@ -108,27 +113,31 @@ async fn change(
     };
     let point = point.clean().map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
-    let updated =
-        sqlx::query("update sampling_point set name = $2, latitude = $3, longitude = $4, is_active = $5 where id = $1")
+    db::lock_territory(&mut tx, member.organization).await?;
+    let before: Option<(f64, f64, bool)> =
+        sqlx::query_as("select longitude, latitude, is_active from sampling_point where id = $1")
             .bind(id)
-            .bind(point.name)
-            .bind(point.latitude)
-            .bind(point.longitude)
-            .bind(change.is_active)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?;
-    if updated.rows_affected() == 0 {
-        return Err(ApiError::NotFound);
+    let (longitude, latitude, was_active) = before.ok_or(ApiError::NotFound)?;
+    if change.is_active && !was_active {
+        territory::set_active(&mut tx, &member, Kind::Sampling, id, true, None).await?;
     }
-    if !change.is_active {
-        sqlx::query(
-            "update assignment set cancelled_at = now()
-             where point_id = $1 and cancelled_at is null and due_on >= app_today()",
-        )
+    let (from, to) = ([longitude, latitude], [point.longitude, point.latitude]);
+    if from != to {
+        if !was_active && !change.is_active {
+            return Err(ApiError::Conflict("point_retired"));
+        }
+        territory::move_point(&mut tx, &member, id, from, to).await?;
+    }
+    if was_active && !change.is_active {
+        territory::set_active(&mut tx, &member, Kind::Sampling, id, false, None).await?;
+    }
+    sqlx::query("update sampling_point set name = $2 where id = $1")
         .bind(id)
+        .bind(point.name)
         .execute(&mut *tx)
         .await?;
-    }
     db::audit(&mut tx, Some(member.organization), member.user, "point_changed").await?;
     tx.commit().await?;
     Ok(Json(()))
@@ -149,6 +158,7 @@ async fn import(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, request.center_id).await?;
+    db::lock_territory(&mut tx, member.organization).await?;
 
     let cleaned: Vec<_> = request.rows.iter().map(RawPoint::clean).collect();
     let codes: Vec<&str> = cleaned.iter().flatten().map(|p| p.code.as_str()).collect();

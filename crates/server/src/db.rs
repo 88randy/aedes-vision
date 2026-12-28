@@ -30,6 +30,15 @@ pub async fn lock_people(conn: &mut PgConnection, organization: Uuid) -> sqlx::R
     Ok(())
 }
 
+/// The map of an organization changes one save at a time, because each one is checked against the rest.
+pub async fn lock_territory(conn: &mut PgConnection, organization: Uuid) -> sqlx::Result<()> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 1))")
+        .bind(organization.to_string())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Like `audit`, for what someone does to another person's access.
 pub async fn audit_person(
     conn: &mut PgConnection,

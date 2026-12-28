@@ -5,5 +5,7 @@ pub mod people;
 pub mod phone;
 pub mod points;
 pub mod results;
+pub mod shapes;
+pub mod territory;
 pub mod text;
 pub mod week;
