@@ -74,12 +74,12 @@ impl Counted {
 
     /// Ovitraps with eggs of every hundred counted. Without counts there is no value, which is not zero.
     pub fn positivity(self) -> Option<f64> {
-        (self.traps > 0).then(|| self.positive as f64 * 100.0 / self.traps as f64)
+        (self.traps > 0).then_some(self.positive as f64 * 100.0 / self.traps as f64)
     }
 
     /// Eggs per ovitrap with eggs.
     pub fn density(self) -> Option<f64> {
-        (self.positive > 0).then(|| self.eggs as f64 / self.positive as f64)
+        (self.positive > 0).then_some(self.eggs as f64 / self.positive as f64)
     }
 }
 
