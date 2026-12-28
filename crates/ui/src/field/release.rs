@@ -94,11 +94,13 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             Ok(())
         });
     };
+    let kinds: Vec<_> = lots.iter().map(|l| (l.id, l.sex)).collect();
+    let kind = move || kinds.iter().find(|(id, _)| Some(*id) == lot.get()).map(|(_, sex)| sex_name(*sex));
     let options = lots
         .into_iter()
         .map(|l| {
             let left = number(usize::try_from(l.left).unwrap_or(0));
-            let text = format!("{}, {}, quedan {left}", l.code, sex_name(l.sex).to_lowercase());
+            let text = format!("{}, quedan {left}", l.code);
             view! { <option value=l.id.to_string() selected=move || lot.get() == Some(l.id)>{text}</option> }
         })
         .collect_view();
@@ -131,6 +133,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
                         <select id="lot" on:change=move |e| lot.set(event_target_value(&e).parse().ok())>
                             {options}
                         </select>
+                        <span class="soft">{kind}</span>
                     </div>
                 }
                     .into_any()

@@ -14,7 +14,7 @@ use super::{
 use crate::{
     dates,
     map::{Mark, PointMap},
-    parts::count,
+    parts::{count, number},
     releases::skip_name,
 };
 
@@ -254,7 +254,9 @@ pub fn mosquitoes(quantity: i32) -> String {
 
 pub fn released(done: &ReleaseDone) -> String {
     match done.outcome {
-        Some(ReleaseOutcome::Released { quantity, .. }) => mosquitoes(quantity),
+        Some(ReleaseOutcome::Released { quantity, .. }) => {
+            format!("Liberados: {}", number(usize::try_from(quantity).unwrap_or(0)))
+        }
         Some(ReleaseOutcome::Skipped { reason }) => skip_name(reason).to_owned(),
         None => "Hecha".to_owned(),
     }
