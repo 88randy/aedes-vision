@@ -227,3 +227,13 @@ async fn expired_codes_do_not_connect(pool: PgPool) {
         .await
         .fails(StatusCode::NOT_FOUND, "invalid_link");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_replacement_phone_finishes_the_workday(pool: PgPool) {
+    let mut s = setup(&pool, "norte", "visits").await;
+    let day = Uuid::now_v7();
+    assert!(s.sync(batch(vec![workday(day)], vec![], vec![])).await.is_empty());
+    (s.phone, s.device) = connect(&pool, &mut s.boss, s.person, "visits").await;
+    let visit = s.visit(day, "B-1");
+    assert!(s.sync(batch(vec![workday(day)], vec![visit], vec![])).await.is_empty());
+}

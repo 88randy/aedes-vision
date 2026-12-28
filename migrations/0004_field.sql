@@ -102,10 +102,10 @@ grant update (ended_at) on workday to aedes_app;
 
 -- Lookups before knowing which organization is asking, like the ones for people.
 
-create function auth_device_code(p_hash bytea) returns table (device_id uuid, organization_id uuid, user_id uuid)
+create function auth_device_code(p_hash bytea) returns table (device_id uuid, organization_id uuid, membership_id uuid, user_id uuid)
     language sql stable security definer set search_path = pg_catalog, public
     begin atomic
-        select d.id, d.organization_id, m.user_id
+        select d.id, d.organization_id, m.id, m.user_id
         from device d join membership m on m.id = d.membership_id join app_user u on u.id = m.user_id
         where d.code_hash = p_hash and d.connected_at is null and d.code_expires_at > now()
           and d.revoked_at is null and m.is_active and m.role = 'field' and u.is_active;

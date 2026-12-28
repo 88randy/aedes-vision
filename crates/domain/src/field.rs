@@ -93,6 +93,8 @@ pub struct Connect {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Connected {
     pub token: String,
+    /// Whose records this phone keeps from now on.
+    pub person_id: Uuid,
 }
 
 /// Everything needed to work without signal.

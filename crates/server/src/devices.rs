@@ -144,12 +144,12 @@ async fn revoke(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
 /// The phone exchanges the code of the QR for its own token.
 async fn connect(State(app): State<App>, Json(request): Json<Connect>) -> Result<Json<Connected>> {
     let code_hash = secrets::token_hash(&request.code);
-    let found: Option<(Uuid, Uuid, Uuid)> =
-        sqlx::query_as("select device_id, organization_id, user_id from auth_device_code($1)")
+    let found: Option<(Uuid, Uuid, Uuid, Uuid)> =
+        sqlx::query_as("select device_id, organization_id, membership_id, user_id from auth_device_code($1)")
             .bind(&code_hash)
             .fetch_optional(&app.pool)
             .await?;
-    let (device, organization, user) = found.ok_or(ApiError::InvalidLink)?;
+    let (device, organization, person_id, user) = found.ok_or(ApiError::InvalidLink)?;
     let (token, token_hash) = secrets::new_token();
     let mut tx = db::begin(&app.pool, user, Some(organization)).await?;
     let updated = sqlx::query(
@@ -165,7 +165,7 @@ async fn connect(State(app): State<App>, Json(request): Json<Connect>) -> Result
     }
     db::audit(&mut tx, Some(organization), user, "device_connected").await?;
     tx.commit().await?;
-    Ok(Json(Connected { token }))
+    Ok(Json(Connected { token, person_id }))
 }
 
 /// A connected phone. Everything it sends belongs to its person.

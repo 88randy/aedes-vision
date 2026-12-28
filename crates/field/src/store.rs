@@ -1,0 +1,276 @@
+//! The phone's own database. Everything is written here before anything is sent.
+
+use std::path::Path;
+
+use aedes_domain::field::{Batch, Location, Rejected, Snapshot, TrackRecord, VisitRecord, WorkdayRecord};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+const SCHEMA: &str = "
+create table setting (key text primary key, value text not null) strict;
+create table record (
+    id text primary key,
+    owner text not null,
+    kind text not null check (kind in ('workday', 'visit')),
+    -- The local day, to list what was done today.
+    day text not null,
+    body text not null,
+    status text not null default 'waiting' check (status in ('waiting', 'sent', 'rejected')),
+    problem text,
+    -- Grows with each change, so an answer about an older version is ignored.
+    version integer not null default 1
+) strict;
+create index record_waiting on record (owner, status);
+create table track (
+    owner text not null,
+    workday_id text not null,
+    recorded_at text not null,
+    body text not null,
+    primary key (workday_id, recorded_at)
+) strict;
+pragma user_version = 1;
+";
+
+/// Sent records stay two weeks, to show what was done.
+const KEPT_DAYS: i64 = 14;
+const WORKDAYS: usize = 50;
+const VISITS: usize = 200;
+const TRACK: usize = 200;
+
+#[derive(Debug)]
+pub enum StoreError {
+    Database(rusqlite::Error),
+    Format(serde_json::Error),
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Format(error)
+    }
+}
+
+type Result<T> = std::result::Result<T, StoreError>;
+
+/// Where this phone sends its records, and for whom.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Session {
+    pub server: String,
+    pub token: String,
+    pub owner: Uuid,
+}
+
+pub struct SavedVisit {
+    pub visit: VisitRecord,
+    pub day: String,
+    pub problem: Option<String>,
+}
+
+/// A batch and the version of each record in it.
+pub struct Outgoing {
+    pub batch: Batch,
+    versions: Vec<(Uuid, i64)>,
+}
+
+impl Outgoing {
+    pub fn is_empty(&self) -> bool {
+        self.versions.is_empty() && self.batch.track.is_empty()
+    }
+}
+
+pub struct Store {
+    db: Connection,
+}
+
+impl Store {
+    /// The key comes from the Android Keystore.
+    pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self> {
+        let db = Connection::open(path)?;
+        let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+        db.pragma_update(None, "key", format!("x'{hex}'"))?;
+        // A visit confirmed on screen has to survive the battery running out.
+        db.pragma_update(None, "journal_mode", "wal")?;
+        db.pragma_update(None, "synchronous", "full")?;
+        let version: i64 = db.query_row("pragma user_version", [], |row| row.get(0))?;
+        if version == 0 {
+            db.execute_batch(&format!("begin; {SCHEMA} commit;"))?;
+        }
+        Ok(Self { db })
+    }
+
+    fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
+        let text: Option<String> =
+            self.db.query_row("select value from setting where key = ?1", [key], |row| row.get(0)).optional()?;
+        Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
+    }
+
+    fn set(&self, key: &str, value: &impl serde::Serialize) -> Result<()> {
+        self.db.execute(
+            "insert into setting values (?1, ?2) on conflict (key) do update set value = excluded.value",
+            params![key, serde_json::to_string(value)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn session(&self) -> Result<Option<Session>> {
+        self.setting("session")
+    }
+
+    pub fn connect(&mut self, session: &Session) -> Result<()> {
+        self.forget_session()?;
+        self.set("session", session)
+    }
+
+    /// Leaves only what the server does not have yet.
+    pub fn forget_session(&mut self) -> Result<()> {
+        self.db.execute_batch("begin; delete from setting; delete from record where status = 'sent'; commit;")?;
+        Ok(())
+    }
+
+    pub fn snapshot(&self) -> Result<Option<Snapshot>> {
+        self.setting("snapshot")
+    }
+
+    pub fn save_snapshot(&self, snapshot: &Snapshot) -> Result<()> {
+        self.set("snapshot", snapshot)
+    }
+
+    pub fn save_workday(&self, owner: Uuid, day: Date, workday: &WorkdayRecord) -> Result<()> {
+        self.save(owner, workday.id, "workday", &day.to_string(), &serde_json::to_string(workday)?)
+    }
+
+    pub fn save_visit(&self, owner: Uuid, day: &str, visit: &VisitRecord) -> Result<()> {
+        self.save(owner, visit.id, "visit", day, &serde_json::to_string(visit)?)
+    }
+
+    fn save(&self, owner: Uuid, id: Uuid, kind: &str, day: &str, body: &str) -> Result<()> {
+        self.db.execute(
+            "insert into record (id, owner, kind, day, body) values (?1, ?2, ?3, ?4, ?5)
+             on conflict (id) do update
+             set body = excluded.body, status = 'waiting', problem = null, version = version + 1",
+            params![id.to_string(), owner.to_string(), kind, day, body],
+        )?;
+        Ok(())
+    }
+
+    /// The last workday, open or not.
+    pub fn last_workday(&self, owner: Uuid) -> Result<Option<(String, WorkdayRecord)>> {
+        let found: Option<(String, String)> = self
+            .db
+            .query_row(
+                "select day, body from record where owner = ?1 and kind = 'workday' order by id desc limit 1",
+                [owner.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        Ok(found.map(|(day, body)| serde_json::from_str(&body).map(|workday| (day, workday))).transpose()?)
+    }
+
+    /// Oldest first.
+    pub fn visits(&self, owner: Uuid) -> Result<Vec<SavedVisit>> {
+        let mut statement = self
+            .db
+            .prepare_cached("select body, day, problem from record where owner = ?1 and kind = 'visit' order by id")?;
+        let rows = statement
+            .query_map([owner.to_string()], |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|(body, day, problem)| Ok(SavedVisit { visit: serde_json::from_str(&body)?, day, problem }))
+            .collect()
+    }
+
+    pub fn save_position(&self, owner: Uuid, workday: Uuid, location: Location, at: OffsetDateTime) -> Result<()> {
+        let record = TrackRecord { workday_id: workday, location, recorded_at: at };
+        self.db.execute(
+            "insert or ignore into track values (?1, ?2, ?3, ?4)",
+            params![
+                owner.to_string(),
+                workday.to_string(),
+                at.unix_timestamp_nanos().to_string(),
+                serde_json::to_string(&record)?
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Workdays and visits that have not arrived, of one person or of everyone.
+    pub fn waiting(&self, owner: Option<Uuid>) -> Result<usize> {
+        let owner = owner.map(|id| id.to_string());
+        Ok(self.db.query_row(
+            "select count(*) from record where status = 'waiting' and (?1 is null or owner = ?1)",
+            [owner],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn outgoing(&self, owner: Uuid, now: OffsetDateTime) -> Result<Outgoing> {
+        let owner = owner.to_string();
+        let mut versions = Vec::new();
+        let mut take = |kind: &str, limit: usize| -> Result<Vec<String>> {
+            let mut statement = self.db.prepare_cached(
+                "select id, version, body from record
+                 where owner = ?1 and status = 'waiting' and kind = ?2 order by id limit ?3",
+            )?;
+            let read = |row: &Row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?));
+            let mut bodies = Vec::new();
+            for row in statement.query_map(params![owner, kind, limit], read)? {
+                let (id, version, body) = row?;
+                if let Ok(id) = id.parse() {
+                    versions.push((id, version));
+                    bodies.push(body);
+                }
+            }
+            Ok(bodies)
+        };
+        let workdays = parse(take("workday", WORKDAYS)?)?;
+        let visits = parse(take("visit", VISITS)?)?;
+        let mut statement =
+            self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
+        let track = statement
+            .query_map(params![owner, TRACK], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(Outgoing { batch: Batch { sent_at: now, workdays, visits, track: parse(track)? }, versions })
+    }
+
+    /// Records what the server answered about a batch.
+    pub fn answered(&mut self, sent: &Outgoing, rejected: &[Rejected]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for (id, version) in &sent.versions {
+            let problem = rejected.iter().find(|r| r.id == *id).map(|r| r.code.as_str());
+            let status = if problem.is_some() { "rejected" } else { "sent" };
+            tx.execute(
+                "update record set status = ?3, problem = ?4 where id = ?1 and version = ?2",
+                params![id.to_string(), version, status, problem],
+            )?;
+        }
+        for position in &sent.batch.track {
+            tx.execute(
+                "delete from track where workday_id = ?1 and recorded_at = ?2",
+                params![position.workday_id.to_string(), position.recorded_at.unix_timestamp_nanos().to_string()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Keeps the last workday, which may still be open.
+    pub fn prune(&self, today: Date) -> Result<()> {
+        let limit = today.saturating_sub(time::Duration::days(KEPT_DAYS)).to_string();
+        self.db.execute(
+            "delete from record where status = 'sent' and day < ?1
+             and id not in (select max(id) from record where kind = 'workday' group by owner)",
+            [limit],
+        )?;
+        Ok(())
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned>(bodies: Vec<String>) -> Result<Vec<T>> {
+    Ok(bodies.iter().map(|body| serde_json::from_str(body)).collect::<serde_json::Result<_>>()?)
+}

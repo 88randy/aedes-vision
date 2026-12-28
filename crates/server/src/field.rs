@@ -130,12 +130,13 @@ async fn attempt(
     }
 }
 
+/// Records belong to the person, so a replacement phone can finish sending them.
 async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &WorkdayRecord) -> Result<()> {
     let saved = sqlx::query(
         "insert into workday (id, organization_id, device_id, membership_id, started_at, ended_at)
          values ($1, $2, $3, $4, $5, $6)
          on conflict (id) do update set ended_at = coalesce(workday.ended_at, excluded.ended_at)
-         where workday.device_id = excluded.device_id",
+         where workday.membership_id = excluded.membership_id",
     )
     .bind(workday.id)
     .bind(device.organization)
@@ -155,9 +156,9 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
 }
 
 async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitRecord, offset: i32) -> Result<()> {
-    let saved: Option<bool> = sqlx::query_scalar("select device_id = $2 from visit where id = $1")
+    let saved: Option<bool> = sqlx::query_scalar("select membership_id = $2 from visit where id = $1")
         .bind(visit.id)
-        .bind(device.id)
+        .bind(device.membership)
         .fetch_optional(&mut *conn)
         .await?;
     match saved {
@@ -169,9 +170,9 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
         return Err(ApiError::Invalid("invalid_record"));
     }
     let own_workday: bool =
-        sqlx::query_scalar("select exists (select 1 from workday where id = $1 and device_id = $2)")
+        sqlx::query_scalar("select exists (select 1 from workday where id = $1 and membership_id = $2)")
             .bind(visit.workday_id)
-            .bind(device.id)
+            .bind(device.membership)
             .fetch_one(&mut *conn)
             .await?;
     if !own_workday {
@@ -240,12 +241,12 @@ async fn save_track(conn: &mut PgConnection, device: &FieldDevice, track: &[Trac
          select $1, w.id, t.recorded_at, t.latitude, t.longitude, t.accuracy_m
          from unnest($3::uuid[], $4::timestamptz[], $5::float8[], $6::float8[], $7::float4[])
               as t (workday_id, recorded_at, latitude, longitude, accuracy_m)
-         join workday w on w.id = t.workday_id and w.device_id = $2
+         join workday w on w.id = t.workday_id and w.membership_id = $2
               and t.recorded_at >= w.started_at and (w.ended_at is null or t.recorded_at <= w.ended_at)
          on conflict do nothing",
     )
     .bind(device.organization)
-    .bind(device.id)
+    .bind(device.membership)
     .bind(track.iter().map(|t| t.workday_id).collect::<Vec<_>>())
     .bind(track.iter().map(|t| t.recorded_at).collect::<Vec<_>>())
     .bind(track.iter().map(|t| t.location.latitude).collect::<Vec<_>>())
