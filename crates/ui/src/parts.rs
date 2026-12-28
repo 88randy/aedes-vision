@@ -198,6 +198,23 @@ pub fn Panel(#[prop(into)] title: String, close: Callback<()>, children: Childre
     }
 }
 
+/// A short question in the middle of the screen. Escape closes it.
+#[component]
+pub fn Ask(#[prop(into)] title: String, close: Callback<()>, children: Children) -> impl IntoView {
+    let dialog = NodeRef::<html::Dialog>::new();
+    Effect::new(move |_| {
+        if let Some(dialog) = dialog.get() {
+            let _ = dialog.show_modal();
+        }
+    });
+    view! {
+        <dialog node_ref=dialog class="ask" aria-labelledby="ask-title" on:close=move |_| close.run(())>
+            <h2 id="ask-title">{title}</h2>
+            {children()}
+        </dialog>
+    }
+}
+
 /// Fields, the problem and the only button.
 #[component]
 pub fn Form(
@@ -326,4 +343,10 @@ mod tests {
         );
         assert_eq!(count(1, "punto", "puntos"), "1 punto");
     }
+}
+
+/// Drawn on a grid of 24, like every icon of the application.
+#[component]
+pub fn Icon(path: &'static str) -> impl IntoView {
+    view! { <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=path></path></svg> }
 }

@@ -106,7 +106,28 @@ async fn receive(State(app): State<App>, member: Member, Path(code): Path<String
     Ok(Json(bag))
 }
 
-type CountRow = (Uuid, Vec<i32>, Vec<i32>, String, OffsetDateTime, Option<String>);
+#[derive(sqlx::FromRow)]
+struct CountRow {
+    id: Uuid,
+    mark_x: Vec<i32>,
+    mark_y: Vec<i32>,
+    mark_width: Option<Vec<i32>>,
+    mark_height: Option<Vec<i32>>,
+    display_name: String,
+    counted_at: OffsetDateTime,
+    active_s: Option<i32>,
+    void_reason: Option<String>,
+}
+
+fn marks(count: &CountRow) -> Vec<Mark> {
+    let side = |sides: &Option<Vec<i32>>, i: usize| sides.as_ref().and_then(|sides| sides.get(i)).copied();
+    let places = count.mark_x.iter().zip(&count.mark_y).enumerate();
+    let mark = |(i, (&x, &y))| {
+        let size = side(&count.mark_width, i).zip(side(&count.mark_height, i)).filter(|(width, _)| *width > 0);
+        Mark { x, y, size }
+    };
+    places.map(mark).collect()
+}
 
 async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
     let (code, point_code, point_name, collected_by, collected_at, has_eggs): (
@@ -136,7 +157,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
     .fetch_optional(&mut *conn)
     .await?;
     let counts: Vec<CountRow> = sqlx::query_as(
-        "select c.id, c.mark_x, c.mark_y, u.display_name, c.counted_at, c.void_reason
+        "select c.id, c.mark_x, c.mark_y, c.mark_width, c.mark_height, u.display_name, c.counted_at, c.active_s, c.void_reason
          from egg_count c join membership m on m.id = c.counted_by join app_user u on u.id = m.user_id
          where c.visit_id = $1 order by c.voided_at desc nulls first",
     )
@@ -154,12 +175,13 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
         photo: photo.map(|(id, width, height)| Photo { id, width, height }),
         counts: counts
             .into_iter()
-            .map(|(id, xs, ys, counted_by, counted_at, void_reason)| EggCount {
-                id,
-                marks: xs.into_iter().zip(ys).map(|(x, y)| Mark { x, y }).collect(),
-                counted_by,
-                counted_at,
-                void_reason,
+            .map(|c| EggCount {
+                id: c.id,
+                marks: marks(&c),
+                counted_by: c.display_name,
+                counted_at: c.counted_at,
+                active_s: c.active_s,
+                void_reason: c.void_reason,
             })
             .collect(),
     })
@@ -268,15 +290,23 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
         .fetch_optional(&mut *tx)
         .await?;
     let (width, height) = size.ok_or(ApiError::NotFound)?;
-    if new.marks.iter().any(|m| !(0..=width).contains(&m.x) || !(0..=height).contains(&m.y)) {
+    if !new.marks.iter().all(|mark| mark.fits(width, height)) {
         return Err(ApiError::Invalid("invalid_mark"));
     }
     let xs: Vec<i32> = new.marks.iter().map(|m| m.x).collect();
     let ys: Vec<i32> = new.marks.iter().map(|m| m.y).collect();
+    let has_boxes = new.marks.iter().any(|m| m.size.is_some());
+    let sizes = |side: fn((i32, i32)) -> i32| -> Option<Vec<i32>> {
+        has_boxes.then(|| new.marks.iter().map(|m| m.size.map_or(0, side)).collect())
+    };
+    let (widths, heights) = (sizes(|size| size.0), sizes(|size| size.1));
+    // Nobody works more than a day on one photo without a pause.
+    let active = new.active_s.map(|seconds| seconds.clamp(0, 86_400));
     // The answer to the first try can get lost.
     let repeated: bool = sqlx::query_scalar(
         "select exists (select 1 from egg_count where visit_id = $1 and photo_id = $2 and mark_x = $3 and mark_y = $4
-                        and counted_by = $5 and voided_at is null and id is distinct from $6)",
+                        and counted_by = $5 and voided_at is null and id is distinct from $6
+                        and mark_width is not distinct from $7 and mark_height is not distinct from $8)",
     )
     .bind(new.visit_id)
     .bind(new.photo_id)
@@ -284,6 +314,8 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     .bind(&ys)
     .bind(member.membership)
     .bind(new.corrects.as_ref().map(|c| c.count_id))
+    .bind(&widths)
+    .bind(&heights)
     .fetch_one(&mut *tx)
     .await?;
     if repeated {
@@ -310,8 +342,9 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
         db::audit(&mut tx, Some(member.organization), member.user, "count_corrected").await?;
     }
     sqlx::query(
-        "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
-         values ($1, $2, $3, $4, $5, $6, $7)",
+        "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by,
+                                mark_width, mark_height, active_s)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(Uuid::now_v7())
     .bind(member.organization)
@@ -320,6 +353,9 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     .bind(xs)
     .bind(ys)
     .bind(member.membership)
+    .bind(widths)
+    .bind(heights)
+    .bind(active)
     .execute(&mut *tx)
     .await
     .map_err(taken("already_counted"))?;

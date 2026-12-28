@@ -1,7 +1,10 @@
 //! The lab: scan a bag, mark each egg on its photo, save, scan the next one.
 
 mod counting;
+mod desk;
+mod help;
 mod marks;
+mod upload;
 
 use aedes_domain::lab::{Bag, PendingBag};
 use leptos::{ev::SubmitEvent, html, prelude::*};

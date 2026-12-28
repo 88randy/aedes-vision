@@ -1,64 +1,137 @@
 //! One bag: its photo, its marks and its history.
 
-use aedes_domain::lab::{Bag, Correction, EggCount, Mark, NewCount, Photo};
+use aedes_domain::lab::{Bag, Correction, EggCount, MAX_MARKS, Mark, NewCount, Photo};
 use leptos::{ev, prelude::*};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
+use wasm_bindgen::JsCast;
 
-use super::marks::{Loading, Marks, PhotoMarks};
+use super::{
+    desk::{Desk, DeskCanvas, Loading, Look, Tool, Wish},
+    help::{Guide, Keys, Settings, percent},
+    marks::Steps,
+    upload::AddPhoto,
+};
 use crate::{
-    api, dates,
-    parts::{Check, Sending, TextField, count, work},
+    State, api, dates,
+    leave::{LeaveGuard, Way},
+    parts::{Ask, Check, Icon, Sending, count, work},
+    territory::toolbar::{FIT, REDO, UNDO},
 };
 
 fn eggs(marks: usize) -> String {
     if marks == 0 { "sin huevos".to_owned() } else { count(marks, "huevo", "huevos") }
 }
 
+fn stored<T: DeserializeOwned>(key: &str) -> Option<T> {
+    let text = window().local_storage().ok()??.get_item(key).ok()??;
+    serde_json::from_str(&text).ok()
+}
+
+/// Answers whether the browser had room.
+fn store<T: Serialize>(key: &str, value: &T) -> bool {
+    let (Ok(Some(storage)), Ok(text)) = (window().local_storage(), serde_json::to_string(value)) else { return false };
+    storage.set_item(key, &text).is_ok()
+}
+
+fn forget(key: &str) {
+    if let Ok(Some(storage)) = window().local_storage() {
+        let _ = storage.remove_item(key);
+    }
+}
+
 /// Marks not saved yet, kept in this browser in case the page closes.
-#[derive(Clone)]
-struct Draft(String);
+#[derive(Serialize, Deserialize)]
+struct Draft {
+    at: f64,
+    marks: Vec<Mark>,
+}
 
-impl Draft {
-    /// The marks of a new count are not those of its correction.
-    fn new(photo: Uuid, corrects: Option<Uuid>) -> Self {
-        Self(format!("marks:{photo}:{}", corrects.map(|id| id.to_string()).unwrap_or_default()))
+const DRAFT_LASTS_MS: f64 = 72.0 * 3_600_000.0;
+
+/// The marks of a new count are not those of its correction.
+fn draft_key(photo: Uuid, corrects: Option<Uuid>) -> String {
+    format!("draft:{photo}:{}", corrects.map(|id| id.to_string()).unwrap_or_default())
+}
+
+fn read_draft(key: &str) -> Option<Vec<Mark>> {
+    let draft: Draft = stored(key)?;
+    if js_sys::Date::now() - draft.at > DRAFT_LASTS_MS {
+        forget(key);
+        return None;
     }
+    Some(draft.marks)
+}
 
-    fn read(&self) -> Option<Vec<Mark>> {
-        let text = window().local_storage().ok()??.get_item(&self.0).ok()??;
-        serde_json::from_str(&text).ok()
-    }
+/// The preferences of the person who is signed in.
+fn preferences() -> RwSignal<Look> {
+    let user = work().state.with_untracked(|state| match state {
+        State::In(me) => me.id.to_string(),
+        _ => String::new(),
+    });
+    let key = format!("counting:{user}");
+    let look = RwSignal::new(stored(&key).unwrap_or_default());
+    Effect::new(move |_| {
+        look.with(|look| store(&key, look));
+    });
+    look
+}
 
-    fn write(&self, marks: &[Mark]) {
-        if let (Ok(Some(storage)), Ok(text)) = (window().local_storage(), serde_json::to_string(marks)) {
-            let _ = storage.set_item(&self.0, &text);
+/// Seconds of work. A minute without touching anything is a pause.
+fn watch_work() -> impl Fn() -> i32 + Copy + Send {
+    let (total, last) = (StoredValue::new(0.0), StoredValue::new(js_sys::Date::now()));
+    let touched = move || {
+        let now = js_sys::Date::now();
+        let passed = now - last.get_value();
+        last.set_value(now);
+        if (0.0..60_000.0).contains(&passed) {
+            total.update_value(|total| *total += passed);
         }
-    }
-
-    fn forget(&self) {
-        if let Ok(Some(storage)) = window().local_storage() {
-            let _ = storage.remove_item(&self.0);
-        }
+    };
+    let listeners = (
+        window_event_listener(ev::pointermove, move |_| touched()),
+        window_event_listener(ev::keydown, move |_| touched()),
+        window_event_listener(ev::wheel, move |_| touched()),
+    );
+    on_cleanup(move || {
+        listeners.0.remove();
+        listeners.1.remove();
+        listeners.2.remove();
+    });
+    move || {
+        touched();
+        #[allow(clippy::cast_possible_truncation)]
+        let seconds = (total.get_value() / 1000.0) as i32;
+        seconds
     }
 }
 
 /// Barcode readers type a whole code at once. Here that would change the bag on screen.
 fn watch_scanner(found: impl Fn() + 'static) {
     let (last, typed) = (StoredValue::new(0.0), StoredValue::new(0));
-    let listener = window_event_listener(ev::keydown, move |event| {
-        let is_fast = event.time_stamp() - last.get_value() < 40.0;
-        last.set_value(event.time_stamp());
-        if event.key().chars().count() == 1 {
-            typed.set_value(if is_fast { typed.get_value() + 1 } else { 1 });
-        } else if event.key() == "Enter" {
-            if is_fast && typed.get_value() >= 5 {
-                event.prevent_default();
-                found();
+    let listen =
+        wasm_bindgen::closure::Closure::<dyn FnMut(ev::KeyboardEvent)>::new(move |event: ev::KeyboardEvent| {
+            let is_fast = event.time_stamp() - last.get_value() < 40.0;
+            last.set_value(event.time_stamp());
+            if event.key().chars().count() == 1 {
+                typed.set_value(if is_fast { typed.get_value() + 1 } else { 1 });
+            } else if event.key() == "Enter" {
+                if is_fast && typed.get_value() >= 5 {
+                    event.prevent_default();
+                    event.stop_propagation();
+                    found();
+                }
+                typed.set_value(0);
             }
-            typed.set_value(0);
-        }
+        });
+    // Before the photo, where Enter adds a mark.
+    let function = listen.as_ref().clone();
+    let _ = window().add_event_listener_with_callback_and_bool("keydown", function.unchecked_ref(), true);
+    let kept = StoredValue::new_local(Some(listen));
+    on_cleanup(move || {
+        let _ = window().remove_event_listener_with_callback_and_bool("keydown", function.unchecked_ref(), true);
+        kept.try_update_value(Option::take);
     });
-    on_cleanup(move || listener.remove());
 }
 
 #[component]
@@ -69,9 +142,14 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
     let correcting = RwSignal::new(false);
     let scanned = RwSignal::new(false);
     watch_scanner(move || scanned.set(true));
+    let look = preferences();
     let field = if bag.has_eggs { "con huevos" } else { "sin huevos" };
     let about = format!("Recolectada {} por {}. En campo: {field}.", dates::moment(bag.collected_at), bag.collected_by);
-    let history = (!bag.counts.is_empty()).then(|| view! { <History counts=bag.counts.clone() /> });
+    let counts = bag.counts.clone();
+    let history = move || {
+        let is_reading = !correcting.get() && !counts.is_empty();
+        is_reading.then(|| view! { <History counts=counts.clone() /> })
+    };
     let visit = bag.visit_id;
     let code = bag.code.clone();
     let saw_eggs = bag.has_eggs;
@@ -79,31 +157,29 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
         let code = code.clone();
         match (photo.get(), valid.clone()) {
             (None, _) => view! { <AddPhoto visit photo /><NotThisBag visit code done /> }.into_any(),
-            (Some(photo), Some(valid)) if !correcting.get() => {
-                let marks = Marks::new(valid.marks);
-                view! {
-                    <PhotoMarks photo marks can_change=false />
-                    <div><button class="quiet" on:click=move |_| correcting.set(true)>"Corregir conteo"</button></div>
-                }
-                .into_any()
+            (Some(taken), Some(valid)) if !correcting.get() => {
+                let desk = Desk::new(taken, valid.marks, look, false);
+                view! { <Stage desk code done correct=Callback::new(move |()| correcting.set(true)) /> }.into_any()
             }
             (Some(taken), corrects) => {
                 // The marks of one photo mean nothing on another.
                 let before = corrects.as_ref().filter(|_| Some(taken.id) == first_photo);
                 let before = before.map(|c| c.marks.clone()).unwrap_or_default();
                 let corrects = corrects.map(|c| c.id);
-                view! { <Marking visit code photo=taken change_photo=photo before corrects saw_eggs done /> }.into_any()
+                view! { <Marking visit code photo=taken change_photo=photo before corrects saw_eggs look done /> }
+                    .into_any()
             }
         }
     };
     view! {
-        <header class="title">
-            <div class="two">
-                <h1 class="code">{bag.code.clone()}</h1>
-                <span>{format!("{} ({})", bag.point_name, bag.point_code)}</span>
-                <span class="soft">{about}</span>
+        <header class="title count-title">
+            <div>
+                <h1>"Contar en foto · " <span class="code">{bag.code.clone()}</span></h1>
+                <p class="soft">{format!("{} ({}). {about}", bag.point_name, bag.point_code)}</p>
             </div>
-            <button class="quiet" on:click=move |_| done.run(String::new())>"Volver"</button>
+            <Show when=move || photo.with(Option::is_none)>
+                <button class="quiet" on:click=move |_| done.run(String::new())>"Volver"</button>
+            </Show>
         </header>
         <Show when=move || scanned.get()>
             <p class="problem" role="alert">"Guarda este conteo o vuelve antes de escanear otra bolsa."</p>
@@ -135,7 +211,12 @@ fn History(counts: Vec<EggCount>) -> impl IntoView {
     let rows = counts
         .into_iter()
         .map(|c| {
-            let about = format!("{}, {}", c.counted_by, dates::moment(c.counted_at));
+            let minutes = match c.active_s {
+                None => String::new(),
+                Some(0..60) => ", en menos de 1 min".to_owned(),
+                Some(seconds) => format!(", en {} min", (seconds + 30) / 60),
+            };
+            let about = format!("{}, {}{minutes}", c.counted_by, dates::moment(c.counted_at));
             let is_void = c.void_reason.is_some();
             view! {
                 <li class="row">
@@ -151,50 +232,274 @@ fn History(counts: Vec<EggCount>) -> impl IntoView {
     view! { <section class="stack"><h2>"Conteos"</h2><ul class="rows">{rows}</ul></section> }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Open {
+    Guide,
+    Keys,
+    Settings,
+    Summary,
+    Recover,
+}
+
+const BACK: &str = "M19 12H5M11 6l-6 6 6 6";
+const SELECT: &str = "M5 3l6 17 2.5-7L20 10.5z";
+const FRAME: &str = "M4 7h16v10H4z";
+const POINT: &str = "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z";
+const HAND: &str = "M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.500a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4.500a1.5 1.5 0 0 1 2.5-1.500L8 14";
+const NEARER: &str = "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20M7.5 10.500h6M10.5 7.500v6";
+const FARTHER: &str = "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20M7.5 10.500h6";
+const GRID: &str = "M4 4h16v16H4zM4 12h16M12 4v16";
+const SLIDERS: &str =
+    "M4 8h8M18 8h2M15 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM4 16h2M12 16h8M9 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z";
+const MORE: &str =
+    "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z";
+const DONE: &str = "M5 12.5 10 17 19 7";
+
+/// The photo with its tools over it. Without `finish` it is only to look.
 #[component]
-fn AddPhoto(
-    visit: Uuid,
-    photo: RwSignal<Option<Photo>>,
-    /// Marks that would be lost.
-    #[prop(optional)]
-    marks: Option<Marks>,
+fn Stage(
+    desk: Desk,
+    code: String,
+    done: Callback<String>,
+    #[prop(optional, into)] leave: Option<Callback<()>>,
+    #[prop(optional, into)] finish: Option<Callback<()>>,
+    #[prop(optional, into)] correct: Option<Callback<()>>,
+    #[prop(optional, into)] other_photo: Option<Callback<()>>,
+    #[prop(default = RwSignal::new(None))] open: RwSignal<Option<Open>>,
+    #[prop(default = Signal::stored(""))] kept: Signal<&'static str>,
 ) -> impl IntoView {
-    let sending = Sending::new(work().state);
-    let again = marks.is_some();
-    let ask = move |event: ev::MouseEvent| {
-        let lost = marks.map_or(0, |marks| marks.list.with_untracked(Vec::len));
-        let question = format!("Se perderán {}. ¿Usar otra foto?", count(lost, "marca", "marcas"));
-        if lost > 0 && !window().confirm_with_message(&question).unwrap_or(false) {
-            event.prevent_default();
+    let close = Callback::new(move |()| {
+        open.set(None);
+        request_animation_frame(move || desk.focus());
+    });
+    let show = move |what| Callback::new(move |()| open.set(Some(what)));
+    let wish = Callback::new(move |wish| {
+        open.set(Some(match wish {
+            Wish::Settings => Open::Settings,
+            Wish::Help => Open::Keys,
+        }));
+    });
+    let back = move |_| match leave {
+        Some(leave) => leave.run(()),
+        None => done.run(String::new()),
+    };
+    let tool = move |tool: Tool, path: &'static str, key: &'static str| {
+        let name = format!("{} ({key})", tool.name());
+        view! {
+            <button
+                title=name.clone()
+                aria-label=tool.name()
+                aria-pressed=move || (desk.tool.get() == tool).to_string()
+                on:click=move |_| {
+                    desk.tool.set(tool);
+                    desk.focus();
+                }
+            >
+                <Icon path />
+            </button>
         }
     };
-    let choose = move |event: ev::Event| {
-        let input: web_sys::HtmlInputElement = event_target(&event);
-        let Some(file) = input.files().and_then(|files| files.get(0)) else { return };
-        // The same file can be chosen again after a problem.
-        input.set_value("");
-        let path = format!("/api/lab/visits/{visit}/photos");
-        sending.run(async move { api::upload::<Photo>(&path, file).await }, move |new| photo.set(Some(new)));
+    let action = move |name: &'static str, path: &'static str, run: fn(Desk)| {
+        view! {
+            <button
+                title=name
+                aria-label=name
+                on:click=move |_| {
+                    run(desk);
+                    desk.focus();
+                }
+            >
+                <Icon path />
+            </button>
+        }
     };
-    let text = move || match (sending.busy.get(), again) {
-        (true, _) => "Guardando foto",
-        (false, true) => "Usar otra foto",
-        (false, false) => "Agregar foto de la papeleta",
+    let tools = desk.can_change.then(|| {
+        view! {
+            {tool(Tool::Select, SELECT, "V")}
+            {tool(Tool::Frame, FRAME, "B")}
+            {tool(Tool::Point, POINT, "D")}
+            {tool(Tool::Hand, HAND, "H")}
+        }
+    });
+    let changes = desk.can_change.then(|| {
+        view! {
+            <button
+                title="Deshacer (Ctrl+Z)"
+                aria-label="Deshacer"
+                disabled=move || !desk.steps.with(Steps::can_undo)
+                on:click=move |_| {
+                    desk.undo();
+                    desk.focus();
+                }
+            >
+                <Icon path=UNDO />
+            </button>
+            <button
+                title="Rehacer (Ctrl+Mayús+Z)"
+                aria-label="Rehacer"
+                disabled=move || !desk.steps.with(Steps::can_redo)
+                on:click=move |_| {
+                    desk.redo();
+                    desk.focus();
+                }
+            >
+                <Icon path=REDO />
+            </button>
+        }
+    });
+    let main = match (finish, correct) {
+        (Some(finish), _) => Some((finish, "Terminar", DONE)),
+        (None, Some(correct)) => Some((correct, "Corregir conteo", FRAME)),
+        _ => None,
+    };
+    let main = main.map(|(run, text, path)| {
+        view! {
+            <button class="primary" disabled=move || desk.loading.get() != Loading::Ready on:click=move |_| run.run(())>
+                <Icon path />
+                <span>{text}</span>
+            </button>
+        }
+    });
+    let total = Memo::new(move |_| desk.steps.with(|steps| steps.marks.len()));
+    let status = move || {
+        let chosen = desk.selected.get().and_then(|i| Some((i, desk.steps.with(|steps| steps.marks.get(i).copied())?)));
+        let mark = match chosen {
+            Some((i, mark)) => {
+                let kind = if mark.size.is_some() { "Caja" } else { "Punto" };
+                format!("Marca {} de {}: {kind}", i + 1, total.get())
+            }
+            None if total.get() >= MAX_MARKS => "Llegaste al límite de 5,000 marcas por foto.".to_owned(),
+            None => "No hay marcas seleccionadas.".to_owned(),
+        };
+        if desk.can_change {
+            format!("{} · {mark}", desk.tool.get().name())
+        } else {
+            "Conteo guardado. Solo lectura.".to_owned()
+        }
+    };
+    let label = format!("Foto de {code}");
+    view! {
+        <section class="desk" aria-label=label>
+            <DeskCanvas desk wish />
+            <div class="pill" role="toolbar" aria-label="Herramientas de marcado">
+                <button title="Volver" aria-label="Volver" on:click=back><Icon path=BACK /></button>
+                <hr />
+                {tools}
+                <output class="sum" aria-live="polite">{move || count(total.get(), "huevo", "huevos")}</output>
+                <hr />
+                {action("Alejar", FARTHER, |desk| desk.zoom(0.8))}
+                <span class="percent">{move || percent(desk)}</span>
+                {action("Acercar", NEARER, |desk| desk.zoom(1.25))}
+                {action("Ajustar foto", FIT, Desk::fit)}
+                <hr />
+                <button
+                    title="Cuadrícula (G)"
+                    aria-label="Cuadrícula"
+                    aria-pressed=move || desk.look.get().has_grid.to_string()
+                    on:click=move |_| {
+                        desk.toggle_grid();
+                        desk.focus();
+                    }
+                >
+                    <Icon path=GRID />
+                </button>
+                {changes}
+                <button title="Panel (S)" aria-label="Panel" on:click=move |_| open.set(Some(Open::Settings))>
+                    <Icon path=SLIDERS />
+                </button>
+                <More desk code open other_photo />
+                {main}
+            </div>
+            <p class="note" role="status">{status}</p>
+            <p class="note kept" role="status">{kept}</p>
+        </section>
+        {move || match open.get()? {
+            Open::Guide => Some(view! { <Guide close keys=show(Open::Keys) /> }.into_any()),
+            Open::Keys => Some(view! { <Keys close /> }.into_any()),
+            Open::Settings => Some(view! { <Settings desk close guide=show(Open::Guide) /> }.into_any()),
+            Open::Summary | Open::Recover => None,
+        }}
+    }
+}
+
+/// Gives the browser a file to keep.
+fn download(address: &str, name: &str) {
+    if let Some(link) =
+        document().create_element("a").ok().and_then(|link| link.dyn_into::<web_sys::HtmlAnchorElement>().ok())
+    {
+        link.set_href(address);
+        link.set_download(name);
+        link.click();
+    }
+}
+
+fn download_marks(desk: Desk, code: &str) {
+    let marks = desk.steps.with_untracked(|steps| serde_json::to_string_pretty(&steps.marks).unwrap_or_default());
+    let parts = js_sys::Array::of1(&marks.into());
+    let kind = web_sys::BlobPropertyBag::new();
+    kind.set_type("application/json");
+    let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &kind) else { return };
+    if let Ok(address) = web_sys::Url::create_object_url_with_blob(&blob) {
+        download(&address, &format!("{code}-marcas.json"));
+        let _ = web_sys::Url::revoke_object_url(&address);
+    }
+}
+
+#[component]
+fn More(desk: Desk, code: String, open: RwSignal<Option<Open>>, other_photo: Option<Callback<()>>) -> impl IntoView {
+    let details = NodeRef::<leptos::html::Details>::new();
+    let shut = move || {
+        if let Some(details) = details.get_untracked() {
+            details.set_open(false);
+        }
+    };
+    let marks_name = code.clone();
+    let photo_name = format!("{code}.jpg");
+    let address = desk.photo.with_value(|photo| format!("/api/lab/photos/{}", photo.id));
+    let left = move |event: ev::FocusEvent| {
+        let to: Option<web_sys::Node> = event.related_target().and_then(|to| to.dyn_into().ok());
+        if !details.get_untracked().is_some_and(|details| details.contains(to.as_ref())) {
+            shut();
+        }
     };
     view! {
-        <div>
-            <label class="file" class:small=again>
-                <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled=sending.busy
-                    on:click=ask
-                    on:change=choose
-                />
-                <span>{text}</span>
-            </label>
-            <p class="message" role="alert">{sending.message}</p>
-        </div>
+        <details
+            node_ref=details
+            class="more"
+            on:focusout=left
+            on:click=move |event| {
+                let target: web_sys::Element = event_target(&event);
+                if target.closest("ul").is_ok_and(|list| list.is_some()) {
+                    shut();
+                }
+            }
+            on:keydown=move |event| {
+                if event.key() == "Escape" {
+                    shut();
+                    desk.focus();
+                }
+            }
+        >
+            <summary title="Más acciones" aria-label="Más acciones"><Icon path=MORE /></summary>
+            <ul>
+                <li><button on:click=move |_| desk.real_size()>"Tamaño real (1)"</button></li>
+                <li><button on:click=move |_| open.set(Some(Open::Keys))>"Atajos (?)"</button></li>
+                <li><button on:click=move |_| open.set(Some(Open::Guide))>"Consejos para contar"</button></li>
+                <li><button on:click=move |_| download_marks(desk, &marks_name)>"Descargar marcas (JSON)"</button></li>
+                <li><button on:click=move |_| download(&address, &photo_name)>"Descargar foto"</button></li>
+                {other_photo.map(|other| view! { <li><button on:click=move |_| other.run(())>"Usar otra foto"</button></li> })}
+            </ul>
+        </details>
+    }
+}
+
+/// `11 marcas: 6 cajas y 5 puntos`
+fn described(steps: &Steps) -> String {
+    let (total, boxes) = (steps.marks.len(), steps.boxes());
+    let (boxes, points) = (count(boxes, "caja", "cajas"), count(total - boxes, "punto", "puntos"));
+    match total {
+        0 => "No marcaste huevos".to_owned(),
+        _ => format!("{}: {boxes} y {points}", count(total, "marca", "marcas")),
     }
 }
 
@@ -207,91 +512,158 @@ fn Marking(
     before: Vec<Mark>,
     corrects: Option<Uuid>,
     saw_eggs: bool,
+    look: RwSignal<Look>,
     done: Callback<String>,
 ) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let draft = Draft::new(photo.id, corrects);
-    let reason = RwSignal::new(String::new());
-    let loading = RwSignal::new(Loading::Waiting);
-    let sure = RwSignal::new(false);
-    let recovered = draft.read().filter(|marks| *marks != before);
-    let was_recovered = RwSignal::new(recovered.is_some());
-    let marks = Marks::new(recovered.unwrap_or_else(|| before.clone()));
-    let list = marks.list;
-    let keep = draft.clone();
-    Effect::new(move |started: Option<()>| {
-        list.track();
-        if started.is_some() {
-            list.with_untracked(|marks| keep.write(marks));
-        }
-    });
-    let undo = window_event_listener(ev::keydown, move |event| {
-        // In a text field it undoes the text.
-        let typing = event_target::<web_sys::Element>(&event).tag_name() == "INPUT";
-        if (event.ctrl_key() || event.meta_key()) && event.key() == "z" && !typing {
-            event.prevent_default();
-            marks.undo();
-        }
-    });
-    on_cleanup(move || undo.remove());
-    let discard = move |_| {
-        marks.replace(before.clone());
-        was_recovered.set(false);
-    };
+    let worked = watch_work();
     let photo_id = photo.id;
+    let key = StoredValue::new(draft_key(photo_id, corrects));
+    let found = key.with_value(|key| read_draft(key)).filter(|marks| *marks != before);
+    let open = RwSignal::new(match (&found, look.with_untracked(|look| look.knows_guide)) {
+        (Some(_), _) => Some(Open::Recover),
+        (None, false) => Some(Open::Guide),
+        _ => None,
+    });
+    // Seen once, the guide stays in the menu.
+    Effect::new(move |was: Option<Option<Open>>| {
+        let now = open.get();
+        if was == Some(Some(Open::Guide)) && now != was.flatten() {
+            look.update(|look| look.knows_guide = true);
+        }
+        now
+    });
+    let desk = Desk::new(photo, before.clone(), look, true);
+    let first = StoredValue::new(before);
+    let is_dirty = Memo::new(move |_| desk.steps.with(|steps| first.with_value(|first| *first != steps.marks)));
+    let kept = RwSignal::new("");
+    Effect::new(move |started: Option<()>| {
+        desk.steps.track();
+        // Before an answer, the recovered marks are still the draft.
+        if started.is_none() || open.get_untracked() == Some(Open::Recover) {
+            return;
+        }
+        let marks = desk.steps.with_untracked(|steps| steps.marks.clone());
+        let is_kept = key.with_value(|key| store(key, &Draft { at: js_sys::Date::now(), marks }));
+        kept.set(if is_kept {
+            "Borrador guardado en este navegador."
+        } else {
+            "No se pudo guardar el borrador. No cierres esta página."
+        });
+    });
+    let found = StoredValue::new(found.unwrap_or_default());
+    let recover = move |()| {
+        open.set(None);
+        desk.steps.set(Steps::new(found.get_value()));
+        desk.focus();
+    };
+    let discard = move |()| {
+        key.with_value(|key| forget(key));
+        open.set(None);
+        desk.focus();
+    };
+    let asked = RwSignal::new(None::<Way>);
+    let is_saved = RwSignal::new(false);
+    let close = Callback::new(move |()| done.run(String::new()));
+    let leave =
+        Callback::new(
+            move |()| {
+                if is_dirty.get_untracked() { asked.set(Some(Way::Close(close))) } else { close.run(()) }
+            },
+        );
+    let changing = RwSignal::new(false);
+    let reason = RwSignal::new(String::new());
+    let sure = RwSignal::new(false);
+    let is_empty = move || desk.steps.with(|steps| steps.marks.is_empty());
+    let ask_again = move || saw_eggs && is_empty();
+    let title = StoredValue::new(format!("Guardar el conteo de {code}"));
+    let name = StoredValue::new(code.clone());
     let save = move |event: ev::SubmitEvent| {
         event.prevent_default();
-        let marks = list.get_untracked();
-        let text = format!("{code}: {} guardados.", eggs(marks.len()));
+        let marks = desk.steps.with_untracked(|steps| steps.marks.clone());
+        let code = name.get_value();
         let text = match marks.len() {
             0 => format!("{code}: guardada sin huevos."),
             1 => format!("{code}: 1 huevo guardado."),
-            _ => text,
+            total => format!("{code}: {} guardados.", eggs(total)),
         };
         let corrects = corrects.map(|count_id| Correction { count_id, reason: reason.get_untracked() });
-        let body = NewCount { visit_id: visit, photo_id, marks, corrects };
-        let draft = draft.clone();
+        let body = NewCount { visit_id: visit, photo_id, marks, active_s: Some(worked()), corrects };
         sending.run(async move { api::post::<()>("/api/lab/counts", &body).await }, move |()| {
-            draft.forget();
+            is_saved.set(true);
+            key.with_value(|key| forget(key));
             done.run(format!("{text} Escanea la siguiente."));
         });
     };
-    let is_empty = move || list.with(Vec::is_empty);
-    let ask_again = move || saw_eggs && is_empty();
+    let shut = Callback::new(move |()| {
+        open.set(None);
+        sending.message.set("");
+        request_animation_frame(move || desk.focus());
+    });
     view! {
-        <Show when=move || was_recovered.get()>
-            <p role="status">
-                "Recuperamos tus marcas sin guardar. "
-                <button class="quiet" on:click=discard.clone()>"Descartarlas"</button>
-            </p>
+        <Show
+            when=move || !changing.get()
+            fallback=move || {
+                view! {
+                    <AddPhoto visit photo=change_photo />
+                    <div><button class="quiet" on:click=move |_| changing.set(false)>"Seguir con la misma foto"</button></div>
+                }
+            }
+        >
+            <Stage
+                desk
+                code=name.get_value()
+                done
+                leave
+                finish=Callback::new(move |()| open.set(Some(Open::Summary)))
+                other_photo=Callback::new(move |()| changing.set(true))
+                open
+                kept=Signal::from(kept)
+            />
         </Show>
-        <PhotoMarks photo marks can_change=true loading />
-        <form class="stack" on:submit=save>
-            {corrects.map(|_| view! { <TextField label="Motivo de la corrección" value=reason /> })}
-            <Show when=ask_again>
-                <Check
-                    label="En campo vieron huevos, pero revisé la papeleta y no tiene"
-                    checked=sure
-                    change=Callback::new(move |on| sure.set(on))
-                />
-            </Show>
-            <p class="message" role="alert">{sending.message}</p>
-            <div class="total">
-                <output aria-live="polite">
-                    <strong>{move || list.with(Vec::len)}</strong>
-                    {move || if list.with(Vec::len) == 1 { " huevo" } else { " huevos" }}
-                </output>
-                <button type="button" class="quiet" disabled=move || !marks.can_undo() on:click=move |_| marks.undo()>
-                    "Deshacer"
-                </button>
-                <button
-                    class="primary"
-                    disabled=move || sending.busy.get() || loading.get() != Loading::Ready || (ask_again() && !sure.get())
-                >
-                    {move || if is_empty() { "Guardar sin huevos" } else { "Guardar conteo" }}
-                </button>
-            </div>
-        </form>
-        <AddPhoto visit photo=change_photo marks />
+        <Show when=move || open.get() == Some(Open::Recover)>
+            <Ask title="Hay marcas sin guardar de esta bolsa" close=Callback::new(move |()| recover(()))>
+                <p>{move || format!("{}. Quedaron en este navegador.", described(&Steps::new(found.get_value())))}</p>
+                <div class="actions">
+                    <button class="quiet" on:click=move |_| discard(())>"Descartarlas"</button>
+                    <button class="primary" autofocus on:click=move |_| recover(())>"Recuperar marcas"</button>
+                </div>
+            </Ask>
+        </Show>
+        <Show when=move || open.get() == Some(Open::Summary)>
+            <Ask title=title.get_value() close=shut>
+                <form class="stack" on:submit=save>
+                    <p>{move || format!("{}. Este será el conteo oficial de la bolsa.", desk.steps.with(described))}</p>
+                    {corrects
+                        .map(|_| {
+                            view! {
+                                <div class="field">
+                                    <label for="count-reason">"Motivo de la corrección"</label>
+                                    <input id="count-reason" required minlength=3 maxlength=300 bind:value=reason />
+                                </div>
+                            }
+                        })}
+                    <Show when=ask_again>
+                        <Check
+                            label="En campo vieron huevos, pero revisé la papeleta y no tiene"
+                            checked=sure
+                            change=Callback::new(move |on| sure.set(on))
+                        />
+                    </Show>
+                    <p class="message" role="alert">{sending.message}</p>
+                    <div class="actions">
+                        <button type="button" class="quiet" on:click=move |_| shut.run(())>"Seguir marcando"</button>
+                        <button class="primary" autofocus disabled=move || sending.busy.get() || (ask_again() && !sure.get())>
+                            {move || if is_empty() { "Guardar sin huevos" } else { "Guardar conteo y siguiente" }}
+                        </button>
+                    </div>
+                </form>
+            </Ask>
+        </Show>
+        <LeaveGuard
+            dirty=Signal::derive(move || is_dirty.get() && !is_saved.get())
+            note="El conteo no se ha guardado. Las marcas quedan como borrador en este navegador por tres días."
+            asked
+        />
     }
 }

@@ -2,10 +2,12 @@
 
 use std::cell::Cell;
 
-use leptos::{ev, html, prelude::*};
+use leptos::{ev, prelude::*};
 use leptos_router::hooks::{use_location, use_navigate};
 use wasm_bindgen::{JsCast, prelude::Closure};
 use web_sys::{Element, MouseEvent};
+
+use crate::parts::Ask;
 
 type Hold = Box<dyn Fn() -> bool>;
 
@@ -28,15 +30,21 @@ pub fn watch_back() {
 
 /// Where the person was going.
 #[derive(Clone)]
-enum Way {
+pub enum Way {
     Link(String),
     Back,
+    /// A button of the page itself.
+    Close(Callback<()>),
 }
 
 /// Covers links, the back button, and closing the tab.
 #[component]
-pub fn LeaveGuard(#[prop(into)] dirty: Signal<bool>) -> impl IntoView {
-    let asked = RwSignal::new(None::<Way>);
+pub fn LeaveGuard(
+    #[prop(into)] dirty: Signal<bool>,
+    /// What happens with the work.
+    note: &'static str,
+    #[prop(default = RwSignal::new(None))] asked: RwSignal<Option<Way>>,
+) -> impl IntoView {
     let leaving = StoredValue::new(false);
     let is_held = move || dirty.get_untracked() && !leaving.get_value();
 
@@ -85,28 +93,22 @@ pub fn LeaveGuard(#[prop(into)] dirty: Signal<bool>) -> impl IntoView {
         leaving.set_value(true);
         match way {
             Way::Link(href) => navigate(&href, Default::default()),
+            Way::Close(close) => close.run(()),
             Way::Back => {
                 let _ = window().history().and_then(|history| history.back());
             }
         }
     };
     let go = StoredValue::new_local(go);
-    let dialog = NodeRef::<html::Dialog>::new();
-    Effect::new(move |_| {
-        if let Some(dialog) = dialog.get() {
-            let _ = dialog.show_modal();
-        }
-    });
     view! {
         <Show when=move || asked.with(Option::is_some)>
-            <dialog node_ref=dialog class="ask" aria-labelledby="leave-title" on:close=move |_| asked.set(None)>
-                <h2 id="leave-title">"¿Salir sin guardar?"</h2>
-                <p>"Lo que dibujaste y no has guardado se pierde."</p>
+            <Ask title="¿Salir sin guardar?" close=Callback::new(move |()| asked.set(None))>
+                <p>{note}</p>
                 <div class="actions">
                     <button class="quiet" on:click=move |_| go.with_value(|go| go())>"Salir sin guardar"</button>
-                    <button class="primary" autofocus on:click=move |_| asked.set(None)>"Seguir editando"</button>
+                    <button class="primary" autofocus on:click=move |_| asked.set(None)>"Seguir aquí"</button>
                 </div>
-            </dialog>
+            </Ask>
         </Show>
     }
 }

@@ -2,10 +2,9 @@
 
 mod draft;
 mod import;
-mod leave;
 mod panel;
 mod quadrants;
-mod toolbar;
+pub mod toolbar;
 
 use std::time::Duration;
 
@@ -22,15 +21,14 @@ use web_sys::{CustomEvent, KeyboardEvent};
 
 use crate::{
     api,
+    leave::LeaveGuard,
     parts::{Remote, Sending, Work, count, remote, work},
 };
 use draft::{Drafting, new_item, saved_item};
-use leave::LeaveGuard;
 use panel::Side;
 use toolbar::{Shortcuts, Status, Toolbar};
 
 pub use import::ImportQuadrants;
-pub use leave::watch_back;
 pub use quadrants::Quadrants;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -411,7 +409,10 @@ pub fn MapEditor() -> impl IntoView {
         </div>
         <Told />
         <Shortcuts />
-        <LeaveGuard dirty=Signal::derive(move || editor.drafting.is_dirty()) />
+        <LeaveGuard
+            dirty=Signal::derive(move || editor.drafting.is_dirty())
+            note="Lo que dibujaste y no has guardado se pierde."
+        />
     }
 }
 

@@ -19,7 +19,9 @@ afterAll(async () => {
   await server?.stop();
 });
 
-const EGGS: [number, number][] = [
+type Place = [number, number];
+
+const EGGS: [Place, Place, Place] = [
   [300, 200],
   [640, 330],
   [900, 420],
@@ -54,7 +56,9 @@ test("a bag goes from the scanner to a corrected count", async () => {
     buffer: await paddle(drawing),
   };
   await drawing.close();
-  const { page, problems } = await open(browser, server.url);
+  const { page, problems } = await open(browser, server.url, {
+    viewport: { width: 1440, height: 900 },
+  });
   await enterAsAdmin(page, "ana@example.test");
   await page.getByRole("link", { name: "Laboratorio" }).click();
   await page.getByText("Por llegar al laboratorio: 2 bolsas").waitFor();
@@ -74,84 +78,184 @@ test("a bag goes from the scanner to a corrected count", async () => {
   await page.getByRole("button", { name: "No es esta bolsa" }).click();
   await page.getByText("B-000001 sigue como no recibida.").waitFor();
   await scan("B-000001");
-  const file = page.locator("input[type=file]");
+  const file = page.getByLabel("Elegir archivo");
   await file.setInputFiles({ ...photo, buffer: Buffer.from("no") });
   await page.getByText("No se pudo leer la foto.").waitFor();
+  await shot(page, "c0-upload");
   await file.setInputFiles(photo);
 
-  const frame = page.getByRole("application", { name: "Foto de la papeleta" });
-  const marks = frame.locator("circle");
-  const [first = [0, 0]] = EGGS;
-  const click = async ([x, y]: [number, number]) => {
-    const image = await frame.locator("svg").boundingBox();
-    if (!image) throw new Error("no photo");
-    const scale = image.width / 1200;
-    await page.mouse.click(image.x + x * scale, image.y + y * scale);
-  };
-  await frame.waitFor();
-  for (const egg of EGGS) await click(egg);
-  await click([500, 100]);
-  expect(await marks.count()).toBe(4);
-  await click([502, 101]);
-  expect(await marks.count()).toBe(3);
+  // The first time, a short guide. It does not come back by itself.
+  const ask = page.getByRole("dialog");
+  await ask.getByText("Reconoce los huevos").waitFor();
+  await shot(page, "c1-guide");
+  await ask.getByRole("button", { name: "Siguiente" }).click();
+  await ask.getByText("Cajas o puntos").waitFor();
+  await ask.getByRole("button", { name: "Omitir" }).click();
 
-  // Undo reverses the last thing done, and two eggs can be side by side.
-  const undo = page.getByRole("button", { name: "Deshacer" });
-  await undo.click();
-  expect(await marks.count()).toBe(4);
-  await click([510, 100]);
-  expect(await marks.count()).toBe(5);
-  await undo.click();
-  await undo.click();
-  expect(await marks.count()).toBe(3);
+  const desk = page.getByRole("application", { name: "Foto de la papeleta" });
+  const total = page.locator(".sum");
+  const has = (text: string) => page.getByText(text, { exact: true }).waitFor();
+  /** Where a pixel of the photo is while the whole photo is on screen. */
+  const at = async ([x, y]: Place) => {
+    const box = await desk.boundingBox();
+    if (!box) throw new Error("no photo");
+    const scale = Math.min(box.width / 1200, box.height / 600);
+    return [
+      box.x + (box.width - 1200 * scale) / 2 + x * scale,
+      box.y + (box.height - 600 * scale) / 2 + y * scale,
+    ] as const;
+  };
+  const click = async (place: Place, options = {}) =>
+    page.mouse.click(...(await at(place)), options);
+  const drag = async (from: Place, to: Place, options = {}) => {
+    await page.mouse.move(...(await at(from)));
+    await page.mouse.down(options);
+    await page.mouse.move(...(await at(to)), { steps: 3 });
+    await page.mouse.up(options);
+  };
+  await page.getByText("Abriendo foto").waitFor({ state: "detached" });
+
+  // One click leaves a box, dragging draws one of any size, and points are for speed.
+  await has("Caja · No hay marcas seleccionadas.");
+  await click(EGGS[0]);
+  await has("Caja · Marca 1 de 1: Caja");
+  await drag([620, 310], [660, 350]);
+  await page.keyboard.press("d");
+  await click(EGGS[2]);
+  await has("Punto · Marca 3 de 3: Punto");
+  await has("Borrador guardado en este navegador.");
+  await shot(page, "c2-marks");
+
+  // The right button removes a mark, or moves the photo when it is dragged.
+  await click(EGGS[2], { button: "right" });
+  expect(await total.innerText()).toBe("2 huevos");
+  await drag([200, 100], [300, 200], { button: "right" });
+  expect(await total.innerText()).toBe("2 huevos");
+  await page.keyboard.press("r");
+  await page.keyboard.press("Control+z");
+  expect(await total.innerText()).toBe("3 huevos");
+  await page.keyboard.press("Control+Shift+z");
+  expect(await total.innerText()).toBe("2 huevos");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  expect(await total.innerText()).toBe("3 huevos");
+
+  // The chosen box moves, grows from a corner, and leaves with a key.
+  await page.keyboard.press("v");
+  await click([640, 330]);
+  await has("Seleccionar · Marca 2 de 3: Caja");
+  await drag([640, 330], [700, 330]);
+  await drag([720, 350], [740, 370]);
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("]");
+  await has("Seleccionar · Marca 3 de 3: Punto");
+  await page.keyboard.press("Delete");
+  expect(await total.innerText()).toBe("2 huevos");
+  await page.keyboard.press("Control+z");
 
   // Scanning the next bag too early changes nothing.
-  await frame.focus();
-  await page.keyboard.type("B-000002");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("d");
+  await page.keyboard.press("ArrowRight");
+  // All at once inside the page, because the speed of the keys is what tells a reader from a person.
+  await desk.evaluate((element) => {
+    for (const key of [..."B-000002", "Enter"])
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+  });
   await page.getByText("antes de escanear otra bolsa").waitFor();
-  expect(await marks.count()).toBe(3);
+  expect(await total.innerText()).toBe("3 huevos");
 
-  // Closer, a mark still lands on the same egg.
-  await page.getByRole("button", { name: "Acercar" }).click();
-  await click(first);
-  expect(await marks.count()).toBe(2);
-  await click(first);
-  await shot(page, "m4-marks");
+  // Closer with the wheel, and back.
+  await page.keyboard.press("r");
+  const percent = page.locator(".percent");
+  const whole = await percent.innerText();
+  await page.mouse.move(...(await at(EGGS[0])));
+  await page.mouse.wheel(0, -500);
+  await Bun.sleep(100);
+  expect(await percent.innerText()).not.toBe(whole);
+  await shot(page, "c3-near");
+  await page.keyboard.press("1");
+  await Bun.sleep(100);
+  expect(await percent.innerText()).toBe("100%");
+  await page.getByRole("button", { name: "Ajustar foto" }).click();
+  await Bun.sleep(100);
+  expect(await percent.innerText()).toBe(whole);
+
+  // Settings are remembered.
+  await page.keyboard.press("s");
+  await ask.getByText("Mixto").waitFor();
+  await ask.getByRole("button", { name: "Rojo" }).click();
+  await ask.getByLabel("Cuadrícula", { exact: true }).check();
+  await ask.getByLabel("Tamaño de la cuadrícula").fill("100");
+  await shot(page, "c4-settings");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Más acciones").click();
+  await shot(page, "c5-more");
+  const [saved] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar marcas" }).click(),
+  ]);
+  const downloaded = await Bun.file(await saved.path()).json();
+  // The mouse only knows whole pixels of the screen, so a mark can be two away.
+  const values = downloaded.flatMap(
+    (mark: { x: number; y: number; size?: Place }) => [
+      mark.x,
+      mark.y,
+      ...(mark.size ?? []),
+    ],
+  );
+  const expected = [294, 188, 12, 24, 680, 311, 61, 60, 900, 420];
+  expect(values.length).toBe(expected.length);
+  for (const [i, value] of expected.entries()) {
+    expect(Math.abs(values[i] - value)).toBeLessThanOrEqual(2);
+  }
 
   // Without the mouse.
-  await frame.focus();
+  await desk.focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  expect(await marks.count()).toBe(4);
+  expect(await total.innerText()).toBe("4 huevos");
   await page.keyboard.press("Control+z");
-  expect(await marks.count()).toBe(3);
 
-  // Closing the page loses nothing.
+  // Going back asks first, and closing the page loses nothing.
+  await page.getByRole("button", { name: "Volver" }).click();
+  await ask.getByText("quedan como borrador").waitFor();
+  await ask.getByRole("button", { name: "Seguir aquí" }).click();
   await page.reload();
   await page.getByRole("button", { name: /B-000001/ }).click();
-  await marks.nth(2).waitFor();
-  await page.getByText("Recuperamos tus marcas sin guardar.").waitFor();
-  await page.getByRole("button", { name: "Guardar conteo" }).click();
+  await ask.getByText("3 marcas: 2 cajas y 1 punto").waitFor();
+  await ask.getByRole("button", { name: "Recuperar marcas" }).click();
+  await page.getByRole("button", { name: "Terminar" }).click();
+  await ask.getByText("Este será el conteo oficial de la bolsa.").waitFor();
+  await shot(page, "c6-summary");
+  await ask.getByRole("button", { name: "Guardar conteo y siguiente" }).click();
   await page.getByText("B-000001: 3 huevos guardados.").waitFor();
 
   await scan("B-000002");
   await file.setInputFiles(photo);
-  await page.getByRole("button", { name: "Guardar sin huevos" }).click();
+  await page.getByRole("button", { name: "Terminar" }).click();
+  await ask.getByRole("button", { name: "Guardar sin huevos" }).click();
   await page.getByText("B-000002: guardada sin huevos.").waitFor();
   await page.getByText("No hay bolsas por contar.").waitFor();
 
+  // A saved count can only be looked at, until someone corrects it with a reason.
   await scan("B-000001");
+  await page.getByText("Conteo guardado. Solo lectura.").waitFor();
+  await page.getByText("Abriendo foto").waitFor({ state: "detached" });
+  await click(EGGS[2], { button: "right" });
+  expect(await total.innerText()).toBe("3 huevos");
   await page.getByRole("button", { name: "Corregir conteo" }).click();
-  const last = EGGS[2];
-  if (last) await click(last);
-  expect(await marks.count()).toBe(2);
-  await page.getByLabel("Motivo de la corrección").fill("Era una mancha");
-  await page.getByRole("button", { name: "Guardar conteo" }).click();
+  await page.getByText("Abriendo foto").waitFor({ state: "detached" });
+  await click(EGGS[2], { button: "right" });
+  expect(await total.innerText()).toBe("2 huevos");
+  await page.getByRole("button", { name: "Terminar" }).click();
+  await ask.getByLabel("Motivo de la corrección").fill("Era una mancha");
+  await ask.getByRole("button", { name: "Guardar conteo y siguiente" }).click();
   await page.getByText("B-000001: 2 huevos guardados.").waitFor();
   await scan("B-000001");
   await page.getByText("Se corrigió: Era una mancha").waitFor();
-  await shot(page, "m4-history");
+  await shot(page, "c7-history", { fullPage: true });
 
   const counts = await server.db`
     select v.bag_code as bag, c.eggs, c.void_reason as reason

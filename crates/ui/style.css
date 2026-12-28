@@ -745,100 +745,8 @@ h1.code {
   display: none;
 }
 
-.photo {
-  position: relative;
-}
-
-.frame {
-  height: clamp(280px, 58dvh, 900px);
-  overflow: auto;
-  scrollbar-gutter: stable;
-  background: var(--hover);
-  border-radius: var(--radius);
-  touch-action: pan-x pan-y;
-}
-
-.frame svg {
-  display: block;
-}
-
-.frame.can-change {
-  cursor: crosshair;
-}
-
-/* Two tones, to be seen over any paddle. */
-.frame circle,
-.frame .cross {
-  fill: none;
-  stroke: #ffd21f;
-  paint-order: stroke;
-  filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
-}
-
-.loading {
-  position: absolute;
-  inset: 16px auto auto 16px;
-  padding: 4px 16px;
-  background: var(--surface);
-  border-radius: var(--radius);
-}
-
-.zoom {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: flex;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.zoom button {
-  width: 48px;
-  height: 48px;
-  font-size: 1.25rem;
-  font-weight: 700;
-  background: none;
-  border: 0;
-}
-
-.zoom button:hover {
-  background: var(--hover);
-}
-
-.zoom button:disabled {
-  color: var(--line);
-  cursor: default;
-}
-
-/* The total and the button stay in sight below a tall photo. */
-.total {
-  position: sticky;
-  bottom: 0;
-  padding-block: 12px;
-  background: var(--page);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.total output {
-  flex: 1;
-}
-
-.total strong {
-  font-size: var(--title);
-}
-
 .void {
   text-decoration: line-through;
-}
-
-.file.small span {
-  min-height: 48px;
-  max-width: 240px;
 }
 
 /* Results */
@@ -1178,7 +1086,8 @@ main.page a.primary {
 
 /* Map editor. Wider than other pages, because the map is the work. */
 
-main.page:has(.editor) {
+main.page:has(.editor),
+main.page:has(.desk) {
   width: min(1720px, 100%);
 }
 
@@ -1627,4 +1536,388 @@ kbd {
   .tools button span {
     display: none;
   }
+}
+
+/* Photo count. The photo fills the window and the tools float over it. */
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.desk {
+  position: relative;
+  height: clamp(420px, calc(100dvh - 190px), 1200px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.desk canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+}
+
+.desk canvas[tabindex] {
+  touch-action: none;
+}
+
+.pill {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 5px 6px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.18);
+  transform: translateX(-50%);
+}
+
+.pill > button,
+.pill summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.pill summary::-webkit-details-marker {
+  display: none;
+}
+
+.pill > button:hover:not(:disabled),
+.pill summary:hover {
+  background: var(--hover);
+}
+
+.pill > button[aria-pressed="true"] {
+  color: var(--map-first);
+  background: var(--tint);
+  border-color: var(--map-first);
+}
+
+.pill > button:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+.pill > button.primary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: auto;
+  padding: 0 16px;
+  color: var(--on-action);
+  background: var(--action);
+}
+
+.pill > button.primary:hover:not(:disabled) {
+  background: var(--action);
+}
+
+.pill hr {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--hover);
+  border: 0;
+}
+
+.sum {
+  padding: 4px 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--tint);
+  border-radius: 999px;
+}
+
+.percent {
+  min-width: 46px;
+  font-size: var(--small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.more {
+  position: relative;
+}
+
+.more ul {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: 2;
+  width: max-content;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.24);
+}
+
+.more li button {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+
+.more li button:hover {
+  background: var(--hover);
+}
+
+.note {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  padding: 4px 12px;
+  font-size: var(--small);
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--hover);
+  border-radius: 999px;
+}
+
+.note.kept {
+  right: 10px;
+  left: auto;
+}
+
+.note:empty {
+  display: none;
+}
+
+.opening {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-block: 16px;
+}
+
+.dots i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 50%;
+}
+
+.dots .now {
+  background: var(--map-first);
+  border-color: var(--map-first);
+}
+
+.guide {
+  min-height: 190px;
+}
+
+.guide svg {
+  display: block;
+  width: 240px;
+  margin: 12px auto 0;
+  background: #cdb591;
+  border-radius: 8px;
+}
+
+.guide ellipse {
+  fill: #241a12;
+}
+
+.guide ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.key-list {
+  display: grid;
+  gap: 8px;
+}
+
+.ask .key-list {
+  max-height: 50dvh;
+  margin-top: 16px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+
+.key-list li,
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 16px;
+  background: var(--tint);
+  border-radius: var(--radius);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts .big {
+  font-size: var(--title);
+  font-weight: 700;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  accent-color: var(--map-first);
+}
+
+.colors {
+  display: flex;
+  gap: 12px;
+}
+
+.colors button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+}
+
+.colors button[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.drop {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 340px;
+  padding: 24px;
+  text-align: center;
+  background: var(--surface);
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+}
+
+.drop.over {
+  background: var(--tint);
+  border-color: var(--map-first);
+}
+
+.drop > .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--map-first);
+}
+
+.pick {
+  position: relative;
+  margin-top: 12px;
+}
+
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pick span {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  font-weight: 700;
+  color: var(--on-action);
+  background: var(--action);
+  border-radius: var(--radius);
+}
+
+.pick input:focus-visible + span {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.camera {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .camera {
+    display: block;
+  }
+}
+
+@media (max-width: 900px) {
+  .pill {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .pill hr {
+    display: none;
+  }
+
+  .note.kept {
+    bottom: 46px;
+    right: auto;
+    left: 10px;
+  }
+}
+
+.ask:has(.guide, .key-list, form) {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.ask .message:empty {
+  display: none;
 }

@@ -154,9 +154,9 @@ test("an admin draws a quadrant with everything inside and saves it once", async
   await page.getByRole("link", { name: "Cuadrantes" }).click();
   const ask = page.getByRole("dialog", { name: "¿Salir sin guardar?" });
   await shot(page, "t8-leave");
-  await ask.getByRole("button", { name: "Seguir editando" }).click();
+  await ask.getByRole("button", { name: "Seguir aquí" }).click();
   await page.goBack();
-  await ask.getByRole("button", { name: "Seguir editando" }).click();
+  await ask.getByRole("button", { name: "Seguir aquí" }).click();
   await side.getByText("Punto de liberación nuevo").waitFor();
   await page.getByRole("link", { name: "Cuadrantes" }).click();
   await ask.getByRole("button", { name: "Salir sin guardar" }).click();
