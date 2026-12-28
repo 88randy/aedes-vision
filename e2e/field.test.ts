@@ -149,6 +149,12 @@ test("a workday without signal reaches the server once", async () => {
   await tap("Guardar visita");
   await mobile.getByText("Visita guardada").waitFor();
 
+  // Scanning it again shows what was saved instead of a second visit.
+  camera = "P-001";
+  await tap("Escanear ovitrampa");
+  await mobile.getByText("Con huevos").waitFor();
+  await tap("Volver");
+
   await mobile.getByRole("button", { name: "Mercado P-002" }).click();
   taps = 0;
   await tap("Papeleta recolectada");

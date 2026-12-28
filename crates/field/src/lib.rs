@@ -5,12 +5,15 @@ mod store;
 
 use std::{
     path::Path,
-    sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use aedes_domain::{
-    field::{FieldPoint, Location, LocationMode, Outcome, Pairing, Snapshot, VisitRecord, WorkdayRecord},
-    phone::{Done, Phone, SaveVisit, Stop, Today},
+    field::{LONGEST_WORKDAY, Location, LocationMode, Outcome, Pairing, Snapshot, VisitRecord, WorkdayRecord},
+    phone::{Done, Phone, Route, SaveVisit, Stop, Today},
     text,
 };
 use serde::Deserialize;
@@ -22,8 +25,8 @@ pub use remote::{Http, Remote, RemoteError};
 pub use store::StoreError;
 use store::{Session, Store};
 
-/// Nobody works longer. Past this, the person forgot to end the workday.
-const LONGEST_WORKDAY: Duration = Duration::hours(16);
+/// Without visits for this long the person is probably not working, so the route pauses.
+const ROUTE_WITHOUT_VISITS: Duration = Duration::hours(4);
 
 /// The code of a problem, which the screen explains.
 pub type Result<T> = std::result::Result<T, String>;
@@ -35,6 +38,8 @@ pub struct Field<R> {
     sending: Mutex<()>,
     /// Whether something new waits to be sent.
     news: (Mutex<bool>, Condvar),
+    /// Whether the phone is really recording the route.
+    recording: AtomicBool,
 }
 
 impl From<StoreError> for Problem {
@@ -57,6 +62,12 @@ struct Day {
 }
 
 #[derive(Deserialize)]
+struct Scan {
+    today: Date,
+    code: String,
+}
+
+#[derive(Deserialize)]
 struct Save {
     today: Date,
     visit: SaveVisit,
@@ -69,6 +80,7 @@ impl<R: Remote> Field<R> {
             remote,
             sending: Mutex::new(()),
             news: Default::default(),
+            recording: AtomicBool::new(false),
         })
     }
 
@@ -102,7 +114,10 @@ impl<R: Remote> Field<R> {
             "connect" => serde_json::to_value(self.connect(&read::<String>(args)?)?),
             "start_workday" => serde_json::to_value(self.start_workday(read::<Day>(args)?.today, now)?),
             "end_workday" => serde_json::to_value(self.end_workday(now)?),
-            "find_point" => serde_json::to_value(self.find_point(&read::<String>(args)?)?),
+            "find_point" => {
+                let Scan { today, code } = read(args)?;
+                serde_json::to_value(self.find_point(&code, today)?)
+            }
             "save_visit" => {
                 let Save { today, visit } = read(args)?;
                 serde_json::to_value(self.save_visit(visit, today, now)?)
@@ -127,13 +142,19 @@ impl<R: Remote> Field<R> {
     pub fn phone(&self, today: Date, now: OffsetDateTime) -> Result<Phone> {
         let store = self.store();
         let Some(session) = store.session().map_err(Problem::from)? else {
-            return Ok(Phone::Disconnected { waiting: store.waiting(None).map_err(Problem::from)? });
+            return Ok(Phone::Disconnected { waiting: store.unsent().map_err(Problem::from)? });
         };
         let Some(snapshot) = store.snapshot().map_err(Problem::from)? else { return Ok(Phone::Empty) };
         let workday = open_workday(&store, session.owner, now)?;
+        let route = route_workday(&store, now)?.map(|_| match self.recording.load(Ordering::SeqCst) {
+            true => Route::Recording,
+            false => Route::Blocked,
+        });
         Ok(Phone::Ready(Box::new(Today {
             stops: stops(&store, session.owner, &snapshot, today)?,
-            waiting: store.waiting(Some(session.owner)).map_err(Problem::from)?,
+            waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
+            rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
+            route,
             workday_started_at: workday.map(|w| w.started_at),
             organization: snapshot.organization,
             person_name: snapshot.person_name,
@@ -160,10 +181,17 @@ impl<R: Remote> Field<R> {
         }
     }
 
-    pub fn find_point(&self, scanned: &str) -> Result<FieldPoint> {
+    /// The visit of a scanned point: the one of today, or a new one.
+    pub fn find_point(&self, scanned: &str, today: Date) -> Result<Stop> {
         let code = text::code(scanned).map_err(|_| "not_a_point")?;
-        let snapshot = self.store().snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
-        snapshot.points.into_iter().find(|p| p.code == code).ok_or_else(|| "not_a_point".to_owned())
+        let store = self.store();
+        let owner = owner(&store)?;
+        let snapshot = store.snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
+        if let Some(stop) = stops(&store, owner, &snapshot, today)?.into_iter().find(|s| s.point.code == code) {
+            return Ok(stop);
+        }
+        let point = snapshot.points.into_iter().find(|p| p.code == code).ok_or("not_a_point")?;
+        Ok(Stop { point, late_since: None, done: None })
     }
 
     pub fn save_visit(&self, new: SaveVisit, today: Date, now: OffsetDateTime) -> Result<()> {
@@ -185,10 +213,17 @@ impl<R: Remote> Field<R> {
             let old = saved.into_iter().find(|s| s.visit.id == id && s.problem.is_some()).ok_or("not_found")?;
             // When and where it happened does not change.
             let visit = VisitRecord { outcome, ..old.visit };
-            return Ok(store.save_visit(owner, &old.day, &visit).map_err(Problem::from)?);
+            return Ok(store.save_visit(owner, &old.day, &old.point, &visit).map_err(Problem::from)?);
         }
-        if !snapshot.points.iter().any(|p| p.id == new.point_id) {
-            return Err("unknown_point".to_owned());
+        let day = today.to_string();
+        let point = snapshot.points.iter().find(|p| p.id == new.point_id).ok_or("unknown_point")?;
+        let before = || saved.iter().filter(|s| s.visit.point_id == new.point_id);
+        if before().any(|s| s.problem.is_some()) {
+            return Err("correct_first".to_owned());
+        }
+        // Only a closed house is worth another visit on the same day.
+        if before().any(|s| s.day == day && s.visit.outcome != Outcome::Closed) {
+            return Err("already_visited".to_owned());
         }
         let workday = open_workday(&store, owner, now)?.ok_or("no_workday")?;
         let planned = snapshot.visits.iter().filter(|v| v.point_id == new.point_id && v.due_on <= today);
@@ -201,25 +236,26 @@ impl<R: Remote> Field<R> {
             location: new.location,
             device_time: now,
         };
-        Ok(store.save_visit(owner, &today.to_string(), &visit).map_err(Problem::from)?)
+        Ok(store.save_visit(owner, &day, point, &visit).map_err(Problem::from)?)
     }
 
     /// Whether the route has to be recorded now.
     pub fn records_route(&self, now: OffsetDateTime) -> Result<bool> {
-        let store = self.store();
-        let Some(session) = store.session().map_err(Problem::from)? else { return Ok(false) };
-        let full = store.snapshot().map_err(Problem::from)?.is_some_and(|s| s.location_mode == LocationMode::Full);
-        Ok(full && open_workday(&store, session.owner, now)?.is_some())
+        Ok(route_workday(&self.store(), now)?.is_some())
+    }
+
+    /// The shell of the phone tells whether it could start recording.
+    pub fn set_recording(&self, recording: bool) {
+        self.recording.store(recording, Ordering::SeqCst);
     }
 
     /// Keeps a position of the route. Outside a workday it is thrown away.
     pub fn save_position(&self, location: Location, at: OffsetDateTime) -> Result<()> {
-        if !location.is_valid() || !self.records_route(at)? {
+        let store = self.store();
+        let Some((owner, workday)) = route_workday(&store, at)? else { return Ok(()) };
+        if !location.is_valid() {
             return Ok(());
         }
-        let store = self.store();
-        let owner = owner(&store)?;
-        let Some(workday) = open_workday(&store, owner, at)? else { return Ok(()) };
         Ok(store.save_position(owner, workday.id, location, at).map_err(Problem::from)?)
     }
 
@@ -240,6 +276,11 @@ impl<R: Remote> Field<R> {
         let store = self.store();
         if store.session().map_err(Problem::from)?.as_ref() == Some(&session) {
             store.save_snapshot(&snapshot).map_err(Problem::from)?;
+            if let Some(workday) = &snapshot.open_workday
+                && open_workday(&store, session.owner, OffsetDateTime::now_utc())?.is_none()
+            {
+                store.adopt_workday(session.owner, workday).map_err(Problem::from)?;
+            }
             store.prune(OffsetDateTime::now_utc().date()).map_err(Problem::from)?;
         }
         Ok(())
@@ -268,6 +309,23 @@ fn owner(store: &Store) -> Result<Uuid> {
     Ok(store.session().map_err(Problem::from)?.ok_or("disconnected")?.owner)
 }
 
+/// The workday whose route has to be recorded, without changing anything.
+fn route_workday(store: &Store, now: OffsetDateTime) -> Result<Option<(Uuid, WorkdayRecord)>> {
+    let Some(session) = store.session().map_err(Problem::from)? else { return Ok(None) };
+    if store.snapshot().map_err(Problem::from)?.is_none_or(|s| s.location_mode != LocationMode::Full) {
+        return Ok(None);
+    }
+    let last = store.last_workday(session.owner).map_err(Problem::from)?;
+    let Some((_, workday)) = last.filter(|(_, w)| w.ended_at.is_none()) else { return Ok(None) };
+    let worked_at = last_visit(store, session.owner, &workday)?.unwrap_or(workday.started_at);
+    Ok((now - worked_at <= ROUTE_WITHOUT_VISITS).then_some((session.owner, workday)))
+}
+
+fn last_visit(store: &Store, owner: Uuid, workday: &WorkdayRecord) -> Result<Option<OffsetDateTime>> {
+    let visits = store.visits(owner).map_err(Problem::from)?;
+    Ok(visits.iter().filter(|v| v.visit.workday_id == workday.id).map(|v| v.visit.device_time).max())
+}
+
 /// Ends a forgotten workday at its last visit, so its hours stay honest.
 fn open_workday(store: &Store, owner: Uuid, now: OffsetDateTime) -> Result<Option<WorkdayRecord>> {
     let Some((_, workday)) = store.last_workday(owner).map_err(Problem::from)? else { return Ok(None) };
@@ -277,16 +335,16 @@ fn open_workday(store: &Store, owner: Uuid, now: OffsetDateTime) -> Result<Optio
     if now - workday.started_at <= LONGEST_WORKDAY {
         return Ok(Some(workday));
     }
-    let visits = store.visits(owner).map_err(Problem::from)?;
-    let last = visits.iter().filter(|v| v.visit.workday_id == workday.id).map(|v| v.visit.device_time).max();
-    let ended_at = last.unwrap_or(workday.started_at);
+    let ended_at = last_visit(store, owner, &workday)?.unwrap_or(workday.started_at);
     end(store, owner, workday, ended_at)?;
     Ok(None)
 }
 
 fn end(store: &Store, owner: Uuid, workday: WorkdayRecord, at: OffsetDateTime) -> Result<()> {
     // The clock may have been moved back during the day.
-    let ended_at = Some(at.max(workday.started_at));
+    let at = at.max(workday.started_at);
+    let ended_at = Some(at);
+    store.delete_positions_after(workday.id, at).map_err(Problem::from)?;
     let day = workday.started_at.date();
     Ok(store.save_workday(owner, day, &WorkdayRecord { ended_at, ..workday }).map_err(Problem::from)?)
 }
@@ -311,15 +369,12 @@ fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result
         }
         stops.push(Stop { point, late_since: is_late.then_some(planned.due_on), done });
     }
-    // Later visits replace earlier ones of the same point.
-    for visit in saved.iter().filter(|s| s.day == day || s.problem.is_some()) {
-        match stops.iter_mut().find(|s| s.point.id == visit.visit.point_id) {
+    // Later visits replace earlier ones of the same point, except one that needs a correction.
+    let today = saved.iter().filter(|s| s.day == day && s.problem.is_none());
+    for visit in today.chain(saved.iter().filter(|s| s.problem.is_some())) {
+        match stops.iter_mut().find(|s| s.point.id == visit.point.id) {
             Some(stop) => stop.done = Some(done(visit)),
-            None => {
-                if let Some(point) = point(visit.visit.point_id) {
-                    stops.push(Stop { point, late_since: None, done: Some(done(visit)) });
-                }
-            }
+            None => stops.push(Stop { point: visit.point.clone(), late_since: None, done: Some(done(visit)) }),
         }
     }
     stops.sort_by_key(|s| s.done.as_ref().is_some_and(|d| d.problem.is_none()));

@@ -22,8 +22,10 @@ pub async fn call<T: DeserializeOwned>(name: &str, args: &impl Serialize) -> Res
     serde_json::from_str(&text.as_string().unwrap_or_default()).map_err(|_| "storage".to_owned())
 }
 
-pub async fn scan() -> Option<String> {
-    ask("scan", &[]).await.ok()?.as_string()
+/// Nothing when the person goes back without scanning.
+pub async fn scan() -> Result<Option<String>, String> {
+    let answer = ask("scan", &[]).await;
+    answer.map(|text| text.as_string()).map_err(|_| "no_camera".to_owned())
 }
 
 pub async fn locate() -> Option<Location> {
@@ -38,10 +40,13 @@ pub async fn directions(latitude: f64, longitude: f64) {
 pub fn explain(code: &str) -> &'static str {
     match code {
         "offline" => "No hay conexión. Intenta cuando tengas señal.",
+        "no_camera" => "Permite usar la cámara en los ajustes del teléfono.",
         "not_a_pairing_code" => "Ese código no conecta teléfonos. Pídelo a quien administra tu organización.",
         "invalid_link" => "Ese código ya se usó o venció. Pide uno nuevo.",
         "not_a_point" => "Ese código no es de una ovitrampa de tu centro.",
         "not_a_bag" => "Ese código es de una ovitrampa. Escanea el de la bolsa.",
+        "correct_first" => "Este punto tiene una visita por corregir. Ábrela desde la lista.",
+        "already_visited" => "Este punto ya se visitó hoy.",
         "bag_used" => "Esa bolsa ya se usó. Usa otra.",
         "invalid_code_format" => "Ese código no es de una bolsa.",
         "no_workday" => "Primero inicia tu jornada.",

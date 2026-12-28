@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use aedes_domain::field::{Batch, Location, Rejected, Snapshot, TrackRecord, VisitRecord, WorkdayRecord};
+use aedes_domain::field::{Batch, FieldPoint, Location, Rejected, Snapshot, TrackRecord, VisitRecord, WorkdayRecord};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -16,6 +16,8 @@ create table record (
     -- The local day, to list what was done today.
     day text not null,
     body text not null,
+    -- The visited point, which may leave the plan while the visit still needs a correction.
+    point text,
     status text not null default 'waiting' check (status in ('waiting', 'sent', 'rejected')),
     problem text,
     -- Grows with each change, so an answer about an older version is ignored.
@@ -67,6 +69,9 @@ impl From<serde_json::Error> for StoreError {
     }
 }
 
+/// The last workday may still be open, so it is never deleted.
+const NOT_LAST_WORKDAY: &str = "id not in (select max(id) from record where kind = 'workday' group by owner)";
+
 type Result<T> = std::result::Result<T, StoreError>;
 
 /// Where this phone sends its records, and for whom.
@@ -79,6 +84,7 @@ pub struct Session {
 
 pub struct SavedVisit {
     pub visit: VisitRecord,
+    pub point: FieldPoint,
     pub day: String,
     pub problem: Option<String>,
 }
@@ -138,9 +144,11 @@ impl Store {
         self.set("session", session)
     }
 
-    /// Leaves only what the server does not have yet.
+    /// Leaves what the server does not have yet, and the last workday, which may still be open.
     pub fn forget_session(&mut self) -> Result<()> {
-        self.db.execute_batch("begin; delete from setting; delete from record where status = 'sent'; commit;")?;
+        self.db.execute_batch(&format!(
+            "begin; delete from setting; delete from record where status = 'sent' and {NOT_LAST_WORKDAY}; commit;"
+        ))?;
         Ok(())
     }
 
@@ -153,19 +161,34 @@ impl Store {
     }
 
     pub fn save_workday(&self, owner: Uuid, day: Date, workday: &WorkdayRecord) -> Result<()> {
-        self.save(owner, workday.id, "workday", &day.to_string(), &serde_json::to_string(workday)?)
+        self.save(owner, workday.id, "workday", &day.to_string(), &serde_json::to_string(workday)?, None)
     }
 
-    pub fn save_visit(&self, owner: Uuid, day: &str, visit: &VisitRecord) -> Result<()> {
-        self.save(owner, visit.id, "visit", day, &serde_json::to_string(visit)?)
-    }
-
-    fn save(&self, owner: Uuid, id: Uuid, kind: &str, day: &str, body: &str) -> Result<()> {
+    /// A workday the server already has, started with another phone.
+    pub fn adopt_workday(&self, owner: Uuid, workday: &WorkdayRecord) -> Result<()> {
         self.db.execute(
-            "insert into record (id, owner, kind, day, body) values (?1, ?2, ?3, ?4, ?5)
+            "insert or ignore into record (id, owner, kind, day, body, status) values (?1, ?2, 'workday', ?3, ?4, 'sent')",
+            params![
+                workday.id.to_string(),
+                owner.to_string(),
+                workday.started_at.date().to_string(),
+                serde_json::to_string(workday)?
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_visit(&self, owner: Uuid, day: &str, point: &FieldPoint, visit: &VisitRecord) -> Result<()> {
+        let point = serde_json::to_string(point)?;
+        self.save(owner, visit.id, "visit", day, &serde_json::to_string(visit)?, Some(&point))
+    }
+
+    fn save(&self, owner: Uuid, id: Uuid, kind: &str, day: &str, body: &str, point: Option<&str>) -> Result<()> {
+        self.db.execute(
+            "insert into record (id, owner, kind, day, body, point) values (?1, ?2, ?3, ?4, ?5, ?6)
              on conflict (id) do update
              set body = excluded.body, status = 'waiting', problem = null, version = version + 1",
-            params![id.to_string(), owner.to_string(), kind, day, body],
+            params![id.to_string(), owner.to_string(), kind, day, body, point],
         )?;
         Ok(())
     }
@@ -185,14 +208,19 @@ impl Store {
 
     /// Oldest first.
     pub fn visits(&self, owner: Uuid) -> Result<Vec<SavedVisit>> {
-        let mut statement = self
-            .db
-            .prepare_cached("select body, day, problem from record where owner = ?1 and kind = 'visit' order by id")?;
+        let mut statement = self.db.prepare_cached(
+            "select body, day, problem, point from record where owner = ?1 and kind = 'visit' order by id",
+        )?;
         let rows = statement
-            .query_map([owner.to_string()], |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([owner.to_string()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?, row.get::<_, String>(3)?))
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(body, day, problem)| Ok(SavedVisit { visit: serde_json::from_str(&body)?, day, problem }))
+            .map(|(body, day, problem, point)| {
+                let (visit, point) = (serde_json::from_str(&body)?, serde_json::from_str(&point)?);
+                Ok(SavedVisit { visit, point, day, problem })
+            })
             .collect()
     }
 
@@ -210,12 +238,26 @@ impl Store {
         Ok(())
     }
 
-    /// Workdays and visits that have not arrived, of one person or of everyone.
-    pub fn waiting(&self, owner: Option<Uuid>) -> Result<u32> {
-        let owner = owner.map(|id| id.to_string());
+    /// The route never goes past the end of its workday.
+    pub fn delete_positions_after(&self, workday: Uuid, at: OffsetDateTime) -> Result<()> {
+        // Same number of digits for every current date, so the text sorts like the number.
+        self.db.execute(
+            "delete from track where workday_id = ?1 and recorded_at > ?2",
+            params![workday.to_string(), at.unix_timestamp_nanos().to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// Everything the server does not have, of everyone who used this phone.
+    pub fn unsent(&self) -> Result<u32> {
+        Ok(self.db.query_row("select count(*) from record where status <> 'sent'", [], |row| row.get(0))?)
+    }
+
+    pub fn count(&self, owner: Uuid, status: &str) -> Result<u32> {
+        let owner = owner.to_string();
         Ok(self.db.query_row(
-            "select count(*) from record where status = 'waiting' and (?1 is null or owner = ?1)",
-            [owner],
+            "select count(*) from record where owner = ?1 and status = ?2",
+            [owner.as_str(), status],
             |row| row.get(0),
         )?)
     }
@@ -273,8 +315,7 @@ impl Store {
     pub fn prune(&self, today: Date) -> Result<()> {
         let limit = today.saturating_sub(time::Duration::days(KEPT_DAYS)).to_string();
         self.db.execute(
-            "delete from record where status = 'sent' and day < ?1
-             and id not in (select max(id) from record where kind = 'workday' group by owner)",
+            &format!("delete from record where status = 'sent' and day < ?1 and {NOT_LAST_WORKDAY}"),
             [limit],
         )?;
         Ok(())

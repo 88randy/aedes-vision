@@ -28,6 +28,18 @@ pub struct Today {
     pub stops: Vec<Stop>,
     /// Records that have not reached the server.
     pub waiting: u32,
+    /// Visits the server did not accept.
+    pub rejected: u32,
+    /// Only while the route has to be recorded.
+    pub route: Option<Route>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Route {
+    Recording,
+    /// The phone does not allow it, or its location is off.
+    Blocked,
 }
 
 /// A point to visit today, or visited today without a plan.

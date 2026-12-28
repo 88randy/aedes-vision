@@ -1,7 +1,7 @@
 //! What the phone and the server tell each other.
 
 use serde::{Deserialize, Serialize};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::text;
@@ -79,6 +79,9 @@ impl Pairing {
     }
 }
 
+/// Nobody works longer. Past this, the person forgot to end the workday.
+pub const LONGEST_WORKDAY: Duration = Duration::hours(16);
+
 /// Labels created at once.
 pub const MAX_LABELS: u16 = 500;
 
@@ -113,6 +116,8 @@ pub struct Snapshot {
     pub location_mode: LocationMode,
     pub points: Vec<FieldPoint>,
     pub visits: Vec<PlannedVisit>,
+    /// Started with another phone, so this one can end it.
+    pub open_workday: Option<WorkdayRecord>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -99,12 +99,8 @@
   display: none !important;
 }
 
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.phone footer p:empty {
+  display: none;
 }
 
 /* Moves because it is happening now. */
@@ -132,4 +128,23 @@
   .live span {
     animation: none;
   }
+}
+
+/* The camera is behind the page. */
+.scanning,
+.scanning body {
+  background: transparent;
+}
+
+.scanning .phone {
+  visibility: hidden;
+}
+
+.cancel-scan {
+  position: fixed;
+  inset: auto 20px calc(16px + env(safe-area-inset-bottom));
+  min-height: 60px;
+  font-weight: 600;
+  background: var(--surface);
+  border-radius: var(--radius);
 }

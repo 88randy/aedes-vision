@@ -17,6 +17,51 @@ declare global {
 
 const invoke = window.__TAURI__?.core.invoke;
 
+const scanner = "plugin:barcode-scanner|";
+
+/** The camera shows behind the page, which only keeps a way out. */
+async function scan(invoke: Invoke): Promise<string | null> {
+  const { camera } = await invoke<{ camera: string }>(
+    `${scanner}request_permissions`,
+  );
+  if (camera !== "granted") throw "no_camera";
+  const page = document.documentElement;
+  const cancel = document.createElement("button");
+  cancel.className = "cancel-scan";
+  cancel.textContent = "Cancelar";
+  cancel.onclick = () => history.back();
+  // The back button of the phone only leaves the camera, not the screen under it.
+  const back = Promise.withResolvers<void>();
+  const leave = (event: PopStateEvent) => {
+    event.stopImmediatePropagation();
+    back.resolve();
+  };
+  history.pushState("scan", "");
+  addEventListener("popstate", leave, { capture: true, once: true });
+  page.classList.add("scanning");
+  document.body.append(cancel);
+  let left = false;
+  back.promise.then(() => {
+    left = true;
+    return invoke(`${scanner}cancel`);
+  });
+  try {
+    const options = { formats: ["QR_CODE"], windowed: true };
+    const found = await invoke<{ content: string }>(`${scanner}scan`, options);
+    return left ? null : found.content;
+  } catch {
+    if (left) return null;
+    throw "no_camera";
+  } finally {
+    if (!left) {
+      history.back();
+      await back.promise;
+    }
+    cancel.remove();
+    page.classList.remove("scanning");
+  }
+}
+
 const phone = {
   /** Asks the application. Fails with the code of the problem. */
   async call(name: string, args: string): Promise<string> {
@@ -32,7 +77,7 @@ const phone = {
 
   /** The text of a QR code, or nothing when the person goes back. */
   async scan(): Promise<string | null> {
-    return invoke ? invoke("scan") : prompt("Código");
+    return invoke ? scan(invoke) : prompt("Código");
   },
 
   /** Where the phone is, or nothing when it cannot be known soon. */

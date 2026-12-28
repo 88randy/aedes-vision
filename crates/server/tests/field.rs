@@ -162,6 +162,25 @@ async fn the_route_is_only_kept_when_allowed_and_during_the_workday(pool: PgPool
     assert_eq!(s.phone.get("/api/field/snapshot").await.read::<Snapshot>().location_mode, LocationMode::Full);
     s.sync(body).await;
     assert_eq!(total(&pool, "track_point").await, 1, "before starting and after ending are left out");
+
+    // A forgotten workday ends later, at its last visit: the route after it is deleted.
+    let forgotten = Uuid::now_v7();
+    let track = |minutes: i64| json!({ "workday_id": forgotten, "recorded_at": at(minutes), "location": place });
+    let visit = s.visit(forgotten, "B-1");
+    assert!(s.sync(batch(vec![workday(forgotten)], vec![visit], vec![track(-40), track(-5)])).await.is_empty());
+    assert_eq!(total(&pool, "track_point").await, 3);
+    let mut ended = workday(forgotten);
+    ended["ended_at"] = json!(at(-50));
+    s.sync(batch(vec![ended], vec![], vec![])).await;
+    assert_eq!(total(&pool, "track_point").await, 2);
+    let at_visit: bool = sqlx::query_scalar(
+        "select w.ended_at = v.device_time from workday w join visit v on v.workday_id = w.id where w.id = $1",
+    )
+    .bind(forgotten)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(at_visit, "it never ends before a visit made with another phone");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -182,6 +201,9 @@ async fn the_snapshot_has_the_plan_and_knows_what_is_done(pool: PgPool) {
     assert!(s.sync(batch(vec![workday(day)], vec![visit], vec![])).await.is_empty());
     let snapshot: Snapshot = s.phone.get("/api/field/snapshot").await.read();
     assert_eq!(snapshot.visits.iter().map(|v| v.is_done).collect::<Vec<_>>(), [true, false, false]);
+
+    sqlx::query("update center set is_active = false").execute(&pool).await.unwrap();
+    assert!(s.phone.get("/api/field/snapshot").await.read::<Snapshot>().points.is_empty(), "a closed center");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -234,6 +256,8 @@ async fn a_replacement_phone_finishes_the_workday(pool: PgPool) {
     let day = Uuid::now_v7();
     assert!(s.sync(batch(vec![workday(day)], vec![], vec![])).await.is_empty());
     (s.phone, s.device) = connect(&pool, &mut s.boss, s.person, "visits").await;
+    let snapshot: Snapshot = s.phone.get("/api/field/snapshot").await.read();
+    assert_eq!(snapshot.open_workday.unwrap().id, day);
     let visit = s.visit(day, "B-1");
     assert!(s.sync(batch(vec![workday(day)], vec![visit], vec![])).await.is_empty());
 }

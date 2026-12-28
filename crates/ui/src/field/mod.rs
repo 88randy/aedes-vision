@@ -88,6 +88,13 @@ impl Shared {
         let _ = window().history().map(|h| h.back());
     }
 
+    /// After saving, unless the person already left with the back button of the phone.
+    fn finish(self) {
+        if !matches!(self.screen.get_untracked(), Screen::Home) {
+            self.back();
+        }
+    }
+
     fn start_workday(self) {
         self.run(async { call("start_workday", &json!({ "today": dates::today() })).await });
     }
@@ -156,7 +163,7 @@ fn Connect(waiting: u32) -> impl IntoView {
     let shared = shared();
     let scan = move |_| {
         shared.run(async {
-            match bridge::scan().await {
+            match bridge::scan().await? {
                 Some(text) => call("connect", &text).await,
                 None => Ok(()),
             }
@@ -185,7 +192,7 @@ fn EndWorkday(left: usize) -> impl IntoView {
     let end = move |_| {
         shared.run(async move {
             call::<()>("end_workday", &()).await?;
-            shared.back();
+            shared.finish();
             Ok(())
         });
     };

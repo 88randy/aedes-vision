@@ -1,8 +1,8 @@
 //! What a phone downloads to work without signal, and what it sends when signal returns.
 
 use aedes_domain::field::{
-    Batch, BatchReport, FieldPoint, LocationMode, MAX_BATCH, Outcome, PlannedVisit, Rejected, Snapshot, TrackRecord,
-    VisitRecord, WorkdayRecord,
+    Batch, BatchReport, FieldPoint, LONGEST_WORKDAY, LocationMode, MAX_BATCH, Outcome, PlannedVisit, Rejected,
+    Snapshot, TrackRecord, VisitRecord, WorkdayRecord,
 };
 use axum::{
     Json, Router,
@@ -40,7 +40,8 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     let points: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
         "select p.id, p.code, p.name, p.latitude, p.longitude
          from sampling_point p join membership_center mc on mc.center_id = p.center_id and mc.membership_id = $1
-         where p.is_active order by p.code",
+              join center c on c.id = p.center_id
+         where p.is_active and c.is_active order by p.code",
     )
     .bind(device.membership)
     .fetch_all(&mut *tx)
@@ -57,9 +58,19 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .bind(device.membership)
     .fetch_all(&mut *tx)
     .await?;
+    let open_workday: Option<(Uuid, OffsetDateTime)> = sqlx::query_as(
+        "select id, started_at from workday
+         where membership_id = $1 and ended_at is null and started_at > now() - make_interval(secs => $2)
+         order by started_at desc limit 1",
+    )
+    .bind(device.membership)
+    .bind(LONGEST_WORKDAY.as_seconds_f64())
+    .fetch_optional(&mut *tx)
+    .await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(Snapshot {
+        open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,
         location_mode: device.location_mode,
@@ -135,7 +146,11 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
     let saved = sqlx::query(
         "insert into workday (id, organization_id, device_id, membership_id, started_at, ended_at)
          values ($1, $2, $3, $4, $5, $6)
-         on conflict (id) do update set ended_at = coalesce(workday.ended_at, excluded.ended_at)
+         on conflict (id) do update
+         -- A phone that did not make every visit cannot know which was the last one.
+         set ended_at = coalesce(workday.ended_at, greatest(excluded.ended_at,
+             case when excluded.ended_at is not null
+                  then (select max(device_time) from visit where workday_id = excluded.id) end))
          where workday.membership_id = excluded.membership_id",
     )
     .bind(workday.id)
@@ -144,10 +159,20 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
     .bind(device.membership)
     .bind(workday.started_at)
     .bind(workday.ended_at)
-    .execute(conn)
+    .execute(&mut *conn)
     .await;
     match saved {
-        Ok(done) if done.rows_affected() == 1 => Ok(()),
+        Ok(done) if done.rows_affected() == 1 => {
+            // The person was no longer working, even if the phone kept recording.
+            sqlx::query(
+                "delete from track_point t using workday w
+                 where w.id = $1 and t.workday_id = w.id and t.recorded_at > w.ended_at",
+            )
+            .bind(workday.id)
+            .execute(conn)
+            .await?;
+            Ok(())
+        }
         Ok(_) => Err(ApiError::Conflict("id_taken")),
         // The identifier belongs to another organization, which the policy does not let us see.
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501") => Err(ApiError::Conflict("id_taken")),

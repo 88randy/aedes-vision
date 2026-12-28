@@ -1,8 +1,9 @@
 use aedes_domain::{
-    field::{FieldPoint, LocationMode, Outcome},
-    phone::{Done, Stop, Today},
+    field::Outcome,
+    phone::{Done, Route, Stop, Today},
 };
 use leptos::{prelude::*, task::spawn_local};
+use serde_json::json;
 
 use super::{
     Problem, Screen,
@@ -23,9 +24,9 @@ pub fn Home(today: Today) -> impl IntoView {
     let left = today.stops.iter().filter(|s| s.done.is_none()).count();
     let scan = move |_| {
         shared.run(async move {
-            let Some(text) = bridge::scan().await else { return Ok(()) };
-            let point: FieldPoint = call("find_point", &text).await?;
-            shared.open(Screen::Visit(Stop { point, late_since: None, done: None }));
+            let Some(text) = bridge::scan().await? else { return Ok(()) };
+            let stop: Stop = call("find_point", &json!({ "today": dates::today(), "code": text })).await?;
+            shared.open(Screen::Visit(stop));
             Ok(())
         });
     };
@@ -52,8 +53,19 @@ pub fn Home(today: Today) -> impl IntoView {
         0 => "Terminaste tus visitas".to_owned(),
         n => count(n, "visita por hacer", "visitas por hacer"),
     };
-    let recording = working && today.location_mode == LocationMode::Full;
+    let route = today.route.map(|route| match route {
+        Route::Recording => {
+            view! { <p class="live"><span aria-hidden="true"></span>"Se registra tu recorrido"</p> }.into_any()
+        }
+        Route::Blocked => view! {
+            <p class="problem">"No se registra tu recorrido. Permite la ubicación en los ajustes del teléfono."</p>
+        }
+        .into_any(),
+    });
     let waiting = match today.waiting {
+        0 if today.rejected > 0 => {
+            format!("{} por corregir", count(today.rejected as usize, "registro", "registros"))
+        }
         0 => "Todo está enviado".to_owned(),
         n => format!("{} por enviar", count(n as usize, "registro", "registros")),
     };
@@ -69,8 +81,7 @@ pub fn Home(today: Today) -> impl IntoView {
                         }
                     })}
             </header>
-            {recording
-                .then(|| view! { <p class="live"><span aria-hidden="true"></span>"Se registra tu recorrido"</p> })}
+            {route}
             <div class="title">
                 <h1>{title}</h1>
                 {has_stops

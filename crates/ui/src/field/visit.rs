@@ -15,6 +15,9 @@ use super::{
 };
 use crate::dates;
 
+/// A position older than this may be from another place.
+const RECENT_MS: f64 = 60_000.0;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Result {
     Collected,
@@ -92,14 +95,13 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
     let bag = RwSignal::new(String::new());
     let typing = RwSignal::new(false);
 
-    // Looking for the position starts now, so saving does not have to wait for it.
-    let place = RwSignal::new(None::<Location>);
-    let looking = RwSignal::new(corrects.is_none());
+    // Looking for the position starts now, so saving rarely has to wait for it.
+    let place = RwSignal::new(None::<(Location, f64)>);
+    let looking = RwSignal::new(false);
     if corrects.is_none() {
         spawn_local(async move {
             let found = bridge::locate().await;
-            place.try_set(found);
-            looking.try_set(false);
+            place.try_set(found.map(|found| (found, js_sys::Date::now())));
         });
     }
 
@@ -116,18 +118,36 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
     let scan = move |_| {
         shared.problem.set("");
         spawn_local(async move {
-            if let Some(code) = bridge::scan().await {
-                bag.try_set(code.trim().to_uppercase());
+            match bridge::scan().await {
+                Ok(Some(code)) => _ = bag.try_set(code.trim().to_uppercase()),
+                Ok(None) => {}
+                Err(code) => {
+                    shared.problem.set(explain(&code));
+                    typing.try_set(true);
+                }
             }
         });
     };
     let save = move |_| {
         let Some(outcome) = outcome() else { return };
-        let visit = SaveVisit { point_id, corrects, outcome, location: place.get_untracked() };
         shared.run(async move {
+            // The form may have been opened before walking to the point.
+            let recent = place.try_get_untracked().flatten().filter(|(_, at)| js_sys::Date::now() - at < RECENT_MS);
+            let location = match recent {
+                Some((location, _)) => Some(location),
+                None if corrects.is_some() => None,
+                None => {
+                    looking.try_set(true);
+                    let found = bridge::locate().await;
+                    looking.try_set(false);
+                    found
+                }
+            };
+            let visit = SaveVisit { point_id, corrects, outcome, location };
             call::<()>("save_visit", &json!({ "today": dates::today(), "visit": visit })).await?;
-            shared.back();
-            shared.notice.set("Visita guardada");
+            shared.finish();
+            let located = location.is_some() || corrects.is_some();
+            shared.notice.set(if located { "Visita guardada" } else { "Visita guardada sin ubicación" });
             Ok(())
         });
     };
@@ -165,6 +185,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
         </Show>
         <footer>
             <Problem />
+            <p role="status">{move || looking.get().then_some("Buscando tu ubicación")}</p>
             <Show
                 when=needs_bag
                 fallback=move || {
@@ -180,8 +201,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
                     <button class="quiet" on:click=move |_| typing.set(true)>"Escribir el código"</button>
                 </Show>
             </Show>
-            <button class="quiet" on:click=move |_| shared.back()>"Volver"</button>
+            <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
         </footer>
-        <Show when=move || looking.get()><span class="sr">"Buscando ubicación"</span></Show>
     }
 }

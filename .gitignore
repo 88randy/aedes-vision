@@ -8,3 +8,4 @@ node_modules
 /crates/mobile/gen/android/.gradle
 /crates/ui/assets/map/
 /crates/ui/assets/phone/
+/crates/mobile/gen/schemas/

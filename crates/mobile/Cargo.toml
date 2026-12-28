@@ -1,0 +1,27 @@
+[package]
+name = "aedes-mobile"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "aedes_mobile"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+aedes-domain = { version = "0.1.0", path = "../domain" }
+aedes-field = { version = "0.1.0", path = "../field" }
+base64 = "0.22"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-barcode-scanner = "2.5.3"
+time = "0.3.55"
+
+# The Tauri entry point needs unsafe code, so this crate cannot use the workspace lints.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"

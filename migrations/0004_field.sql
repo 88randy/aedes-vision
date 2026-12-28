@@ -99,6 +99,8 @@ end $$;
 grant select, insert on device, workday, visit, track_point to aedes_app;
 grant update (location_mode, token_hash, connected_at, last_seen_at, revoked_at) on device to aedes_app;
 grant update (ended_at) on workday to aedes_app;
+-- A route is deleted when it goes past its workday or gets old. Nothing else is ever deleted.
+grant delete on track_point to aedes_app;
 
 -- Lookups before knowing which organization is asking, like the ones for people.
 

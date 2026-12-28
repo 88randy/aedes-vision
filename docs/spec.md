@@ -21,7 +21,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 
 1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The browser reads the file, the server checks each row, and all rows are saved or none. People join through a one-time link that the admin sends, and recover their account the same way.
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
-3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count.
+3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving opens the next bag.
 5. **Results.** Dashboard by center and epidemiological week: positive ovitraps, eggs per positive ovitrap, visit completion, and a map. Every number opens the records behind it.
 
@@ -42,7 +42,8 @@ Cargo workspace:
 | `domain` | Types, validation and rules. No I/O. Shared by all the others |
 | `server` | Axum API, SQLx, authentication, jobs. Serves the web app      |
 | `ui`     | Leptos components and screens for web and phone               |
-| `mobile` | Tauri Android shell, encrypted SQLite, sync, camera, location |
+| `field`  | What the phone does without signal: encrypted SQLite and sync |
+| `mobile` | Tauri Android shell: camera, location, Keystore               |
 
 Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScript module. Map tiles come from a self-hosted OpenStreetMap extract, so the phone can keep its area offline.
 
@@ -70,11 +71,11 @@ One database. Every business table has `organization_id` and a forced row-level 
 
 ## Offline sync
 
-The phone saves locally first and the interface never waits for the network. An outbox sends batches; the server applies each record once by UUID and answers per record. A rejected record stays visible with its reason. Photos upload separately and can resume.
+The phone saves locally first and the interface never waits for the network. An outbox sends batches; the server applies each record once by UUID and answers per record. A rejected record stays visible with its reason and can be corrected. Records belong to the person, not to the phone, so a replacement phone finishes sending them. An admin connects a phone with a QR code that works once, for 15 minutes. Photos upload separately and can resume.
 
 ## Location
 
-The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service. Route data has a retention period set by the organization.
+The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a visit, and the server deletes anything recorded after the end of the workday. Route data has a retention period set by the organization.
 
 ## Milestones
 
