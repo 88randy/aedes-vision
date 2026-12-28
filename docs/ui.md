@@ -14,6 +14,8 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 ## Layout
 
 - Every page has the same width and the same left edge. Align everything exactly. The map editor, the photo count and the live map use the whole window, because there the picture is the work.
+- Sections live in a side bar with an icon each. On a narrow screen they move to the top.
+- A row that opens something ends in an arrow.
 - Prefer space over borders. No colored left borders.
 - Three font sizes per view at most.
 - Reserve space for content that loads. Use one skeleton, shaped like the result.
@@ -21,6 +23,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 
 ## Color and icons
 
+- Blue is the only brand color. `--action` is for what can be pressed and for what is chosen.
 - Color only carries meaning, and always with text or an icon. No gradients or glows.
 - Badges are for exceptions, not for every row.
 - A pulsing dot means it is happening now.

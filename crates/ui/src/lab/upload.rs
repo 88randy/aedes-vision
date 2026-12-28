@@ -87,11 +87,11 @@ pub fn AddPhoto(visit: Uuid, photo: RwSignal<Option<Photo>>) -> impl IntoView {
             </strong>
             <p class="soft">"JPG, PNG o WebP. Hasta 25 MB."</p>
             <div class="offers" inert=move || is_busy.get()>
-                <label class="pick">
+                <label class="offer">
                     <input type="file" accept=FORMATS on:change=choose />
                     <span>"Elegir archivo"</span>
                 </label>
-                <label class="pick camera">
+                <label class="offer camera">
                     <input type="file" accept=FORMATS capture="environment" on:change=choose />
                     <span>"Tomar foto"</span>
                 </label>

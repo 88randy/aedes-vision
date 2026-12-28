@@ -17,6 +17,7 @@ use wasm_bindgen::JsCast;
 use crate::{
     dates,
     parts::{CenterChoice, Icon, Remote, count, remote, work},
+    points,
 };
 
 type Place = (f64, f64);
@@ -113,11 +114,14 @@ struct Scene {
     is_replay: bool,
     /// The map keeps this person in sight.
     follow: Option<String>,
+    /// What the map shows while there is nobody on it.
+    area: Vec<Place>,
 }
 
 #[component]
 pub fn Live() -> impl IntoView {
     let work = work();
+    let points = points::load();
     let on = RwSignal::new(dates::today().to_string());
     let open = RwSignal::new(None::<Uuid>);
     let days: Remote<Vec<WorkdaySummary>> = remote(work.state, move || {
@@ -179,8 +183,15 @@ pub fn Live() -> impl IntoView {
             let people: Vec<Person> =
                 known.get().iter().filter_map(|day| person(day, clock.get(), day.last?.place)).collect();
             // While its route arrives, the chosen person stays on the map.
-            let frame = open.get().map_or_else(|| format!("{} {}", on.get(), people.len()), |id| format!("wait {id}"));
-            return Scene { people, frame, ..Scene::default() };
+            let area: Vec<Place> = if people.is_empty() {
+                points.value().iter().flatten().filter(|p| p.is_active).map(|p| (p.latitude, p.longitude)).collect()
+            } else {
+                Vec::new()
+            };
+            let frame = open
+                .get()
+                .map_or_else(|| format!("{} {} {}", on.get(), people.len(), area.len()), |id| format!("wait {id}"));
+            return Scene { people, area, frame, ..Scene::default() };
         };
         trip.scene(&day, &way, clock.get())
     });
@@ -285,6 +296,7 @@ impl Trip {
             frame: format!("{} {}", day.id, self.framed.get()),
             is_replay: moment.is_some(),
             follow: (day.is_open || moment.is_some()).then(|| day.id.to_string()),
+            area: Vec::new(),
         }
     }
 }

@@ -117,6 +117,14 @@ test("an admin prepares a center, invites field staff and plans the week", async
   await page.getByText("Sin visita", { exact: true }).nth(2).waitFor();
   await page.getByLabel("Solo sin visita").check();
   await page.getByText("3 puntos", { exact: true }).waitFor();
+  // A point is a row to choose, not something that looks like a button.
+  expect(
+    await page
+      .getByText("Escuela primaria", { exact: true })
+      .evaluate(
+        (name) => getComputedStyle(name.parentElement!).backgroundColor,
+      ),
+  ).toBe("rgba(0, 0, 0, 0)");
   await shot(page, "m2-visits");
   await page.setViewportSize({ width: 375, height: 800 });
   await page.getByRole("checkbox", { name: "Elegir todos" }).check();
