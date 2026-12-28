@@ -9,3 +9,6 @@ node_modules
 /crates/ui/assets/map/
 /crates/ui/assets/phone/
 /crates/mobile/gen/schemas/
+/deploy/*.env
+/deploy/files
+/deploy/version

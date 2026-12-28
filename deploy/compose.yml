@@ -1,0 +1,40 @@
+# Production, on one machine. PostgreSQL and the photos live outside, so this machine can be replaced.
+
+name: aedes-vision
+
+services:
+  server:
+    image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
+    restart: unless-stopped
+    env_file: server.env
+    volumes: ["./files:/files:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # A photo of 50 megapixels needs about 400 MB while it is drawn again.
+    mem_limit: 1g
+    logging: &logging
+      options: { max-size: 20m, max-file: "5" }
+
+  # Only this one can change the structure of the database, and it runs once in each deployment.
+  owner:
+    image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
+    profiles: [owner]
+    env_file: owner.env
+    command: migrate
+    read_only: true
+    cap_drop: [ALL]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment: { SITE: "${SITE:?}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on: [server]
+    logging: *logging
+
+volumes:
+  certificates:

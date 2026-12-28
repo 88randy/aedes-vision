@@ -1,0 +1,38 @@
+name: Android tools
+description: Everything needed to build the phone app.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+        cache: gradle
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: android-${{ hashFiles('Cargo.lock') }}
+        restore-keys: android-
+    - run: npm install --global bun@1.4.5
+      shell: bash
+    - run: bun install --frozen-lockfile
+      shell: bash
+    - name: Install Trunk and Tauri
+      run: |
+        curl -fsSL -o trunk.tgz https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz
+        echo "755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797  trunk.tgz" | sha256sum --check
+        curl -fsSL -o tauri.tgz https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-unknown-linux-gnu.tgz
+        echo "a7ce5f42f83c7c6d943b64497969a36d496ca7a10f5be1c4e231e4c29684a245  tauri.tgz" | sha256sum --check
+        tar xzf trunk.tgz -C ~/.cargo/bin trunk
+        tar xzf tauri.tgz -C ~/.cargo/bin
+      shell: bash
+    - name: Install the Android NDK
+      run: |
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "platforms;android-37.0" > /dev/null
+        echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+        # OpenSSL looks for the old name of this tool.
+        echo "RANLIB_aarch64_linux_android=$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib" >> "$GITHUB_ENV"
+      shell: bash

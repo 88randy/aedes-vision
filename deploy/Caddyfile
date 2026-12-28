@@ -1,0 +1,7 @@
+{$SITE} {
+	encode zstd gzip
+	reverse_proxy server:8080 {
+		# While the new version starts, people wait instead of seeing an error.
+		lb_try_duration 20s
+	}
+}

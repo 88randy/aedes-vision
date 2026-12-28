@@ -25,6 +25,18 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Without the key, the release comes out unsigned and phones do not install it.
+    val keystore = System.getenv("ANDROID_KEYSTORE")
+    signingConfigs {
+        if (!keystore.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = "aedes-vision"
+                keyPassword = storePassword
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -39,6 +51,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                enable = true
             }
@@ -69,12 +82,8 @@ rust {
     rootDirRel = "../../../"
 }
 
-// The reader travels inside the app. The other one downloads its model, and the field has no signal.
-configurations.all {
-    exclude("com.google.android.gms", "play-services-mlkit-barcode-scanning")
-}
-
 dependencies {
+    // Brings the model of the scanner. Without this line the phone downloads it, and the field has no signal.
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")

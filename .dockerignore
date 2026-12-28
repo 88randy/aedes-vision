@@ -1,0 +1,13 @@
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+crates/mobile/gen
+!migrations
+!web
+!package.json
+!bun.lock
+!tsconfig.json
+crates/ui/assets/map
+crates/ui/assets/phone

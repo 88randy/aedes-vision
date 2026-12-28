@@ -2,12 +2,17 @@ use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Durati
 
 use aedes_server::{App, admin, cleaning, db, photos::Photos, router, web};
 use sqlx::postgres::PgPoolOptions;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
 use tracing_subscriber::EnvFilter;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
 const USAGE: &str = "usage:
   aedes-server serve
+  aedes-server health                                         (whether the server here answers)
   aedes-server migrate
   aedes-server create-admin <organization> <email> <name>   (password on standard input)
   aedes-server reset-password <email>                         (password on standard input)";
@@ -20,6 +25,7 @@ async fn main() -> Outcome {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["serve"] => serve().await,
+        ["health"] => health().await,
         ["migrate"] => migrate().await,
         ["create-admin", organization, email, name] => create_admin(organization, email, name).await,
         ["reset-password", email] => {
@@ -74,7 +80,7 @@ async fn serve() -> Outcome {
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     let files = env::var("FILES_DIR").ok().filter(|directory| !directory.is_empty());
     tokio::spawn(cleaning::keep_clean(app.clone()));
-    let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
+    let address = listen();
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "listening");
     axum::serve(
@@ -84,6 +90,24 @@ async fn serve() -> Outcome {
     .with_graceful_shutdown(stop_requested())
     .await?;
     Ok(())
+}
+
+fn listen() -> String {
+    env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned())
+}
+
+/// For the container, which has no other program that could ask.
+async fn health() -> Outcome {
+    let port = listen().rsplit(':').next().unwrap_or_default().parse::<u16>()?;
+    let ask = async {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
+        stream.write_all(b"GET /health HTTP/1.0\r\n\r\n").await?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await?;
+        Ok::<_, std::io::Error>(answer)
+    };
+    let answer = tokio::time::timeout(Duration::from_secs(5), ask).await??;
+    if answer.split(' ').nth(1) == Some("200") { Ok(()) } else { Err("the server is not healthy".into()) }
 }
 
 async fn stop_requested() {
