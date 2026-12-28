@@ -632,3 +632,74 @@ input:disabled {
     flex-basis: 100%;
   }
 }
+
+/* Labels */
+
+.narrow {
+  max-width: 360px;
+}
+
+.qr.large {
+  width: 100%;
+  max-width: 320px;
+}
+
+.labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.labels li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: #12201c;
+  background: #ffffff;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.labels svg {
+  flex: none;
+  width: 80px;
+}
+
+.labels strong {
+  font-size: var(--body);
+}
+
+@media print {
+  .bar,
+  .no-print,
+  .title {
+    display: none !important;
+  }
+
+  :root {
+    background: #ffffff;
+  }
+
+  main.page {
+    width: 100%;
+    padding: 0;
+  }
+
+  .labels {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+
+  /* The dashed line is where to cut. */
+  .labels li {
+    height: 32mm;
+    border: 1px dashed #81908a;
+    border-radius: 0;
+    break-inside: avoid;
+  }
+
+  .labels svg {
+    width: 24mm;
+  }
+}

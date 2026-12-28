@@ -1,6 +1,6 @@
 //! Dates the way people here write them.
 
-use time::{Date, Duration, Month};
+use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
 
 const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DAYS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
@@ -29,6 +29,13 @@ pub fn week(monday: Date) -> String {
 
 pub fn monday(date: Date) -> Date {
     date - Duration::days(i64::from(date.weekday().number_days_from_monday()))
+}
+
+/// `mar 29 dic, 14:05`, in the time zone of this device.
+pub fn moment(at: OffsetDateTime) -> String {
+    let behind = js_sys::Date::new_0().get_timezone_offset() as i32;
+    let at = at.to_offset(UtcOffset::from_whole_seconds(-behind * 60).unwrap_or(UtcOffset::UTC));
+    format!("{}, {}:{:02}", day(at.date()), at.hour(), at.minute())
 }
 
 /// Reads the value of a date input.

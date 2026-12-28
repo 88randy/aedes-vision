@@ -53,6 +53,7 @@ pub fn explain(code: &str) -> &'static str {
         "unreadable_file" => "No se pudo leer el archivo. Guárdalo como Excel o CSV.",
         "missing_columns" => "Faltan columnas. Necesita código, nombre, latitud y longitud.",
         "too_many_rows" => "El archivo tiene más de 5,000 filas. Divídelo.",
+        "invalid_count" => "Escribe una cantidad de 1 a 500.",
         "invalid_date" => "Elige una fecha de hoy en adelante, dentro de un año.",
         "unknown_person" => "Esa persona ya no trabaja en este centro. Elige a otra.",
         "unknown_point" => "Un punto ya no está activo. Actualiza la página.",

@@ -8,6 +8,8 @@ const binary = `${import.meta.dir}/../target/debug/aedes-server`;
 
 export const PASSWORD = "una frase larga de prueba";
 
+export const freePort = () => 20000 + Math.floor(Math.random() * 20000);
+
 export async function startServer() {
   const name = `aedes_e2e_${crypto.randomUUID().replaceAll("-", "")}`;
   const login = `${name}_app`;
@@ -27,32 +29,35 @@ export async function startServer() {
   appUrl.username = login;
   appUrl.password = secret;
 
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = Bun.spawn([binary, "serve"], {
-    env: {
-      ...process.env,
-      DATABASE_URL: appUrl.href,
-      SECRET_KEY: "07".repeat(32),
-      SECURE_COOKIES: "false",
-      WEB_DIR: `${import.meta.dir}/../dist`,
-      LISTEN: `127.0.0.1:${port}`,
-    },
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  const port = freePort();
   const url = `http://127.0.0.1:${port}`;
-  for (let tries = 0; ; tries++) {
-    if (
-      await fetch(`${url}/health`).then(
-        (r) => r.ok,
-        () => false,
+  const start = async () => {
+    const child = Bun.spawn([binary, "serve"], {
+      env: {
+        ...process.env,
+        DATABASE_URL: appUrl.href,
+        SECRET_KEY: "07".repeat(32),
+        SECURE_COOKIES: "false",
+        WEB_DIR: `${import.meta.dir}/../dist`,
+        LISTEN: `127.0.0.1:${port}`,
+      },
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    for (let tries = 0; ; tries++) {
+      if (
+        await fetch(`${url}/health`).then(
+          (r) => r.ok,
+          () => false,
+        )
       )
-    )
-      break;
-    if (tries > 100 || child.exitCode !== null)
-      throw new Error("the server did not start");
-    await Bun.sleep(50);
-  }
+        return child;
+      if (tries > 100 || child.exitCode !== null)
+        throw new Error("the server did not start");
+      await Bun.sleep(50);
+    }
+  };
+  let child = await start();
 
   const db = new SQL(ownerUrl.href);
   return {
@@ -65,6 +70,14 @@ export async function startServer() {
           .env(env)
           .text();
       return id.trim();
+    },
+    /** No one can reach the server until it resumes. */
+    async pause() {
+      child.kill();
+      await child.exited;
+    },
+    async resume() {
+      child = await start();
     },
     async stop() {
       child.kill();

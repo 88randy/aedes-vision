@@ -1,8 +1,11 @@
 /target
 /dist
+/dist-field
 node_modules
 .env
 *.jks
 *.keystore
 /crates/mobile/gen/android/.gradle
 /crates/ui/assets/map/
+/crates/ui/assets/phone/
+/crates/mobile/gen/schemas/

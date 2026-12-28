@@ -1,0 +1,353 @@
+#![allow(clippy::unwrap_used)]
+
+use std::{path::PathBuf, sync::Arc};
+
+use aedes_domain::field::{Batch, BatchReport, Connected, FieldPoint, PlannedVisit, Rejected};
+use time::macros::{date, datetime};
+
+use super::*;
+
+const TODAY: Date = date!(2027 - 01 - 05);
+const NOW: OffsetDateTime = datetime!(2027-01-05 15:00 UTC);
+
+/// A server that answers what the test says.
+#[derive(Default)]
+struct Fake {
+    person: Mutex<Uuid>,
+    offline: Mutex<bool>,
+    revoked: Mutex<bool>,
+    mode_full: Mutex<bool>,
+    reject: Mutex<Vec<Rejected>>,
+    received: Mutex<Vec<Batch>>,
+    points: Vec<FieldPoint>,
+    visits: Vec<PlannedVisit>,
+    open_workday: Mutex<Option<WorkdayRecord>>,
+    /// Runs while the batch travels.
+    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Fake {
+    fn answer<T>(&self, value: T) -> std::result::Result<T, RemoteError> {
+        if *self.offline.lock().unwrap() {
+            Err(RemoteError::Offline)
+        } else if *self.revoked.lock().unwrap() {
+            Err(RemoteError::Code("unauthenticated".into()))
+        } else {
+            Ok(value)
+        }
+    }
+}
+
+impl Remote for Arc<Fake> {
+    fn connect(&self, _: &str, _: &str) -> std::result::Result<Connected, RemoteError> {
+        self.answer(Connected { token: "t".into(), person_id: *self.person.lock().unwrap() })
+    }
+
+    fn snapshot(&self, _: &Session) -> std::result::Result<Snapshot, RemoteError> {
+        self.answer(Snapshot {
+            organization: "Norte".into(),
+            person_name: "Leo".into(),
+            location_mode: if *self.mode_full.lock().unwrap() { LocationMode::Full } else { LocationMode::Visits },
+            points: self.points.clone(),
+            visits: self.visits.clone(),
+            open_workday: self.open_workday.lock().unwrap().clone(),
+        })
+    }
+
+    fn sync(&self, _: &Session, batch: &Batch) -> std::result::Result<BatchReport, RemoteError> {
+        if let Some(run) = self.meanwhile.lock().unwrap().take() {
+            run();
+        }
+        self.answer(())?;
+        self.received.lock().unwrap().push(batch.clone());
+        Ok(BatchReport { rejected: self.reject.lock().unwrap().clone() })
+    }
+}
+
+struct Setup {
+    path: PathBuf,
+    server: Arc<Fake>,
+    field: Arc<Field<Arc<Fake>>>,
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.path.parent().unwrap());
+    }
+}
+
+fn pairing() -> String {
+    Pairing { server: "https://example.test".into(), code: "ab".repeat(32) }.to_text()
+}
+
+fn setup() -> Setup {
+    let point = |code: &str| FieldPoint {
+        id: Uuid::now_v7(),
+        code: code.into(),
+        name: code.into(),
+        latitude: 19.0,
+        longitude: -99.0,
+    };
+    let points = vec![point("P-1"), point("P-2"), point("P-3")];
+    let plan = |i: usize, due_on| PlannedVisit { id: Uuid::now_v7(), point_id: points[i].id, due_on, is_done: false };
+    let visits = vec![plan(0, TODAY), plan(1, date!(2027 - 01 - 04)), plan(2, date!(2027 - 01 - 06))];
+    let server = Arc::new(Fake { points, visits, person: Mutex::new(Uuid::now_v7()), ..Fake::default() });
+    let folder = std::env::temp_dir().join(format!("aedes-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("field.db");
+    let field = Arc::new(Field::open(&path, &[7; 32], server.clone()).unwrap());
+    field.connect(&pairing()).unwrap();
+    field.sync().unwrap();
+    Setup { path, server, field }
+}
+
+impl Setup {
+    fn collected(&self, point: usize, bag: &str) -> SaveVisit {
+        SaveVisit {
+            point_id: self.server.points[point].id,
+            corrects: None,
+            outcome: Outcome::Collected { has_eggs: true, bag_code: bag.into() },
+            location: None,
+        }
+    }
+
+    fn today(&self) -> Today {
+        match self.field.phone(TODAY, NOW).unwrap() {
+            Phone::Ready(today) => *today,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn sent(&self) -> Batch {
+        self.server.received.lock().unwrap().last().unwrap().clone()
+    }
+}
+
+#[test]
+fn a_day_without_signal_arrives_later_and_survives_a_restart() {
+    let mut s = setup();
+    assert_eq!(s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW), Err("no_workday".into()));
+    *s.server.offline.lock().unwrap() = true;
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "b-1"), TODAY, NOW).unwrap();
+    assert_eq!(s.field.sync(), Err("offline".into()));
+
+    s.field = Arc::new(Field::open(&s.path, &[7; 32], s.server.clone()).unwrap());
+    let today = s.today();
+    assert_eq!((today.waiting, today.workday_started_at), (2, Some(NOW)));
+    // Late ones appear, future ones do not, and what is done goes last.
+    let order: Vec<_> = today.stops.iter().map(|s| (s.point.code.as_str(), s.late_since, s.done.is_some())).collect();
+    assert_eq!(order, [("P-2", Some(date!(2027 - 01 - 04)), false), ("P-1", None, true)]);
+
+    *s.server.offline.lock().unwrap() = false;
+    s.field.sync().unwrap();
+    assert_eq!(s.today().waiting, 0);
+    let batch = s.sent();
+    assert_eq!((batch.workdays.len(), batch.visits.len()), (1, 1));
+    assert_eq!(batch.visits[0].assignment_id, Some(s.server.visits[0].id));
+    assert_eq!(batch.visits[0].outcome, Outcome::Collected { has_eggs: true, bag_code: "B-1".into() });
+}
+
+#[test]
+fn the_database_cannot_be_read_without_its_key() {
+    let s = setup();
+    assert!(Field::open(&s.path, &[8; 32], s.server.clone()).is_err());
+    let bytes = std::fs::read(&s.path).unwrap();
+    assert!(!bytes.starts_with(b"SQLite format 3"));
+}
+
+#[test]
+fn a_change_while_sending_is_sent_again() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    let field = s.field.clone();
+    *s.server.meanwhile.lock().unwrap() = Some(Box::new(move || field.end_workday(NOW + Duration::HOUR).unwrap()));
+    s.field.sync().unwrap();
+    assert_eq!(s.server.received.lock().unwrap().len(), 2);
+    assert_eq!(s.sent().workdays[0].ended_at, Some(NOW + Duration::HOUR));
+}
+
+#[test]
+fn a_rejected_visit_is_corrected_in_place() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    let id = s.today().stops.iter().find_map(|s| s.done.as_ref()).unwrap().visit.unwrap();
+    *s.server.reject.lock().unwrap() = vec![Rejected { id, code: "bag_used".into() }];
+    s.field.sync().unwrap();
+    let today = s.today();
+    let done = today.stops.iter().find_map(|s| s.done.as_ref()).unwrap();
+    assert_eq!((done.problem.as_deref(), today.waiting), (Some("bag_used"), 0));
+
+    s.server.reject.lock().unwrap().clear();
+    s.field.end_workday(NOW).unwrap();
+    let fixed = SaveVisit { corrects: Some(id), ..s.collected(0, "B-2") };
+    s.field.save_visit(fixed.clone(), TODAY, NOW + Duration::HOUR).unwrap();
+    s.field.sync().unwrap();
+    let sent = &s.sent().visits[0];
+    assert_eq!((sent.id, sent.device_time), (id, NOW));
+    // Once accepted it is final.
+    assert_eq!(s.field.save_visit(fixed, TODAY, NOW), Err("not_found".into()));
+}
+
+#[test]
+fn codes_that_do_not_belong_are_noticed_at_once() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    assert_eq!(s.field.save_visit(s.collected(1, "B-1"), TODAY, NOW), Err("bag_used".into()));
+    assert_eq!(s.field.save_visit(s.collected(1, "P-2"), TODAY, NOW), Err("not_a_bag".into()));
+    assert_eq!(s.field.find_point(" p-2 ", TODAY).unwrap().point.code, "P-2");
+    assert_eq!(s.field.find_point("B-9", TODAY), Err("not_a_point".into()));
+    assert_eq!(s.field.connect("P-1"), Err("not_a_pairing_code".into()));
+}
+
+#[test]
+fn a_disconnected_phone_forgets_everything_but_unsent_work() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    *s.server.revoked.lock().unwrap() = true;
+    assert_eq!(s.field.sync(), Err("unauthenticated".into()));
+    assert_eq!(s.field.phone(TODAY, NOW).unwrap(), Phone::Disconnected { waiting: 2 });
+    assert!(s.field.find_point("P-1", TODAY).is_err());
+
+    // Another person never sends it as their own.
+    *s.server.revoked.lock().unwrap() = false;
+    let first = std::mem::replace(&mut *s.server.person.lock().unwrap(), Uuid::now_v7());
+    s.field.connect(&pairing()).unwrap();
+    s.field.sync().unwrap();
+    assert!(s.server.received.lock().unwrap().is_empty());
+    assert_eq!(s.today().waiting, 0);
+
+    *s.server.person.lock().unwrap() = first;
+    s.field.connect(&pairing()).unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().visits.len(), 1);
+}
+
+#[test]
+fn the_route_is_recorded_only_when_allowed_and_during_the_workday() {
+    let s = setup();
+    let here = Location { latitude: 19.0, longitude: -99.0, accuracy_m: None };
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_position(here, NOW).unwrap();
+    s.field.sync().unwrap();
+    assert!(s.sent().track.is_empty(), "this phone only shares visits");
+
+    *s.server.mode_full.lock().unwrap() = true;
+    s.field.sync().unwrap();
+    assert!(s.field.records_route(NOW).unwrap());
+    s.field.save_position(here, NOW).unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().track.len(), 1);
+
+    s.field.end_workday(NOW + Duration::HOUR).unwrap();
+    s.field.save_position(here, NOW + Duration::HOUR * 2).unwrap();
+    s.field.sync().unwrap();
+    assert!(s.sent().track.is_empty());
+    assert!(!s.field.records_route(NOW + Duration::HOUR * 2).unwrap());
+}
+
+#[test]
+fn a_forgotten_workday_ends_at_its_last_visit() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW + Duration::HOUR).unwrap();
+    let Phone::Ready(tomorrow) = s.field.phone(date!(2027 - 01 - 06), NOW + Duration::hours(20)).unwrap() else {
+        panic!("not ready")
+    };
+    assert_eq!(tomorrow.workday_started_at, None);
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().workdays[0].ended_at, Some(NOW + Duration::HOUR));
+}
+
+const HERE: Location = Location { latitude: 19.0, longitude: -99.0, accuracy_m: None };
+
+#[test]
+fn a_scan_opens_what_was_already_saved() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(SaveVisit { outcome: Outcome::Closed, ..s.collected(0, "") }, TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    assert_eq!(s.field.save_visit(s.collected(0, "B-2"), TODAY, NOW), Err("already_visited".into()));
+
+    let id = s.field.find_point("P-1", TODAY).unwrap().done.unwrap().visit.unwrap();
+    *s.server.reject.lock().unwrap() = vec![Rejected { id, code: "bag_used".into() }];
+    s.field.sync().unwrap();
+    assert_eq!(s.field.save_visit(s.collected(0, "B-2"), TODAY, NOW), Err("correct_first".into()));
+    let found = s.field.find_point("P-1", TODAY).unwrap().done.unwrap();
+    assert_eq!((found.visit, found.problem.as_deref()), (Some(id), Some("bag_used")));
+    assert_eq!((s.today().waiting, s.today().rejected), (0, 1));
+}
+
+#[test]
+fn a_rejected_visit_stays_when_its_point_leaves_the_plan() {
+    let mut s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    let id = s.field.find_point("P-1", TODAY).unwrap().done.unwrap().visit.unwrap();
+    *s.server.reject.lock().unwrap() = vec![Rejected { id, code: "bag_used".into() }];
+    s.field.sync().unwrap();
+    let empty = Arc::new(Fake { person: Mutex::new(*s.server.person.lock().unwrap()), ..Fake::default() });
+    s.field = Arc::new(Field::open(&s.path, &[7; 32], empty).unwrap());
+    s.field.sync().unwrap();
+    assert_eq!(s.today().stops[0].point.code, "P-1");
+}
+
+#[test]
+fn the_route_pauses_without_visits_and_never_passes_the_end() {
+    let s = setup();
+    *s.server.mode_full.lock().unwrap() = true;
+    s.field.sync().unwrap();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    assert_eq!(s.today().route, Some(Route::Blocked));
+    s.field.set_recording(true);
+    assert_eq!(s.today().route, Some(Route::Recording));
+    let hour = |n: i64| NOW + Duration::hours(n);
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, hour(1)).unwrap();
+    for n in [1, 3, 6] {
+        s.field.save_position(HERE, hour(n)).unwrap();
+    }
+    // A clock far ahead does not end the workday by itself.
+    s.field.save_position(HERE, hour(40)).unwrap();
+    assert!(s.today().workday_started_at.is_some());
+    assert!(!s.field.records_route(hour(6)).unwrap());
+
+    s.field.phone(TODAY, hour(20)).unwrap();
+    s.field.sync().unwrap();
+    let batch = s.sent();
+    assert_eq!(batch.workdays[0].ended_at, Some(hour(1)));
+    assert_eq!(batch.track.iter().map(|t| t.recorded_at).collect::<Vec<_>>(), [hour(1)]);
+}
+
+#[test]
+fn an_open_workday_can_be_ended_after_connecting_again() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.sync().unwrap();
+    *s.server.revoked.lock().unwrap() = true;
+    assert!(s.field.sync().is_err());
+    *s.server.revoked.lock().unwrap() = false;
+    s.field.connect(&pairing()).unwrap();
+    s.field.sync().unwrap();
+    s.field.end_workday(NOW + Duration::HOUR).unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().workdays[0].ended_at, Some(NOW + Duration::HOUR));
+}
+
+#[test]
+fn a_replacement_phone_continues_the_workday() {
+    let s = setup();
+    let now = OffsetDateTime::now_utc();
+    let open = WorkdayRecord { id: Uuid::now_v7(), started_at: now - Duration::HOUR, ended_at: None };
+    *s.server.open_workday.lock().unwrap() = Some(open.clone());
+    s.field.sync().unwrap();
+    assert!(s.server.received.lock().unwrap().is_empty(), "the server already has it");
+    s.field.end_workday(now).unwrap();
+    // The server may not know yet that it ended.
+    s.field.sync().unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().workdays, [WorkdayRecord { ended_at: Some(now), ..open }]);
+    assert_eq!(s.today().workday_started_at, None);
+}

@@ -1,0 +1,150 @@
+/* One hand, sunlight, gloves: large targets and the action always at the bottom. */
+:root {
+  --title: 1.5rem;
+  font-size: 18px;
+  scrollbar-gutter: auto;
+}
+
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 560px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 20px 0;
+}
+
+.phone > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+
+.phone > header .quiet,
+.phone .title .quiet {
+  margin-right: -12px;
+}
+
+.phone .title {
+  flex-wrap: nowrap;
+}
+
+.phone .quiet {
+  min-height: 48px;
+  white-space: nowrap;
+}
+
+.phone .row {
+  min-height: 68px;
+}
+
+.phone .end {
+  max-width: 55%;
+}
+
+.phone > footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  margin: auto -20px 0;
+  padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+  background: var(--page);
+}
+
+.phone footer .primary {
+  min-height: 60px;
+}
+
+.phone point-map {
+  height: 55dvh;
+}
+
+.done {
+  color: var(--ink-soft);
+}
+
+.choices {
+  display: grid;
+  gap: 12px;
+}
+
+.choice {
+  min-height: 64px;
+  padding: 8px 20px;
+  font-weight: 600;
+  text-align: left;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pair .choice {
+  text-align: center;
+}
+
+.choice[aria-pressed="true"] {
+  color: var(--on-action);
+  background: var(--action);
+  border-color: var(--action);
+}
+
+.primary:disabled {
+  cursor: default;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.phone footer p:empty {
+  display: none;
+}
+
+/* Moves because it is happening now. */
+.live {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live span {
+  width: 12px;
+  height: 12px;
+  background: var(--danger);
+  border-radius: 50%;
+  animation: live 1.6s ease-in-out infinite;
+}
+
+@keyframes live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live span {
+    animation: none;
+  }
+}
+
+/* The camera is behind the page. */
+.scanning,
+.scanning body {
+  background: transparent;
+}
+
+.scanning .phone {
+  visibility: hidden;
+}
+
+.cancel-scan {
+  position: fixed;
+  inset: auto 20px calc(16px + env(safe-area-inset-bottom));
+  min-height: 60px;
+  font-weight: 600;
+  background: var(--surface);
+  border-radius: var(--radius);
+}

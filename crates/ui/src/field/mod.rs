@@ -1,0 +1,210 @@
+//! The phone of the field staff: today's points, one visit at a time.
+
+mod bridge;
+mod home;
+mod visit;
+
+use std::time::Duration;
+
+use aedes_domain::phone::{Phone, Stop, Today};
+use leptos::{ev, prelude::*, task::spawn_local};
+use serde_json::json;
+
+use crate::{dates, parts::count};
+use bridge::{call, explain};
+use home::Home;
+use visit::Visit;
+
+#[derive(Clone, PartialEq)]
+enum Screen {
+    Home,
+    Visit(Stop),
+    EndWorkday,
+}
+
+/// Only what the screen shows, so news about other things never disturb a visit being filled in.
+#[derive(Clone, PartialEq)]
+enum View {
+    Loading,
+    Connect(u32),
+    Empty,
+    Home(Box<Today>),
+    Visit { stop: Stop, working: bool },
+    EndWorkday { left: usize },
+}
+
+/// What every screen of the phone shares.
+#[derive(Clone, Copy)]
+struct Shared {
+    phone: RwSignal<Option<Phone>>,
+    screen: RwSignal<Screen>,
+    problem: RwSignal<&'static str>,
+    notice: RwSignal<&'static str>,
+    busy: RwSignal<bool>,
+    on_map: RwSignal<bool>,
+}
+
+fn shared() -> Shared {
+    expect_context()
+}
+
+impl Shared {
+    async fn reload(self) {
+        match call("phone", &json!({ "today": dates::today() })).await {
+            Ok(phone) => self.phone.set(Some(phone)),
+            Err(code) => self.problem.set(explain(&code)),
+        }
+    }
+
+    /// Runs one action at a time and shows its result.
+    fn run(self, action: impl Future<Output = Result<(), String>> + 'static) {
+        if self.busy.get_untracked() {
+            return;
+        }
+        self.busy.set(true);
+        self.problem.set("");
+        self.notice.set("");
+        spawn_local(async move {
+            if let Err(code) = action.await {
+                self.problem.set(explain(&code));
+            }
+            self.reload().await;
+            self.busy.set(false);
+        });
+    }
+
+    /// The back button of the phone returns to the list.
+    fn open(self, screen: Screen) {
+        self.problem.set("");
+        self.notice.set("");
+        if matches!(self.screen.get_untracked(), Screen::Home) {
+            let _ = window().history().map(|h| h.push_state_with_url(&"open".into(), "", None));
+        }
+        self.screen.set(screen);
+        window().scroll_to_with_x_and_y(0.0, 0.0);
+    }
+
+    fn back(self) {
+        let _ = window().history().map(|h| h.back());
+    }
+
+    /// After saving, unless the person already left with the back button of the phone.
+    fn finish(self) {
+        if !matches!(self.screen.get_untracked(), Screen::Home) {
+            self.back();
+        }
+    }
+
+    fn start_workday(self) {
+        self.run(async { call("start_workday", &json!({ "today": dates::today() })).await });
+    }
+}
+
+#[component]
+pub fn Field() -> impl IntoView {
+    let shared = Shared {
+        phone: RwSignal::new(None),
+        screen: RwSignal::new(Screen::Home),
+        problem: RwSignal::new(""),
+        notice: RwSignal::new(""),
+        busy: RwSignal::new(false),
+        on_map: RwSignal::new(false),
+    };
+    provide_context(shared);
+    let returned = window_event_listener(ev::popstate, move |_| {
+        shared.problem.set("");
+        shared.screen.set(Screen::Home);
+    });
+    on_cleanup(move || returned.remove());
+    let refresh = move || {
+        if !document().hidden() && !shared.busy.get_untracked() {
+            spawn_local(shared.reload());
+        }
+    };
+    refresh();
+    // Records are sent on their own, so the counters change without touching anything.
+    let _ = set_interval_with_handle(refresh, Duration::from_secs(3));
+
+    let shown = Memo::new(move |_| match (shared.phone.get(), shared.screen.get()) {
+        (None, _) => View::Loading,
+        (Some(Phone::Disconnected { waiting }), _) => View::Connect(waiting),
+        (Some(Phone::Empty), _) => View::Empty,
+        (Some(Phone::Ready(today)), Screen::Home) => View::Home(today),
+        (Some(Phone::Ready(today)), Screen::Visit(stop)) => {
+            View::Visit { stop, working: today.workday_started_at.is_some() }
+        }
+        (Some(Phone::Ready(today)), Screen::EndWorkday) => {
+            View::EndWorkday { left: today.stops.iter().filter(|s| s.done.is_none()).count() }
+        }
+    });
+    move || match shown.get() {
+        View::Loading => view! { <main class="phone"><Problem /></main> }.into_any(),
+        View::Connect(waiting) => view! { <Connect waiting /> }.into_any(),
+        View::Empty => view! {
+            <main class="phone">
+                <h1>"Descargando tus visitas"</h1>
+                <p>"Necesita internet solo esta vez."</p>
+            </main>
+        }
+        .into_any(),
+        View::Home(today) => view! { <Home today=*today /> }.into_any(),
+        View::Visit { stop, working } => view! { <Visit stop working /> }.into_any(),
+        View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
+    }
+}
+
+#[component]
+fn Problem() -> impl IntoView {
+    view! { <p class="problem" role="alert">{shared().problem}</p> }
+}
+
+#[component]
+fn Connect(waiting: u32) -> impl IntoView {
+    let shared = shared();
+    let scan = move |_| {
+        shared.run(async {
+            match bridge::scan().await? {
+                Some(text) => call("connect", &text).await,
+                None => Ok(()),
+            }
+        });
+    };
+    let kept = (waiting > 0).then(|| {
+        let records = count(waiting as usize, "registro sin enviar", "registros sin enviar");
+        view! { <p>{format!("Hay {records}. Se envían cuando la misma persona conecta este teléfono.")}</p> }
+    });
+    view! {
+        <main class="phone">
+            <h1>"Conecta este teléfono"</h1>
+            <p>"Pide un código a quien administra tu organización y escanéalo."</p>
+            {kept}
+            <footer>
+                <Problem />
+                <button class="primary" disabled=shared.busy on:click=scan>"Escanear código"</button>
+            </footer>
+        </main>
+    }
+}
+
+#[component]
+fn EndWorkday(left: usize) -> impl IntoView {
+    let shared = shared();
+    let end = move |_| {
+        shared.run(async move {
+            call::<()>("end_workday", &()).await?;
+            shared.finish();
+            Ok(())
+        });
+    };
+    view! {
+        <main class="phone">
+            <h1>"¿Terminar la jornada?"</h1>
+            <p>{if left == 0 { "Visitaste todos tus puntos.".to_owned() } else { format!("Te faltan {}.", count(left, "punto", "puntos")) }}</p>
+            <footer>
+                <Problem />
+                <button class="primary" disabled=shared.busy on:click=end>"Terminar jornada"</button>
+                <button class="quiet" on:click=move |_| shared.back()>"Seguir trabajando"</button>
+            </footer>
+        </main>
+    }
+}

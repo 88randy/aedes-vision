@@ -1,0 +1,70 @@
+//! What the phone keeps for its own screens. None of this travels to the server.
+
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::field::{FieldPoint, Location, LocationMode, Outcome};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Phone {
+    /// Never connected, or disconnected by an admin. Unsent records stay on the phone.
+    Disconnected {
+        waiting: u32,
+    },
+    /// Connected, and still without its first download.
+    Empty,
+    Ready(Box<Today>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Today {
+    pub organization: String,
+    pub person_name: String,
+    pub location_mode: LocationMode,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub workday_started_at: Option<OffsetDateTime>,
+    pub stops: Vec<Stop>,
+    /// Records that have not reached the server.
+    pub waiting: u32,
+    /// Visits the server did not accept.
+    pub rejected: u32,
+    /// Only while the route has to be recorded.
+    pub route: Option<Route>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Route {
+    Recording,
+    /// The phone does not allow it, or its location is off.
+    Blocked,
+}
+
+/// A point to visit today, or visited today without a plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stop {
+    pub point: FieldPoint,
+    /// Only when it should have been visited on an earlier day.
+    pub late_since: Option<Date>,
+    pub done: Option<Done>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Done {
+    /// Missing when the visit was made with another phone.
+    pub visit: Option<Uuid>,
+    pub outcome: Option<Outcome>,
+    /// Why the server did not accept it.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveVisit {
+    pub point_id: Uuid,
+    /// The visit being corrected, after the server did not accept it.
+    pub corrects: Option<Uuid>,
+    pub outcome: Outcome,
+    pub location: Option<Location>,
+}

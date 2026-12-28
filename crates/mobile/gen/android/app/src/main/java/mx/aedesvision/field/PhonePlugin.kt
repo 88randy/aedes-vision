@@ -1,0 +1,231 @@
+package mx.aedesvision.field
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import app.tauri.PermissionState
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** How long a visit waits for the position. Being indoors never blocks the work. */
+private const val LOCATE_LIMIT_MS = 15_000L
+
+@InvokeArg
+class RouteArgs {
+    var ask = false
+    lateinit var positions: Channel
+}
+
+@InvokeArg
+class PlaceArgs {
+    var latitude = 0.0
+    var longitude = 0.0
+}
+
+/** What only Android can do. The other side is `phone.rs`. */
+@TauriPlugin(
+    permissions = [
+        Permission(
+            strings = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION],
+            alias = "location",
+        ),
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    ],
+)
+class PhonePlugin(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun secret(invoke: Invoke) {
+        try {
+            invoke.resolve(JSObject().put("key", Secret.read(activity)))
+        } catch (error: Exception) {
+            invoke.reject("storage", error)
+        }
+    }
+
+    @Command
+    fun locate(invoke: Invoke) {
+        if (hasLocation(activity)) locateAllowed(invoke) else requestPermissionForAlias("location", invoke, "locateAllowed")
+    }
+
+    @PermissionCallback
+    fun locateAllowed(invoke: Invoke) {
+        val found = { location: Location? ->
+            invoke.resolve(JSObject().put("location", location?.toJson()))
+        }
+        val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val provider = provider(activity, manager)
+        if (provider == null) {
+            found(null)
+            return
+        }
+        // Whoever answers first wins: the position, or the time limit.
+        val cancel = CancellationSignal()
+        val clock = Handler(Looper.getMainLooper())
+        var answered = false
+        val answer = { location: Location? ->
+            if (!answered) {
+                answered = true
+                clock.removeCallbacksAndMessages(null)
+                found(location)
+            }
+        }
+        clock.postDelayed({
+            answer(null)
+            cancel.cancel()
+        }, LOCATE_LIMIT_MS)
+        try {
+            LocationManagerCompat.getCurrentLocation(
+                manager,
+                provider,
+                cancel,
+                ContextCompat.getMainExecutor(activity),
+            ) { answer(it) }
+        } catch (_: SecurityException) {
+            answer(null)
+        }
+    }
+
+    @Command
+    fun startRoute(invoke: Invoke) {
+        val asks = invoke.parseArgs(RouteArgs::class.java).ask
+        when {
+            !asks -> routeAllowed(invoke)
+            hasLocation(activity) -> routeLocationAllowed(invoke)
+            else -> requestPermissionForAlias("location", invoke, "routeLocationAllowed")
+        }
+    }
+
+    @PermissionCallback
+    fun routeLocationAllowed(invoke: Invoke) {
+        val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        if (asks && hasLocation(activity) && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", invoke, "routeAllowed")
+        } else {
+            routeAllowed(invoke)
+        }
+    }
+
+    @PermissionCallback
+    fun routeAllowed(invoke: Invoke) {
+        val manager = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (provider(activity, manager) == null) {
+            invoke.reject("no_location")
+            return
+        }
+        RouteService.next = invoke.parseArgs(RouteArgs::class.java).positions
+        try {
+            ContextCompat.startForegroundService(activity, Intent(activity, RouteService::class.java))
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject("no_location", error)
+        }
+    }
+
+    @Command
+    fun stopRoute(invoke: Invoke) {
+        activity.stopService(Intent(activity, RouteService::class.java))
+        invoke.resolve()
+    }
+
+    @Command
+    fun directions(invoke: Invoke) {
+        val place = invoke.parseArgs(PlaceArgs::class.java)
+        val at = "${place.latitude},${place.longitude}"
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at")))
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject("no_maps", error)
+        }
+    }
+
+}
+
+private fun allows(context: Context, permission: String) =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/** An approximate position is better than none, so the person may choose only that. */
+private fun hasLocation(context: Context) = allows(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** The best source of positions that is on and allowed. */
+fun provider(context: Context, manager: LocationManager): String? {
+    if (!hasLocation(context)) return null
+    val sources = mutableListOf(LocationManager.NETWORK_PROVIDER)
+    if (allows(context, Manifest.permission.ACCESS_FINE_LOCATION)) sources.add(0, LocationManager.GPS_PROVIDER)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) sources.add(0, LocationManager.FUSED_PROVIDER)
+    return sources.firstOrNull { manager.allProviders.contains(it) && manager.isProviderEnabled(it) }
+}
+
+fun Location.toJson(): JSObject =
+    JSObject()
+        .put("latitude", latitude)
+        .put("longitude", longitude)
+        .put("accuracy_m", if (hasAccuracy()) accuracy.toDouble() else null as Any?)
+
+/** The key of the database. Only this phone can open it, with a key that never leaves the Keystore. */
+private object Secret {
+    private const val STORE = "AndroidKeyStore"
+    private const val NAME = "database"
+    private const val TAG_BITS = 128
+    private const val IV_BYTES = 12
+
+    fun read(context: Context): String {
+        val saved = context.getSharedPreferences("secret", Context.MODE_PRIVATE)
+        val sealed = saved.getString(NAME, null) ?: return create(context)
+        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, master(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
+        return encode(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES))
+    }
+
+    private fun create(context: Context): String {
+        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, master())
+        val sealed = encode(cipher.iv + cipher.doFinal(key))
+        val saved = context.getSharedPreferences("secret", Context.MODE_PRIVATE)
+        check(saved.edit().putString(NAME, sealed).commit()) { "the key was not saved" }
+        return encode(key)
+    }
+
+    private fun master(): SecretKey {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        (store.getKey(NAME, null) as? SecretKey)?.let { return it }
+        val purposes = KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        val spec = KeyGenParameterSpec.Builder(NAME, purposes)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply { init(spec) }.generateKey()
+    }
+
+    private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+}

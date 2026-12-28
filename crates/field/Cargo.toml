@@ -1,0 +1,24 @@
+[package]
+name = "aedes-field"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+aedes-domain = { version = "0.1.0", path = "../domain" }
+rusqlite = { version = "0.43.0", features = [
+  "bundled-sqlcipher-vendored-openssl",
+] }
+serde = "1.0.230"
+serde_json = "1.0.157"
+time = { version = "0.3.55", features = ["serde", "macros"] }
+ureq = { version = "3.6.1", features = ["json"] }
+uuid = { version = "1.30.0", features = ["v7", "serde"] }
+
+[dev-dependencies]
+axum = "0.8.9"
+tokio = { version = "1.55.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+
+[lints]
+workspace = true

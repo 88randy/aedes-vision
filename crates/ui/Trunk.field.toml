@@ -1,0 +1,11 @@
+[build]
+target = "field.html"
+dist = "../../dist-field"
+
+[[hooks]]
+stage = "pre_build"
+command = "bun"
+command_arguments = ["../../web/build.ts"]
+
+[watch]
+ignore = ["assets/map", "assets/phone"]

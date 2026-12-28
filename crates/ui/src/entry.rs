@@ -2,10 +2,9 @@
 
 use aedes_domain::access::{CodeRequest, Enrollment, LoginRequest, Me, SecondFactor, SelectOrganization};
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
-use qrcode::{Color, QrCode};
 use serde::Serialize;
 
-use crate::{State, api, parts::Sending};
+use crate::{State, api, parts::Sending, qr::Qr};
 
 /// Every form here answers with who the person is now.
 fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
@@ -110,25 +109,6 @@ pub fn SecondStep(state: RwSignal<State>, step: SecondFactor) -> impl IntoView {
             </form>
         </Entry>
     }
-}
-
-/// A QR code as one SVG path, with the quiet margin given by its container.
-#[component]
-fn Qr(text: String, label: &'static str) -> impl IntoView {
-    let code = QrCode::new(text.as_bytes()).ok()?;
-    let width = code.width();
-    let path: String = code
-        .to_colors()
-        .iter()
-        .enumerate()
-        .filter(|(_, color)| **color == Color::Dark)
-        .map(|(i, _)| format!("M{} {}h1v1h-1z", i % width, i / width))
-        .collect();
-    Some(view! {
-        <svg viewBox=format!("0 0 {width} {width}") role="img" aria-label=label shape-rendering="crispEdges">
-            <path d=path></path>
-        </svg>
-    })
 }
 
 #[component]

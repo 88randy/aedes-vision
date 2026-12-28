@@ -1,6 +1,18 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/server", "crates/ui"]
+members = [
+  "crates/domain",
+  "crates/field",
+  "crates/mobile",
+  "crates/server",
+  "crates/ui",
+]
+default-members = [
+  "crates/domain",
+  "crates/field",
+  "crates/server",
+  "crates/ui",
+]
 
 [workspace.package]
 version = "0.1.0"

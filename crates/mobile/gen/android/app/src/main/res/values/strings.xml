@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">"Aedes Vision"</string>
+    <string name="main_activity_title">"Aedes Vision"</string>
+    <string name="route_title">Jornada abierta</string>
+    <string name="route_text">Se registra tu recorrido hasta que termines la jornada.</string>
+</resources>

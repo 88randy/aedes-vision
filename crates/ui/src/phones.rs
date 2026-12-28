@@ -1,0 +1,193 @@
+//! Phones of the field staff: connecting one, what it records and disconnecting it.
+
+use std::time::Duration;
+
+use aedes_domain::{
+    field::{Device, DeviceChange, LocationMode, NewDevice, NewDeviceCode, Pairing},
+    points::FieldPerson,
+};
+use leptos::prelude::*;
+use leptos_router::components::A;
+use uuid::Uuid;
+
+use crate::{
+    api, dates,
+    parts::{Form, Panel, Remote, Sending, TextField, remote, work},
+    qr::Qr,
+};
+
+const MODES: [(LocationMode, &str, &str); 2] = [
+    (LocationMode::Visits, "Solo al guardar una visita", "Comprueba que la visita fue en el punto"),
+    (LocationMode::Full, "Todo el recorrido", "Mientras la jornada está abierta. Usa más batería"),
+];
+
+#[derive(Clone)]
+enum Open {
+    Connect,
+    Phone(Device),
+}
+
+#[component]
+pub fn Phones() -> impl IntoView {
+    let phones: Remote<Vec<Device>> = remote(work().state, || Some("/api/devices".to_owned()));
+    let open = RwSignal::new(None::<Open>);
+    let close = Callback::new(move |()| {
+        open.set(None);
+        phones.reload();
+    });
+    view! {
+        <header class="title">
+            <h1>"Teléfonos"</h1>
+            <button class="primary" on:click=move |_| open.set(Some(Open::Connect))>"Conectar teléfono"</button>
+        </header>
+        {phones.show(move |list| {
+            if list.is_empty() {
+                return view! { <p>"Conecta el teléfono de cada persona de campo."</p> }.into_any();
+            }
+            let rows = list
+                .into_iter()
+                .map(|phone| {
+                    let edit = phone.clone();
+                    let seen = phone.last_seen_at.map(|at| format!("Última conexión: {}", dates::moment(at)));
+                    view! {
+                        <li>
+                            <button class="row" on:click=move |_| open.set(Some(Open::Phone(edit.clone())))>
+                                <span class="two"><span>{phone.person_name}</span><span class="soft">{phone.name}</span></span>
+                                <span class="end">
+                                    {(!phone.is_connected).then(|| view! { <span class="badge">"Sin conectar"</span> })}
+                                    <span class="soft">{seen}</span>
+                                </span>
+                            </button>
+                        </li>
+                    }
+                })
+                .collect_view();
+            view! { <ul class="rows">{rows}</ul> }.into_any()
+        })}
+        {move || {
+            open.get()
+                .map(|which| match which {
+                    Open::Connect => view! { <Connect phones close /> }.into_any(),
+                    Open::Phone(phone) => view! { <Edit phone close /> }.into_any(),
+                })
+        }}
+    }
+}
+
+#[component]
+fn Mode(mode: RwSignal<LocationMode>) -> impl IntoView {
+    let choices = MODES
+        .iter()
+        .map(|(value, name, about)| {
+            let value = *value;
+            view! {
+                <label class="check">
+                    <input type="radio" name="mode" prop:checked=move || mode.get() == value on:change=move |_| mode.set(value) />
+                    <span class="two"><span>{*name}</span><span class="soft">{*about}</span></span>
+                </label>
+            }
+        })
+        .collect_view();
+    view! { <fieldset><legend>"Qué ubicación registra"</legend>{choices}</fieldset> }
+}
+
+#[component]
+fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
+    let state = work().state;
+    let sending = Sending::new(state);
+    let people: Remote<Vec<FieldPerson>> = remote(state, || Some("/api/devices/people".to_owned()));
+    let person = RwSignal::new(String::new());
+    let name = RwSignal::new(String::new());
+    let mode = RwSignal::new(LocationMode::Visits);
+    let code = RwSignal::new(None::<NewDeviceCode>);
+    let submit = move || {
+        let Ok(person_id) = person.get_untracked().parse::<Uuid>() else { return };
+        let body = NewDevice { person_id, name: name.get_untracked(), location_mode: mode.get_untracked() };
+        sending.run(async move { api::post("/api/devices", &body).await }, move |new| code.set(Some(new)));
+    };
+    let form = move || {
+        people.show(move |people| {
+            if people.is_empty() {
+                return view! { <p>"Primero invita a una persona de campo. " <A href="/personas">"Ir a Personas"</A></p> }
+                    .into_any();
+            }
+            let options =
+                people.into_iter().map(|p| view! { <option value=p.id.to_string()>{p.display_name}</option> }).collect_view();
+            view! {
+                <Form sending action="Crear código" submit>
+                    <div class="field">
+                        <label for="person">"Quién lo usa"</label>
+                        <select id="person" required on:change=move |e| person.set(event_target_value(&e))>
+                            <option value="">"Elige a la persona"</option>
+                            {options}
+                        </select>
+                    </div>
+                    <TextField label="Nombre del teléfono" value=name />
+                    <Mode mode />
+                </Form>
+            }
+            .into_any()
+        })
+    };
+    view! {
+        <Panel title="Conectar teléfono" close>
+            {move || match code.get() {
+                None => form().into_any(),
+                Some(code) => view! { <Scan code phones close /> }.into_any(),
+            }}
+        </Panel>
+    }
+}
+
+/// Waits for the phone to scan the code.
+#[component]
+fn Scan(code: NewDeviceCode, phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
+    if let Ok(timer) = set_interval_with_handle(move || phones.reload(), Duration::from_secs(3)) {
+        on_cleanup(move || timer.clear());
+    }
+    let id = code.id;
+    let connected = Memo::new(move |_| phones.value().unwrap_or_default().iter().any(|p| p.id == id && p.is_connected));
+    let server = window().location().origin().unwrap_or_default();
+    let text = Pairing { server, code: code.code }.to_text();
+    move || {
+        if connected.get() {
+            return view! {
+                <div class="stack">
+                    <p role="status">"El teléfono ya está conectado."</p>
+                    <button class="primary" on:click=move |_| close.run(())>"Listo"</button>
+                </div>
+            }
+            .into_any();
+        }
+        view! {
+            <div class="stack">
+                <p>"Abre Aedes Vision en el teléfono y escanea este código. Vence en 15 minutos."</p>
+                <div class="qr large"><Qr text=text.clone() label="Código para conectar el teléfono" /></div>
+            </div>
+        }
+        .into_any()
+    }
+}
+
+#[component]
+fn Edit(phone: Device, close: Callback<()>) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let mode = RwSignal::new(phone.location_mode);
+    let id = phone.id;
+    let submit = move || {
+        let body = DeviceChange { location_mode: mode.get_untracked() };
+        sending.run(async move { api::put::<()>(&format!("/api/devices/{id}"), &body).await }, move |()| close.run(()));
+    };
+    let revoke = move |_| {
+        let request = async move { api::post::<()>(&format!("/api/devices/{id}/revoke"), &()).await };
+        sending.run(request, move |()| close.run(()));
+    };
+    view! {
+        <Panel title=phone.name close>
+            <p>{phone.person_name}</p>
+            <Form sending action="Guardar cambios" submit><Mode mode /></Form>
+            <p class="soft">"Al desconectarlo deja de recibir y enviar datos. Para usarlo otra vez hay que escanear un código nuevo."</p>
+            <button class="quiet" on:click=revoke>"Desconectar teléfono"</button>
+        </Panel>
+    }
+}
