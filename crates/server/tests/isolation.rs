@@ -93,6 +93,26 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
     .execute(&mut *tx)
     .await
     .unwrap();
+    for statement in [
+        "insert into device (id, organization_id, membership_id, name, location_mode, code_hash, code_expires_at, created_by)
+         values ($1, $1, $2, 'T', 'full', sha256($3::text::bytea), now(), $3)",
+        "insert into workday (id, organization_id, device_id, membership_id, started_at)
+         values ($1, $1, $1, $2, now()) returning $3",
+        "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
+         values ($1, $1, now(), 19, -99) returning $2, $3",
+        "insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
+                            device_time, clock_offset_s)
+         select $1, $1, center_id, id, $1, $1, $2, 'closed', now(), 0 from sampling_point
+         where organization_id = $1 returning $3",
+    ] {
+        sqlx::query(statement)
+            .bind(org.id)
+            .bind(org.membership)
+            .bind(org.user)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
     tx.commit().await.unwrap();
     org
 }

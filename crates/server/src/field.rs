@@ -1,0 +1,257 @@
+//! What a phone downloads to work without signal, and what it sends when signal returns.
+
+use aedes_domain::field::{
+    Batch, BatchReport, FieldPoint, LocationMode, MAX_BATCH, Outcome, PlannedVisit, Rejected, Snapshot, TrackRecord,
+    VisitRecord, WorkdayRecord,
+};
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, State},
+    routing::{get, post},
+};
+use sqlx::{Connection, PgConnection};
+use time::{Date, Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::{
+    App,
+    devices::FieldDevice,
+    error::{ApiError, Result},
+};
+
+pub fn routes() -> Router<App> {
+    Router::new().route("/field/snapshot", get(snapshot))
+}
+
+/// Apart because a day without signal is larger than any other request.
+pub fn sync_route() -> Router<App> {
+    Router::new().route("/field/sync", post(sync)).layer(DefaultBodyLimit::max(1024 * 1024))
+}
+
+async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Snapshot>> {
+    let mut tx = device.begin(&app).await?;
+    let (organization, person_name): (String, String) = sqlx::query_as(
+        "select o.name, u.display_name from organization o, app_user u where o.organization_id = $1 and u.id = $2",
+    )
+    .bind(device.organization)
+    .bind(device.user)
+    .fetch_one(&mut *tx)
+    .await?;
+    let points: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
+        "select p.id, p.code, p.name, p.latitude, p.longitude
+         from sampling_point p join membership_center mc on mc.center_id = p.center_id and mc.membership_id = $1
+         where p.is_active order by p.code",
+    )
+    .bind(device.membership)
+    .fetch_all(&mut *tx)
+    .await?;
+    // From yesterday, in case the day changes in the field, to two weeks without signal.
+    let visits: Vec<(Uuid, Uuid, Date, bool)> = sqlx::query_as(
+        "select a.id, a.point_id, a.due_on,
+                exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
+         from assignment a
+         where a.membership_id = $1 and a.cancelled_at is null
+           and a.due_on between app_today() - 1 and app_today() + 14
+         order by a.due_on, a.id",
+    )
+    .bind(device.membership)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(Snapshot {
+        organization,
+        person_name,
+        location_mode: device.location_mode,
+        points: points
+            .into_iter()
+            .map(|(id, code, name, latitude, longitude)| FieldPoint { id, code, name, latitude, longitude })
+            .collect(),
+        visits: visits
+            .into_iter()
+            .map(|(id, point_id, due_on, is_done)| PlannedVisit { id, point_id, due_on, is_done })
+            .collect(),
+    }))
+}
+
+/// Saves each record by itself: one with a problem never holds back the others.
+async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Batch>) -> Result<Json<BatchReport>> {
+    if batch.workdays.len() + batch.visits.len() + batch.track.len() > MAX_BATCH {
+        return Err(ApiError::Invalid("too_many_records"));
+    }
+    let offset = (batch.sent_at - OffsetDateTime::now_utc()).whole_seconds();
+    let offset = i32::try_from(offset).unwrap_or(if offset > 0 { i32::MAX } else { i32::MIN });
+    let mut tx = device.begin(&app).await?;
+    let mut rejected = Vec::new();
+    for workday in &batch.workdays {
+        if let Some(code) = attempt(&mut tx, async |conn| save_workday(conn, &device, workday).await).await? {
+            rejected.push(Rejected { id: workday.id, code: code.to_owned() });
+        }
+    }
+    for visit in batch.visits {
+        let id = visit.id;
+        if let Some(code) = attempt(&mut tx, async |conn| save_visit(conn, &device, visit, offset).await).await? {
+            rejected.push(Rejected { id, code: code.to_owned() });
+        }
+    }
+    if device.location_mode == LocationMode::Full {
+        save_track(&mut tx, &device, &batch.track).await?;
+    }
+    sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(BatchReport { rejected }))
+}
+
+/// Runs inside a savepoint. Returns the code when the record cannot be saved because of what it says.
+async fn attempt(
+    conn: &mut PgConnection,
+    save: impl AsyncFnOnce(&mut PgConnection) -> Result<()>,
+) -> Result<Option<&'static str>> {
+    let mut point = conn.begin().await?;
+    match save(&mut point).await {
+        Ok(()) => {
+            point.commit().await?;
+            Ok(None)
+        }
+        Err(ApiError::Invalid(code) | ApiError::Conflict(code)) => {
+            point.rollback().await?;
+            Ok(Some(code))
+        }
+        // The database refused a value, for example a year it cannot store.
+        Err(ApiError::Database(sqlx::Error::Database(e)))
+            if e.is_check_violation()
+                || e.is_foreign_key_violation()
+                || e.code().is_some_and(|c| c.starts_with("22")) =>
+        {
+            point.rollback().await?;
+            Ok(Some("invalid_record"))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &WorkdayRecord) -> Result<()> {
+    let saved = sqlx::query(
+        "insert into workday (id, organization_id, device_id, membership_id, started_at, ended_at)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (id) do update set ended_at = coalesce(workday.ended_at, excluded.ended_at)
+         where workday.device_id = excluded.device_id",
+    )
+    .bind(workday.id)
+    .bind(device.organization)
+    .bind(device.id)
+    .bind(device.membership)
+    .bind(workday.started_at)
+    .bind(workday.ended_at)
+    .execute(conn)
+    .await;
+    match saved {
+        Ok(done) if done.rows_affected() == 1 => Ok(()),
+        Ok(_) => Err(ApiError::Conflict("id_taken")),
+        // The identifier belongs to another organization, which the policy does not let us see.
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501") => Err(ApiError::Conflict("id_taken")),
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitRecord, offset: i32) -> Result<()> {
+    let saved: Option<bool> = sqlx::query_scalar("select device_id = $2 from visit where id = $1")
+        .bind(visit.id)
+        .bind(device.id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    match saved {
+        Some(true) => return Ok(()),
+        Some(false) => return Err(ApiError::Conflict("id_taken")),
+        None => {}
+    }
+    if visit.location.as_ref().is_some_and(|place| !place.is_valid()) {
+        return Err(ApiError::Invalid("invalid_record"));
+    }
+    let own_workday: bool =
+        sqlx::query_scalar("select exists (select 1 from workday where id = $1 and device_id = $2)")
+            .bind(visit.workday_id)
+            .bind(device.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if !own_workday {
+        return Err(ApiError::Invalid("unknown_workday"));
+    }
+    // The visit happened even if the person or the point changed later, so only the organization matters here.
+    let center: Option<Uuid> = sqlx::query_scalar("select center_id from sampling_point where id = $1")
+        .bind(visit.point_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let center = center.ok_or(ApiError::Invalid("unknown_point"))?;
+    // An assignment that does not match is not worth losing the visit.
+    let assignment: Option<Uuid> =
+        sqlx::query_scalar("select id from assignment where id = $1 and point_id = $2 and membership_id = $3")
+            .bind(visit.assignment_id)
+            .bind(visit.point_id)
+            .bind(device.membership)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let (result, has_eggs, bag_code) = match visit.outcome.clean().map_err(ApiError::Invalid)? {
+        Outcome::Collected { has_eggs, bag_code } => ("collected", Some(has_eggs), Some(bag_code)),
+        Outcome::Closed => ("closed", None, None),
+        Outcome::Damaged => ("damaged", None, None),
+    };
+    sqlx::query(
+        "insert into visit (id, organization_id, center_id, point_id, assignment_id, workday_id, device_id,
+                            membership_id, result, has_eggs, bag_code, latitude, longitude, accuracy_m, device_time,
+                            clock_offset_s)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::visit_result, $10, $11, $12, $13, $14, $15, $16)",
+    )
+    .bind(visit.id)
+    .bind(device.organization)
+    .bind(center)
+    .bind(visit.point_id)
+    .bind(assignment)
+    .bind(visit.workday_id)
+    .bind(device.id)
+    .bind(device.membership)
+    .bind(result)
+    .bind(has_eggs)
+    .bind(bag_code)
+    .bind(visit.location.map(|p| p.latitude))
+    .bind(visit.location.map(|p| p.longitude))
+    .bind(visit.location.and_then(|p| p.accuracy_m))
+    .bind(visit.device_time)
+    .bind(offset)
+    .execute(conn)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(e) if e.constraint() == Some("visit_bag") => ApiError::Conflict("bag_used"),
+        sqlx::Error::Database(e) if e.is_unique_violation() => ApiError::Conflict("id_taken"),
+        _ => error.into(),
+    })?;
+    Ok(())
+}
+
+/// Keeps only positions inside an open workday of this phone, whatever the phone sends.
+async fn save_track(conn: &mut PgConnection, device: &FieldDevice, track: &[TrackRecord]) -> Result<()> {
+    let limit = OffsetDateTime::now_utc() + Duration::days(1);
+    let track: Vec<&TrackRecord> = track
+        .iter()
+        .filter(|t| t.location.is_valid() && t.recorded_at.year() >= 2000 && t.recorded_at < limit)
+        .collect();
+    sqlx::query(
+        "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude, accuracy_m)
+         select $1, w.id, t.recorded_at, t.latitude, t.longitude, t.accuracy_m
+         from unnest($3::uuid[], $4::timestamptz[], $5::float8[], $6::float8[], $7::float4[])
+              as t (workday_id, recorded_at, latitude, longitude, accuracy_m)
+         join workday w on w.id = t.workday_id and w.device_id = $2
+              and t.recorded_at >= w.started_at and (w.ended_at is null or t.recorded_at <= w.ended_at)
+         on conflict do nothing",
+    )
+    .bind(device.organization)
+    .bind(device.id)
+    .bind(track.iter().map(|t| t.workday_id).collect::<Vec<_>>())
+    .bind(track.iter().map(|t| t.recorded_at).collect::<Vec<_>>())
+    .bind(track.iter().map(|t| t.location.latitude).collect::<Vec<_>>())
+    .bind(track.iter().map(|t| t.location.longitude).collect::<Vec<_>>())
+    .bind(track.iter().map(|t| t.location.accuracy_m).collect::<Vec<_>>())
+    .execute(conn)
+    .await?;
+    Ok(())
+}

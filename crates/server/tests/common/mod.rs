@@ -25,6 +25,8 @@ pub struct Client {
     app: Router,
     pub cookie: Option<String>,
     pub forwarded: Option<String>,
+    /// The token of a phone.
+    pub bearer: Option<String>,
     pub ip: IpAddr,
 }
 
@@ -60,13 +62,16 @@ impl Client {
             .await
             .unwrap();
         let app = router(App::new(pool, [7; 32], true, behind_proxy), None);
-        Self { app, cookie: None, forwarded: None, ip: [10, 0, 0, 1].into() }
+        Self { app, cookie: None, forwarded: None, bearer: None, ip: [10, 0, 0, 1].into() }
     }
 
     pub async fn send(&mut self, request: axum::http::request::Builder, body: Body) -> Reply {
         let mut request = request.header(header::CONTENT_TYPE, "application/json");
         if let Some(cookie) = &self.cookie {
             request = request.header(header::COOKIE, cookie);
+        }
+        if let Some(token) = &self.bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
         if let Some(forwarded) = &self.forwarded {
             request = request.header("x-forwarded-for", forwarded);

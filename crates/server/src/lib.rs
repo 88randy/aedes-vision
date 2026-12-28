@@ -5,7 +5,9 @@ mod assignments;
 pub mod auth;
 mod centers;
 pub mod db;
+mod devices;
 pub mod error;
+mod field;
 mod links;
 mod people;
 mod points;
@@ -48,8 +50,11 @@ pub fn router(app: App, web: Option<Web>) -> Router {
         .merge(links::routes())
         .merge(points::routes())
         .merge(assignments::routes())
+        .merge(devices::routes())
+        .merge(field::routes())
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         .merge(points::import_route())
+        .merge(field::sync_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));
