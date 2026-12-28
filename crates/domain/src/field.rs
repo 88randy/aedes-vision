@@ -79,6 +79,14 @@ impl Pairing {
     }
 }
 
+/// Labels created at once.
+pub const MAX_LABELS: u16 = 500;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewLabels {
+    pub count: u16,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewDeviceCode {
     pub id: Uuid,

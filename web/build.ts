@@ -1,4 +1,4 @@
-// Copies the map to the interface. Trunk runs it before each build.
+// Builds the map and the bridge with the phone. Trunk runs it before each build.
 import { cp, rm } from "node:fs/promises";
 
 const root = `${import.meta.dir}/..`;
@@ -18,3 +18,11 @@ await Promise.all([
   cp(`${library}/dist/maplibre-gl-worker.mjs`, `${out}/maplibre-gl-worker.mjs`),
   cp(`${library}/LICENSE.txt`, `${out}/LICENSE.txt`),
 ]);
+
+const bridge = await Bun.build({
+  entrypoints: [`${root}/web/phone.ts`],
+  outdir: `${root}/crates/ui/assets/phone`,
+  minify: true,
+  target: "browser",
+});
+if (!bridge.success) throw new AggregateError(bridge.logs);

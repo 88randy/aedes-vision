@@ -5,7 +5,7 @@ mod store;
 
 use std::{
     path::Path,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Condvar, Mutex, MutexGuard, PoisonError},
 };
 
 use aedes_domain::{
@@ -33,6 +33,8 @@ pub struct Field<R> {
     remote: R,
     /// One sending at a time.
     sending: Mutex<()>,
+    /// Whether something new waits to be sent.
+    news: (Mutex<bool>, Condvar),
 }
 
 impl From<StoreError> for Problem {
@@ -62,7 +64,31 @@ struct Save {
 
 impl<R: Remote> Field<R> {
     pub fn open(path: &Path, key: &[u8; 32], remote: R) -> std::result::Result<Self, StoreError> {
-        Ok(Self { store: Mutex::new(Store::open(path, key)?), remote, sending: Mutex::new(()) })
+        Ok(Self {
+            store: Mutex::new(Store::open(path, key)?),
+            remote,
+            sending: Mutex::new(()),
+            news: Default::default(),
+        })
+    }
+
+    /// Like `call`, with JSON texts.
+    pub fn call_text(&self, name: &str, args: &str) -> Result<String> {
+        let args = serde_json::from_str(args).map_err(|_| "invalid_record")?;
+        let answer = self.call(name, args)?;
+        if !matches!(name, "phone" | "find_point") {
+            *self.news.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            self.news.1.notify_all();
+        }
+        Ok(answer.to_string())
+    }
+
+    /// Rests between two sendings, until there is something new or the time passes.
+    pub fn wait(&self, limit: std::time::Duration) {
+        let news = self.news.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut news, _) =
+            self.news.1.wait_timeout_while(news, limit, |news| !*news).unwrap_or_else(PoisonError::into_inner);
+        *news = false;
     }
 
     /// The only door for the screens. `today` is the local day of the phone.
@@ -203,8 +229,7 @@ impl<R: Remote> Field<R> {
         let Some(session) = self.store().session().map_err(Problem::from)? else { return Ok(()) };
         // The store stays free while waiting for the network, so the screens never do.
         loop {
-            let outgoing =
-                self.store().outgoing(session.owner, OffsetDateTime::now_utc()).map_err(Problem::from)?;
+            let outgoing = self.store().outgoing(session.owner, OffsetDateTime::now_utc()).map_err(Problem::from)?;
             if outgoing.is_empty() {
                 break;
             }
@@ -302,9 +327,8 @@ fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result
 }
 
 fn done(saved: &store::SavedVisit) -> Done {
-    Done {
-        visit: Some(saved.visit.id),
-        outcome: Some(saved.visit.outcome.clone()),
-        problem: saved.problem.clone(),
-    }
+    Done { visit: Some(saved.visit.id), outcome: Some(saved.visit.outcome.clone()), problem: saved.problem.clone() }
 }
+
+#[cfg(test)]
+mod tests;

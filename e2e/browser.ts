@@ -9,7 +9,11 @@ export async function open(
   url: string,
   options: BrowserContextOptions = {},
 ) {
-  const page = await browser.newPage({ baseURL: url, ...options });
+  const page = await browser.newPage({
+    baseURL: url,
+    timezoneId: "America/Mexico_City",
+    ...options,
+  });
   page.setDefaultTimeout(8_000);
   const problems: string[] = [];
   const report = (text: string) => {

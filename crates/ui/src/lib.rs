@@ -1,0 +1,79 @@
+//! Two applications with the same pieces: the web and the phone.
+
+mod api;
+mod centers;
+mod dates;
+mod entry;
+mod field;
+mod labels;
+mod link;
+mod map;
+mod parts;
+mod people;
+mod phones;
+mod points;
+mod qr;
+mod shell;
+mod spreadsheet;
+mod visits;
+
+use aedes_domain::access::{Me, SecondFactor};
+use leptos::{prelude::*, task::spawn_local};
+
+use entry::{ChooseOrganization, SecondStep, SignIn};
+use link::OpenLink;
+use shell::Shell;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum State {
+    Loading,
+    Unreachable(&'static str),
+    Out,
+    In(Me),
+}
+
+pub fn web() {
+    console_error_panic_hook::set_once();
+    leptos::mount::mount_to_body(Root);
+}
+
+pub fn field() {
+    console_error_panic_hook::set_once();
+    leptos::mount::mount_to_body(field::Field);
+}
+
+#[component]
+fn Root() -> impl IntoView {
+    let state = RwSignal::new(State::Loading);
+    let load = move || {
+        spawn_local(async move {
+            state.set(match api::get("/api/me").await {
+                Ok(me) => State::In(me),
+                Err(failure) if failure.is("unauthenticated") => State::Out,
+                Err(failure) => State::Unreachable(failure.text()),
+            });
+        });
+    };
+    load();
+    let link = RwSignal::new(link::token());
+    move || match (state.get(), link.get()) {
+        (State::Loading, _) => ().into_any(),
+        (State::Unreachable(text), _) => view! {
+            <main class="page">
+                <h1>{text}</h1>
+                <div><button class="primary" on:click=move |_| load()>"Reintentar"</button></div>
+            </main>
+        }
+        .into_any(),
+        // A pending second factor comes first, because without it nothing else is allowed.
+        (State::In(me), _) if me.second_factor != SecondFactor::Done => {
+            view! { <SecondStep state step=me.second_factor /> }.into_any()
+        }
+        (_, Some(token)) => view! { <OpenLink state link token /> }.into_any(),
+        (State::Out, None) => view! { <SignIn state /> }.into_any(),
+        (State::In(me), None) if me.active_organization.is_none() => {
+            view! { <ChooseOrganization state me /> }.into_any()
+        }
+        (State::In(me), None) => view! { <Shell state me /> }.into_any(),
+    }
+}

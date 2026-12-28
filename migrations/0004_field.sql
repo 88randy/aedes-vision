@@ -123,3 +123,7 @@ create function auth_device(p_hash bytea)
 
 revoke all on function auth_device_code(bytea), auth_device(bytea) from public;
 grant execute on function auth_device_code(bytea), auth_device(bytea) to aedes_app;
+
+-- Labels for bags are printed in advance, so every number is given once.
+alter table organization add column next_bag integer not null default 1;
+grant update (next_bag) on organization to aedes_app;

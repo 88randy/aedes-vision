@@ -3,6 +3,7 @@
 pub mod admin;
 mod assignments;
 pub mod auth;
+mod bags;
 mod centers;
 pub mod db;
 mod devices;
@@ -50,6 +51,7 @@ pub fn router(app: App, web: Option<Web>) -> Router {
         .merge(links::routes())
         .merge(points::routes())
         .merge(assignments::routes())
+        .merge(bags::routes())
         .merge(devices::routes())
         .merge(field::routes())
         .layer(RequestBodyLimitLayer::new(64 * 1024))

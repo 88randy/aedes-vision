@@ -37,7 +37,12 @@ impl Default for Http {
 }
 
 impl Http {
-    fn post<T: DeserializeOwned>(&self, url: &str, token: Option<&str>, body: &impl Serialize) -> Result<T, RemoteError> {
+    fn post<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        token: Option<&str>,
+        body: &impl Serialize,
+    ) -> Result<T, RemoteError> {
         let mut request = self.0.post(url).header("x-aedes", "1");
         if let Some(token) = token {
             request = request.header("authorization", format!("Bearer {token}"));
@@ -46,7 +51,9 @@ impl Http {
     }
 }
 
-fn read<T: DeserializeOwned>(response: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<T, RemoteError> {
+fn read<T: DeserializeOwned>(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<T, RemoteError> {
     let mut response = response.map_err(|_| RemoteError::Offline)?;
     if response.status().is_success() {
         return response.body_mut().read_json().map_err(|_| RemoteError::Offline);

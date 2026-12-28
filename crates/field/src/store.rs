@@ -34,15 +34,26 @@ pragma user_version = 1;
 
 /// Sent records stay two weeks, to show what was done.
 const KEPT_DAYS: i64 = 14;
-const WORKDAYS: usize = 50;
-const VISITS: usize = 200;
-const TRACK: usize = 200;
+const WORKDAYS: u32 = 50;
+const VISITS: u32 = 200;
+const TRACK: u32 = 200;
 
 #[derive(Debug)]
 pub enum StoreError {
     Database(rusqlite::Error),
     Format(serde_json::Error),
 }
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Database(error) => write!(f, "{error}"),
+            Self::Format(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
 
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
@@ -200,7 +211,7 @@ impl Store {
     }
 
     /// Workdays and visits that have not arrived, of one person or of everyone.
-    pub fn waiting(&self, owner: Option<Uuid>) -> Result<usize> {
+    pub fn waiting(&self, owner: Option<Uuid>) -> Result<u32> {
         let owner = owner.map(|id| id.to_string());
         Ok(self.db.query_row(
             "select count(*) from record where status = 'waiting' and (?1 is null or owner = ?1)",
@@ -212,7 +223,7 @@ impl Store {
     pub fn outgoing(&self, owner: Uuid, now: OffsetDateTime) -> Result<Outgoing> {
         let owner = owner.to_string();
         let mut versions = Vec::new();
-        let mut take = |kind: &str, limit: usize| -> Result<Vec<String>> {
+        let mut take = |kind: &str, limit: u32| -> Result<Vec<String>> {
             let mut statement = self.db.prepare_cached(
                 "select id, version, body from record
                  where owner = ?1 and status = 'waiting' and kind = ?2 order by id limit ?3",
@@ -232,9 +243,8 @@ impl Store {
         let visits = parse(take("visit", VISITS)?)?;
         let mut statement =
             self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
-        let track = statement
-            .query_map(params![owner, TRACK], |row| row.get(0))?
-            .collect::<rusqlite::Result<Vec<String>>>()?;
+        let track =
+            statement.query_map(params![owner, TRACK], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
         Ok(Outgoing { batch: Batch { sent_at: now, workdays, visits, track: parse(track)? }, versions })
     }
 

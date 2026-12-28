@@ -4,13 +4,15 @@ use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::field::{FieldPoint, LocationMode, Location, Outcome};
+use crate::field::{FieldPoint, Location, LocationMode, Outcome};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Phone {
     /// Never connected, or disconnected by an admin. Unsent records stay on the phone.
-    Disconnected { waiting: usize },
+    Disconnected {
+        waiting: u32,
+    },
     /// Connected, and still without its first download.
     Empty,
     Ready(Box<Today>),
@@ -25,7 +27,7 @@ pub struct Today {
     pub workday_started_at: Option<OffsetDateTime>,
     pub stops: Vec<Stop>,
     /// Records that have not reached the server.
-    pub waiting: usize,
+    pub waiting: u32,
 }
 
 /// A point to visit today, or visited today without a plan.

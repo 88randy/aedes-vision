@@ -10,8 +10,10 @@ use leptos_router::{
 use crate::{
     State, api,
     centers::Centers,
+    labels::Labels,
     parts::{Work, work},
     people::People,
+    phones::Phones,
     points::Points,
     visits::Visits,
 };
@@ -49,6 +51,8 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/") view=Start />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
+                    <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
+                    <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
                     <Route path=path!("/personas") view=|| view! { <Only roles=ADMINS><People /></Only> } />
                     <Route path=path!("/centros") view=|| view! { <Only roles=ADMINS><Centers /></Only> } />
                 </Routes>
@@ -60,10 +64,15 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
 #[component]
 fn Sections() -> impl IntoView {
     let pages: &[(&str, &str)] = match work().role {
-        Role::Admin => {
-            &[("/visitas", "Visitas"), ("/puntos", "Puntos"), ("/personas", "Personas"), ("/centros", "Centros")]
-        }
-        Role::Supervisor => &[("/visitas", "Visitas"), ("/puntos", "Puntos")],
+        Role::Admin => &[
+            ("/visitas", "Visitas"),
+            ("/puntos", "Puntos"),
+            ("/etiquetas", "Etiquetas"),
+            ("/personas", "Personas"),
+            ("/telefonos", "Teléfonos"),
+            ("/centros", "Centros"),
+        ],
+        Role::Supervisor => &[("/visitas", "Visitas"), ("/puntos", "Puntos"), ("/etiquetas", "Etiquetas")],
         Role::Field | Role::Lab => &[],
     };
     let links = pages.iter().map(|(href, text)| view! { <A href=*href>{*text}</A> }).collect_view();
