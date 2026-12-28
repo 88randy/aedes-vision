@@ -202,3 +202,74 @@ pub async fn admin(pool: &PgPool, organization: &str, email: &str) -> (Client, U
     client.post("/api/auth/totp", json!({ "code": code(&enrollment, 0) })).await.read::<Value>();
     (client, id)
 }
+
+/// A visit as a phone would have sent it. Its point is in 19, -99.
+pub struct Seed<'a> {
+    pub center: &'a str,
+    pub point: &'a str,
+    /// Without a bag the house was closed.
+    pub bag: Option<&'a str>,
+    pub has_eggs: bool,
+    /// SQL for the moment of the visit.
+    pub at: &'a str,
+    pub latitude: f64,
+    pub clock_offset_s: i32,
+}
+
+impl Default for Seed<'_> {
+    fn default() -> Self {
+        Self { center: "C1", point: "P-1", bag: None, has_eggs: true, at: "now()", latitude: 19.0, clock_offset_s: 0 }
+    }
+}
+
+impl Seed<'_> {
+    pub async fn save(&self, pool: &PgPool, organization: Uuid) -> Uuid {
+        let sql = format!(
+            "with place as (select id from center where organization_id = $1 and code = $2),
+                  person as (select id, user_id from membership where organization_id = $1 order by id limit 1),
+                  point as (insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)
+                            select gen_random_uuid(), $1, id, $3, 'Casa', 19, -99 from place
+                            on conflict (organization_id, code) do update set name = excluded.name returning id),
+                  phone as (insert into device (id, organization_id, membership_id, name, location_mode, code_hash,
+                                                code_expires_at, created_by)
+                            select gen_random_uuid(), $1, id, 'Moto', 'full',
+                                   sha256(gen_random_uuid()::text::bytea), now(), user_id from person returning id),
+                  day as (insert into workday (id, organization_id, device_id, membership_id, started_at)
+                          select gen_random_uuid(), $1, phone.id, person.id, {at} from phone, person returning id)
+             insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
+                                has_eggs, bag_code, latitude, longitude, device_time, clock_offset_s)
+             select gen_random_uuid(), $1, place.id, point.id, day.id, phone.id, person.id,
+                    case when $4::text is null then 'closed' else 'collected' end::visit_result,
+                    case when $4::text is not null then $5 end, $4, $6, -99, {at}, $7
+             from place, point, day, phone, person returning id",
+            at = self.at,
+        );
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(organization)
+            .bind(self.center)
+            .bind(self.point)
+            .bind(self.bag)
+            .bind(self.has_eggs)
+            .bind(self.latitude)
+            .bind(self.clock_offset_s)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+}
+
+/// A bag received, photographed and counted.
+pub async fn counted(pool: &PgPool, visit: Uuid, eggs: i32) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into bag_receipt (visit_id, organization_id, received_by)
+         select id, organization_id, membership_id from visit where id = '{visit}';
+         insert into photo (id, organization_id, visit_id, width, height, created_by)
+         select id, organization_id, id, 9, 9, membership_id from visit where id = '{visit}';
+         insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
+         select id, organization_id, id, id, array_fill(1, array[{eggs}]), array_fill(1, array[{eggs}]), membership_id
+         from visit where id = '{visit}';"
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
+}

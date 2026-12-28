@@ -9,11 +9,14 @@ pub mod db;
 mod devices;
 pub mod error;
 mod field;
+mod history;
 mod lab;
 mod links;
 mod people;
 pub mod photos;
 mod points;
+mod results;
+mod reviews;
 pub mod web;
 
 use axum::{
@@ -58,6 +61,9 @@ pub fn router(app: App, web: Option<Web>) -> Router {
         .merge(bags::routes())
         .merge(devices::routes())
         .merge(lab::routes())
+        .merge(results::routes())
+        .merge(reviews::routes())
+        .merge(history::routes())
         .merge(field::routes())
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         .merge(points::import_route())

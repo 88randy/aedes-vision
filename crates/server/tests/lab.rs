@@ -13,36 +13,15 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{Client, PASSWORD, admin, join};
+use common::{Client, PASSWORD, Seed, admin, join};
 use image::{DynamicImage, ImageFormat};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// A collected bag, as if a phone had sent it.
 async fn bag(pool: &PgPool, organization: Uuid, center: &str, code: &str) {
-    sqlx::query(
-        "with place as (select id from center where organization_id = $1 and code = $2),
-         person as (select id, user_id from membership where organization_id = $1 limit 1),
-         point as (insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)
-                   select gen_random_uuid(), $1, id, 'P-' || $3, 'Casa', 19, -99 from place returning id),
-         phone as (insert into device (id, organization_id, membership_id, name, location_mode, code_hash,
-                                       code_expires_at, created_by)
-                   select gen_random_uuid(), $1, id, 'Moto', 'visits', sha256(random()::text::bytea), now(), user_id
-                   from person returning id),
-         day as (insert into workday (id, organization_id, device_id, membership_id, started_at)
-                 select gen_random_uuid(), $1, phone.id, person.id, now() from phone, person returning id)
-         insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
-                            has_eggs, bag_code, device_time, clock_offset_s)
-         select gen_random_uuid(), $1, place.id, point.id, day.id, phone.id, person.id, 'collected', true, $3, now(), 0
-         from place, point, day, phone, person",
-    )
-    .bind(organization)
-    .bind(center)
-    .bind(code)
-    .execute(pool)
-    .await
-    .unwrap();
+    let point = format!("P-{code}");
+    Seed { center, point: &point, bag: Some(code), ..Seed::default() }.save(pool, organization).await;
 }
 
 fn png() -> Vec<u8> {

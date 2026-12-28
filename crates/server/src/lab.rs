@@ -168,7 +168,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
 async fn require_received(member: &Member, conn: &mut PgConnection, visit: Uuid) -> Result<()> {
     let center: Option<Uuid> = sqlx::query_scalar(
         "select v.center_id from visit v join bag_receipt r on r.visit_id = v.id
-         where v.id = $1 and v.voided_at is null",
+         where v.id = $1 and v.voided_at is null for share of v",
     )
     .bind(visit)
     .fetch_optional(&mut *conn)
