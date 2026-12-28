@@ -1,0 +1,284 @@
+//! One screen to plan the week: which points have a visit, whose, and when.
+
+use std::collections::{HashMap, HashSet};
+
+use aedes_domain::points::{Assignment, AssignmentsSaved, FieldPerson, MAX_WEEKS, NewAssignments, Point};
+use leptos::prelude::*;
+use leptos_router::components::A;
+use time::{Date, Duration};
+use uuid::Uuid;
+
+use crate::{
+    api, dates,
+    map::{Mark, PointMap},
+    parts::{CenterChoice, Check, Remote, Sending, count, matches, remote, work},
+    points::{self, More, SHOWN},
+};
+
+#[component]
+pub fn Visits() -> impl IntoView {
+    let work = work();
+    let points = points::load();
+    let monday = RwSignal::new(dates::monday(dates::today()));
+    let visits: Remote<Vec<Assignment>> = remote(work.state, move || {
+        let (from, to) = (monday.get(), monday.get() + Duration::days(6));
+        work.center().map(|id| format!("/api/assignments?center_id={id}&from={from}&to={to}"))
+    });
+    let selected = RwSignal::new(HashSet::<Uuid>::new());
+    Effect::new(move |_| {
+        work.center();
+        selected.set(HashSet::new());
+    });
+    let toggle = Callback::new(move |id: Uuid| {
+        selected.update(|set| {
+            if !set.remove(&id) {
+                set.insert(id);
+            }
+        });
+    });
+    let by_point = Memo::new(move |_| {
+        let mut map = HashMap::<Uuid, Vec<Assignment>>::new();
+        for visit in visits.value().unwrap_or_default() {
+            map.entry(visit.point_id).or_default().push(visit);
+        }
+        map
+    });
+    let search = RwSignal::new(String::new());
+    let only_free = RwSignal::new(false);
+    let shown = Memo::new(move |_| {
+        let (search, by_point) = (search.get(), by_point.get());
+        let only_free = only_free.get() && visits.value().is_some();
+        points
+            .value()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.is_active && matches(&search, &p.code, &p.name))
+            .filter(|p| !only_free || !by_point.contains_key(&p.id))
+            .collect::<Vec<Point>>()
+    });
+    let marks = Memo::new(move |_| {
+        let (selected, by_point) = (selected.get(), by_point.get());
+        let look = |id| match (selected.contains(id), by_point.contains_key(id)) {
+            (true, _) => "selected",
+            (_, true) => "assigned",
+            _ => "free",
+        };
+        shown
+            .get()
+            .iter()
+            .map(|p| Mark {
+                id: p.id.to_string(),
+                code: p.code.clone(),
+                lat: p.latitude,
+                lon: p.longitude,
+                look: look(&p.id),
+            })
+            .collect::<Vec<_>>()
+    });
+    let pick = Callback::new(move |id: String| {
+        if let Ok(id) = id.parse() {
+            toggle.run(id);
+        }
+    });
+    let all = Signal::derive(move || {
+        let (shown, selected) = (shown.get(), selected.get());
+        !shown.is_empty() && shown.iter().all(|p| selected.contains(&p.id))
+    });
+    let toggle_all = Callback::new(move |on| {
+        selected.set(if on { shown.get_untracked().iter().map(|p| p.id).collect() } else { HashSet::new() });
+    });
+
+    let plan = move || {
+        view! {
+            {move || visits.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
+            <PointMap marks pick />
+            <div class="filters">
+                <input type="search" aria-label="Buscar punto" placeholder="Buscar por código o nombre" bind:value=search />
+                <Show when=move || visits.value().is_some()>
+                    <Check label="Solo sin visita" checked=only_free change=Callback::new(move |v| only_free.set(v)) />
+                </Show>
+            </div>
+            <div class="rows">
+                <div class="row"><Check label="Elegir todos" checked=all change=toggle_all /></div>
+                <ul>
+                    <For each=move || shown.get().into_iter().take(SHOWN) key=|p| p.id let:point>
+                        <PointRow point selected toggle by_point visits />
+                    </For>
+                </ul>
+            </div>
+            {move || view! { <More total=shown.get().len() /> }}
+            <Show when=move || !selected.get().is_empty()>
+                <Assign selected monday visits />
+            </Show>
+        }
+    };
+    view! {
+        <header class="title">
+            <h1>"Visitas"</h1>
+            <div class="actions"><CenterChoice /><Week monday /></div>
+        </header>
+        {move || {
+            if work.centers.value().is_some() && work.center().is_none() {
+                return view! { <NextStep text="Para planear visitas primero agrega un centro." href="/centros" link="Ir a Centros" /> }
+                    .into_any();
+            }
+            points
+                .show(move |list| {
+                    if list.iter().any(|p| p.is_active) {
+                        plan().into_any()
+                    } else {
+                        view! { <NextStep text="Este centro todavía no tiene puntos." href="/puntos" link="Ir a Puntos" /> }
+                            .into_any()
+                    }
+                })
+                .into_any()
+        }}
+    }
+}
+
+#[component]
+fn NextStep(text: &'static str, href: &'static str, link: &'static str) -> impl IntoView {
+    view! { <p>{text} " " {work().is_admin().then(|| view! { <A href=href>{link}</A> })}</p> }
+}
+
+#[component]
+fn Week(monday: RwSignal<Date>) -> impl IntoView {
+    let shift = move |days| move |_| monday.update(|date| *date += Duration::days(days));
+    view! {
+        <div class="week">
+            <button class="quiet" aria-label="Semana anterior" on:click=shift(-7)>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
+            </button>
+            <span aria-live="polite">{move || dates::week(monday.get())}</span>
+            <button class="quiet" aria-label="Semana siguiente" on:click=shift(7)>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
+            </button>
+        </div>
+    }
+}
+
+#[component]
+fn PointRow(
+    point: Point,
+    selected: RwSignal<HashSet<Uuid>>,
+    toggle: Callback<Uuid>,
+    by_point: Memo<HashMap<Uuid, Vec<Assignment>>>,
+    visits: Remote<Vec<Assignment>>,
+) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let id = point.id;
+    let cancel = move |visit: Uuid| {
+        let request = async move { api::post::<()>(&format!("/api/assignments/{visit}/cancel"), &()).await };
+        sending.run(request, move |()| visits.reload());
+    };
+    let assigned = move || {
+        // "Sin visita" is only true once the visits are here.
+        visits.value()?;
+        let list = by_point.get().get(&id).cloned().unwrap_or_default();
+        if list.is_empty() {
+            return Some(view! { <span class="soft">"Sin visita"</span> }.into_any());
+        }
+        let list = list
+            .into_iter()
+            .map(|visit| {
+                let text = format!("{}, {}", visit.person_name, dates::day(visit.due_on));
+                let label = format!("Quitar visita de {text}");
+                view! {
+                    <span class="visit">
+                        {text}
+                        <button class="quiet" aria-label=label disabled=sending.busy on:click=move |_| cancel(visit.id)>
+                            "Quitar"
+                        </button>
+                    </span>
+                }
+            })
+            .collect_view();
+        Some(list.into_any())
+    };
+    view! {
+        <li class="row pick">
+            <label class="check">
+                <input
+                    type="checkbox"
+                    prop:checked=move || selected.get().contains(&id)
+                    on:change=move |_| toggle.run(id)
+                />
+                <span class="two"><span>{point.name}</span><span class="code soft">{point.code}</span></span>
+            </label>
+            <span class="end">
+                {assigned}
+                <span class="problem" role="alert">{sending.message}</span>
+            </span>
+        </li>
+    }
+}
+
+/// Stays at the bottom while there are points selected.
+#[component]
+fn Assign(selected: RwSignal<HashSet<Uuid>>, monday: RwSignal<Date>, visits: Remote<Vec<Assignment>>) -> impl IntoView {
+    let work = work();
+    let sending = Sending::new(work.state);
+    let people: Remote<Vec<FieldPerson>> =
+        remote(work.state, move || work.center().map(|id| format!("/api/centers/{id}/field-people")));
+    let person = RwSignal::new(None::<Uuid>);
+    let today = dates::today();
+    let date = RwSignal::new(monday.get_untracked().max(today).to_string());
+    let weeks = RwSignal::new(1_u8);
+    let notice = RwSignal::new(String::new());
+
+    let submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let (Some(center_id), Some(person_id), Some(due_on)) =
+            (work.center(), person.get_untracked(), dates::parse(&date.get_untracked()))
+        else {
+            return;
+        };
+        let point_ids = selected.get_untracked().into_iter().collect();
+        let body = NewAssignments { center_id, point_ids, person_id, due_on, weeks: weeks.get_untracked() };
+        let request = async move { api::post::<AssignmentsSaved>("/api/assignments", &body).await };
+        sending.run(request, move |saved| {
+            monday.set(dates::monday(due_on));
+            visits.reload();
+            if saved.skipped == 0 {
+                selected.set(HashSet::new());
+            } else {
+                notice.set(format!(
+                    "Se asignaron {}. {} ya tenían visita ese día y quedaron igual.",
+                    count(saved.created, "visita", "visitas"),
+                    count(saved.skipped, "punto", "puntos"),
+                ));
+            }
+        });
+    };
+    let nobody = move || people.value().is_some_and(|list| list.is_empty());
+    let repeat = (2..=MAX_WEEKS)
+        .map(|n| view! { <option value=n.to_string()>{format!("Cada semana, {n} semanas")}</option> })
+        .collect_view();
+    view! {
+        <form class="assign" on:submit=submit>
+            <strong aria-live="polite">{move || count(selected.get().len(), "punto elegido", "puntos elegidos")}</strong>
+            <select aria-label="Persona" required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
+                <option value="">"Elige a la persona"</option>
+                {move || {
+                    people
+                        .value()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|p| view! { <option value=p.id.to_string()>{p.display_name}</option> })
+                        .collect_view()
+                }}
+            </select>
+            <input type="date" aria-label="Fecha" required min=today.to_string() bind:value=date />
+            <select aria-label="Repetir" on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(1))>
+                <option value="1">"Solo ese día"</option>
+                {repeat}
+            </select>
+            <button class="primary" disabled=sending.busy>"Asignar visitas"</button>
+            <Show when=nobody>
+                <p>"Este centro no tiene personal de campo. Invita a alguien desde Personas."</p>
+            </Show>
+            <p class="problem" role="alert">{sending.message}</p>
+            <p role="status">{notice}</p>
+        </form>
+    }
+}

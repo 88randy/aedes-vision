@@ -64,6 +64,35 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
         .execute(&mut *tx)
         .await
         .unwrap();
+    sqlx::query(
+        "insert into access_link (id, organization_id, kind, token_hash, email, display_name, role, created_by, expires_at)
+         values ($1, $2, 'invitation', sha256($3), 'x@example.test', 'X', 'lab', $4, now() + interval '1 day')",
+    )
+    .bind(Uuid::now_v7()).bind(org.id).bind(name.as_bytes()).bind(org.user).execute(&mut *tx).await.unwrap();
+    let point = Uuid::now_v7();
+    sqlx::query(
+        "insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)
+         values ($1, $2, $3, 'P1', 'P', 19, -99)",
+    )
+    .bind(point)
+    .bind(org.id)
+    .bind(org.center)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into assignment (id, organization_id, center_id, point_id, membership_id, due_on, created_by)
+         values ($1, $2, $3, $4, $5, '2030-01-01', $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(org.id)
+    .bind(org.center)
+    .bind(point)
+    .bind(org.membership)
+    .bind(org.user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     org
 }

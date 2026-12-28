@@ -1,10 +1,14 @@
 //! HTTP API for the web interface and the field app.
 
 pub mod admin;
+mod assignments;
 pub mod auth;
 mod centers;
 pub mod db;
 pub mod error;
+mod links;
+mod people;
+mod points;
 pub mod web;
 
 use axum::{
@@ -40,10 +44,15 @@ pub fn router(app: App, web: Option<Web>) -> Router {
     let api = Router::new()
         .merge(auth::routes())
         .merge(centers::routes())
+        .merge(people::routes())
+        .merge(links::routes())
+        .merge(points::routes())
+        .merge(assignments::routes())
+        .layer(RequestBodyLimitLayer::new(64 * 1024))
+        .merge(points::import_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))
-        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
-        .layer(RequestBodyLimitLayer::new(64 * 1024));
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));
     let mut router = Router::new().nest("/api", api).route("/health", get(health)).with_state(app);
     let mut script_hashes = String::new();
     if let Some(web) = web {
@@ -52,7 +61,7 @@ pub fn router(app: App, web: Option<Web>) -> Router {
     }
     let policy = format!(
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{script_hashes}; img-src 'self' data: blob:; \
-         object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+         worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     );
     let policy = HeaderValue::from_str(&policy).unwrap_or(HeaderValue::from_static("default-src 'none'"));
     router = router.layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, policy));

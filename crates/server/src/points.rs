@@ -1,0 +1,182 @@
+//! Sampling points: list, edit and import.
+
+use std::collections::HashSet;
+
+use aedes_domain::{
+    access::Role,
+    points::{
+        CleanPoint, ImportReport, ImportRequest, MAX_IMPORT_ROWS, NewPoint, Point, PointChange, RawPoint, RowProblem,
+    },
+};
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    routing::{get, post, put},
+};
+use serde::Deserialize;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::{
+    App,
+    auth::Member,
+    db,
+    error::{ApiError, Result, taken},
+};
+
+pub fn routes() -> Router<App> {
+    Router::new().route("/points", get(list).post(create)).route("/points/{id}", put(change))
+}
+
+/// Apart because a file is larger than any other request.
+pub fn import_route() -> Router<App> {
+    Router::new().route("/points/import", post(import)).layer(DefaultBodyLimit::max(2 * 1024 * 1024))
+}
+
+#[derive(Deserialize)]
+struct InCenter {
+    center_id: Uuid,
+}
+
+async fn list(State(app): State<App>, member: Member, Query(query): Query<InCenter>) -> Result<Json<Vec<Point>>> {
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, query.center_id).await?;
+    let rows: Vec<(Uuid, String, String, f64, f64, bool)> = sqlx::query_as(
+        "select id, code, name, latitude, longitude, is_active from sampling_point where center_id = $1 order by code",
+    )
+    .bind(query.center_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(id, code, name, latitude, longitude, is_active)| Point {
+                id,
+                code,
+                name,
+                latitude,
+                longitude,
+                is_active,
+            })
+            .collect(),
+    ))
+}
+
+async fn insert(conn: &mut PgConnection, member: &Member, center: Uuid, points: &[CleanPoint]) -> Result<Vec<Uuid>> {
+    let ids: Vec<Uuid> = points.iter().map(|_| Uuid::now_v7()).collect();
+    sqlx::query(
+        "insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)
+         select id, $1, $2, code, name, latitude, longitude
+         from unnest($3::uuid[], $4::text[], $5::text[], $6::float8[], $7::float8[])
+              as t (id, code, name, latitude, longitude)",
+    )
+    .bind(member.organization)
+    .bind(center)
+    .bind(&ids)
+    .bind(points.iter().map(|p| p.code.as_str()).collect::<Vec<_>>())
+    .bind(points.iter().map(|p| p.name.as_str()).collect::<Vec<_>>())
+    .bind(points.iter().map(|p| p.latitude).collect::<Vec<_>>())
+    .bind(points.iter().map(|p| p.longitude).collect::<Vec<_>>())
+    .execute(conn)
+    .await
+    .map_err(taken("code_taken"))?;
+    Ok(ids)
+}
+
+async fn create(State(app): State<App>, member: Member, Json(new): Json<NewPoint>) -> Result<Json<Uuid>> {
+    member.require(&[Role::Admin])?;
+    let point = new.point.clean().map_err(ApiError::Invalid)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, new.center_id).await?;
+    let ids = insert(&mut tx, &member, new.center_id, &[point]).await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "point_created").await?;
+    tx.commit().await?;
+    ids.first().copied().map(Json).ok_or(ApiError::Internal("point not created"))
+}
+
+async fn change(
+    State(app): State<App>,
+    member: Member,
+    Path(id): Path<Uuid>,
+    Json(change): Json<PointChange>,
+) -> Result<Json<()>> {
+    member.require(&[Role::Admin])?;
+    let point = RawPoint {
+        code: "UNCHANGED".to_owned(),
+        name: change.name,
+        latitude: change.latitude,
+        longitude: change.longitude,
+    };
+    let point = point.clean().map_err(ApiError::Invalid)?;
+    let mut tx = member.begin(&app).await?;
+    let updated =
+        sqlx::query("update sampling_point set name = $2, latitude = $3, longitude = $4, is_active = $5 where id = $1")
+            .bind(id)
+            .bind(point.name)
+            .bind(point.latitude)
+            .bind(point.longitude)
+            .bind(change.is_active)
+            .execute(&mut *tx)
+            .await?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    if !change.is_active {
+        sqlx::query(
+            "update assignment set cancelled_at = now()
+             where point_id = $1 and cancelled_at is null and due_on >= app_today()",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    db::audit(&mut tx, Some(member.organization), member.user, "point_changed").await?;
+    tx.commit().await?;
+    Ok(Json(()))
+}
+
+/// Saves every row or none, and says what to fix in each one.
+async fn import(
+    State(app): State<App>,
+    member: Member,
+    Json(request): Json<ImportRequest>,
+) -> Result<Json<ImportReport>> {
+    member.require(&[Role::Admin])?;
+    if request.rows.is_empty() {
+        return Err(ApiError::Invalid("empty_file"));
+    }
+    if request.rows.len() > MAX_IMPORT_ROWS {
+        return Err(ApiError::Invalid("too_many_rows"));
+    }
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, request.center_id).await?;
+
+    let cleaned: Vec<_> = request.rows.iter().map(RawPoint::clean).collect();
+    let codes: Vec<&str> = cleaned.iter().flatten().map(|p| p.code.as_str()).collect();
+    let existing: Vec<String> = sqlx::query_scalar("select code from sampling_point where code = any($1)")
+        .bind(codes)
+        .fetch_all(&mut *tx)
+        .await?;
+    let existing: HashSet<String> = existing.into_iter().collect();
+    let mut seen = HashSet::new();
+    let mut points = Vec::with_capacity(cleaned.len());
+    let mut problems = Vec::new();
+    for (index, row) in cleaned.into_iter().enumerate() {
+        let problem = match row {
+            Err(code) => code,
+            Ok(point) if existing.contains(&point.code) => "code_taken",
+            Ok(point) if !seen.insert(point.code.clone()) => "repeated_code",
+            Ok(point) => {
+                points.push(point);
+                continue;
+            }
+        };
+        problems.push(RowProblem { index, code: problem.to_owned() });
+    }
+    let saved = request.save && problems.is_empty();
+    if saved {
+        insert(&mut tx, &member, request.center_id, &points).await?;
+        db::audit(&mut tx, Some(member.organization), member.user, "points_imported").await?;
+        tx.commit().await?;
+    }
+    Ok(Json(ImportReport { problems, saved }))
+}

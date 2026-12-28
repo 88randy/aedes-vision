@@ -18,15 +18,46 @@ impl Failure {
     pub fn text(&self) -> &'static str {
         match self {
             Self::Offline => "No hay conexión. Revisa tu internet e intenta de nuevo.",
-            Self::Code(code) => match code.as_str() {
-                "invalid_credentials" => "El correo o la contraseña no coinciden.",
-                "invalid_code" => "Ese código no es válido. Escribe el que aparece ahora.",
-                "too_many_attempts" => "Demasiados intentos. Espera 15 minutos.",
-                "unauthenticated" => "Tu sesión terminó. Entra de nuevo.",
-                "no_organization" | "forbidden" => "No tienes acceso. Pídelo a quien administra tu organización.",
-                _ => "Algo falló en el servidor. Intenta de nuevo.",
-            },
+            Self::Code(code) => explain(code),
         }
+    }
+}
+
+/// What happened and what to do, for each code of the server.
+pub fn explain(code: &str) -> &'static str {
+    match code {
+        "invalid_credentials" => "El correo o la contraseña no coinciden.",
+        "invalid_code" => "Ese código no es válido. Escribe el que aparece ahora.",
+        "too_many_attempts" => "Demasiados intentos. Espera 15 minutos.",
+        "unauthenticated" => "Tu sesión terminó. Entra de nuevo.",
+        "no_organization" | "forbidden" => "No tienes acceso. Pídelo a quien administra tu organización.",
+        "invalid_link" => "Este enlace ya se usó o venció",
+        "other_account" => "Este enlace es para otra cuenta. Sal y entra con el correo invitado.",
+        "weak_password" => "La contraseña necesita al menos 12 caracteres.",
+        "belongs_elsewhere" => {
+            "Esta persona también trabaja en otra organización. Cada quien recupera su propia cuenta."
+        }
+        "last_admin" => "Es la única persona que administra. Primero da ese permiso a alguien más.",
+        "already_member" => "Esta persona ya está en tu organización.",
+        "center_required" => "Elige al menos un centro.",
+        "unknown_center" => "Ese centro ya no existe. Actualiza la página.",
+        "invalid_name" => "Falta el nombre, o es muy largo.",
+        "invalid_email" => "El correo no está completo.",
+        "invalid_code_format" => "El código solo puede tener letras, números y guiones, hasta 20.",
+        "code_taken" => "Ese código ya existe.",
+        "repeated_code" => "El código se repite en el archivo.",
+        "invalid_latitude" => "La latitud no es válida. Ejemplo: 19.4326",
+        "invalid_longitude" => "La longitud no es válida. Ejemplo: -99.1332",
+        "missing_location" => "Falta la ubicación.",
+        "empty_file" => "El archivo no tiene puntos.",
+        "unreadable_file" => "No se pudo leer el archivo. Guárdalo como Excel o CSV.",
+        "missing_columns" => "Faltan columnas. Necesita código, nombre, latitud y longitud.",
+        "too_many_rows" => "El archivo tiene más de 5,000 filas. Divídelo.",
+        "invalid_date" => "Elige una fecha de hoy en adelante, dentro de un año.",
+        "unknown_person" => "Esa persona ya no trabaja en este centro. Elige a otra.",
+        "unknown_point" => "Un punto ya no está activo. Actualiza la página.",
+        "not_found" => "Ya no existe. Actualiza la página.",
+        _ => "Algo falló en el servidor. Intenta de nuevo.",
     }
 }
 
@@ -37,6 +68,11 @@ pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, Failure> {
 
 pub async fn post<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, Failure> {
     let request = Request::post(path).header("x-aedes", "1").json(body).map_err(|_| unexpected())?;
+    read(request.send().await.map_err(|_| Failure::Offline)?).await
+}
+
+pub async fn put<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, Failure> {
+    let request = Request::put(path).header("x-aedes", "1").json(body).map_err(|_| unexpected())?;
     read(request.send().await.map_err(|_| Failure::Offline)?).await
 }
 

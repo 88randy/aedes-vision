@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chromium, type Browser, type Page } from "playwright";
-import { PASSWORD, startServer } from "./server";
+import { type Browser, chromium } from "playwright";
+import { open, shot, signIn } from "./browser";
+import { startServer } from "./server";
 import { totp } from "./totp";
 
-const SHOTS = process.env.SCREENSHOTS;
 let server: Awaited<ReturnType<typeof startServer>>;
 let browser: Browser;
 
@@ -16,30 +16,6 @@ afterAll(async () => {
   await server?.stop();
 });
 
-async function open(options: Parameters<Browser["newPage"]>[0] = {}) {
-  const page = await browser.newPage({ baseURL: server.url, ...options });
-  page.setDefaultTimeout(8_000);
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    // Browsers log expected 401 answers as errors.
-    if (message.type() === "error" && !message.text().includes("status of 4"))
-      problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  await page.goto("/");
-  return { page, problems };
-}
-
-async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-}
-
-async function signIn(page: Page, email: string, password = PASSWORD) {
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Entrar" }).click();
-}
-
 test("an admin signs in, protects the account, changes organization and leaves", async () => {
   const north = await server.createAdmin("Centro Norte", "ana@example.test");
   const south = await server.createAdmin("Centro Sur", "luz@example.test");
@@ -48,7 +24,7 @@ test("an admin signs in, protects the account, changes organization and leaves",
   await server.db`insert into membership (id, organization_id, user_id, role)
     select gen_random_uuid(), ${south}, id, 'lab' from app_user where email = 'ana@example.test'`;
 
-  const { page, problems } = await open();
+  const { page, problems } = await open(browser, server.url);
   await shot(page, "1-sign-in");
   await signIn(page, "ana@example.test", "incorrecta");
   await page.getByText("El correo o la contraseña no coinciden.").waitFor();
@@ -68,14 +44,16 @@ test("an admin signs in, protects the account, changes organization and leaves",
     .waitFor();
   await shot(page, "3-organization");
   await page.getByRole("button", { name: "Centro Norte" }).click();
+  await page.getByRole("link", { name: "Centros" }).click();
   await page.getByText("Laboratorio Norte").waitFor();
-  await shot(page, "4-home");
 
   await page.reload();
   await page.getByText("Laboratorio Norte").waitFor();
   await page.getByRole("button", { name: "Cambiar organización" }).click();
   await page.getByRole("button", { name: "Centro Sur" }).click();
-  await page.getByText("Todavía no hay centros.").waitFor();
+  await page
+    .getByRole("heading", { name: "No hay bolsas por contar" })
+    .waitFor();
   expect(await page.getByText("Laboratorio Norte").count()).toBe(0);
 
   await page.getByRole("button", { name: "Salir" }).click();
@@ -86,7 +64,7 @@ test("an admin signs in, protects the account, changes organization and leaves",
 }, 40_000);
 
 test("signing in works with the keyboard, on a phone and in the dark", async () => {
-  const { page, problems } = await open({
+  const { page, problems } = await open(browser, server.url, {
     viewport: { width: 360, height: 740 },
     colorScheme: "dark",
   });

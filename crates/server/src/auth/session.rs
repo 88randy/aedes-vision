@@ -63,7 +63,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub(super) async fn load(conn: &mut PgConnection, user: Uuid, token_hash: Vec<u8>) -> Result<Self> {
+    pub(crate) async fn load(conn: &mut PgConnection, user: Uuid, token_hash: Vec<u8>) -> Result<Self> {
         let (organization, verified, enrolled, is_admin): (Option<Uuid>, bool, bool, bool) = sqlx::query_as(
             "select s.active_organization, s.mfa_verified_at is not null, c.totp_confirmed_at is not null,
                     exists (select 1 from membership m where m.user_id = $2 and m.is_active and m.role = 'admin')
@@ -103,6 +103,24 @@ pub struct Member {
 }
 
 impl Member {
+    pub fn require(&self, roles: &[Role]) -> Result<()> {
+        if roles.contains(&self.role) { Ok(()) } else { Err(ApiError::Forbidden) }
+    }
+
+    /// Centers outside the person's reach look like they do not exist.
+    pub async fn require_center(&self, conn: &mut PgConnection, center: Uuid) -> Result<()> {
+        let allowed: bool = sqlx::query_scalar(
+            "select exists (select 1 from center where id = $1)
+                and ($2 or exists (select 1 from membership_center where center_id = $1 and membership_id = $3))",
+        )
+        .bind(center)
+        .bind(self.role.covers_every_center())
+        .bind(self.membership)
+        .fetch_one(conn)
+        .await?;
+        if allowed { Ok(()) } else { Err(ApiError::NotFound) }
+    }
+
     pub async fn begin(&self, app: &App) -> Result<db::Tx> {
         Ok(db::begin(&app.pool, self.user, Some(self.organization)).await?)
     }

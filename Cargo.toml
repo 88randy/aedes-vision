@@ -16,3 +16,10 @@ unwrap_used = "warn"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# Password hashing is slow by design; without this the tests take several times longer.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

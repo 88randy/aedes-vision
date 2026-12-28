@@ -5,42 +5,15 @@ use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use qrcode::{Color, QrCode};
 use serde::Serialize;
 
-use crate::{State, api};
+use crate::{State, api, parts::Sending};
 
-/// Sends a form once at a time and keeps the message to show.
-#[derive(Clone, Copy)]
-struct Form {
-    state: RwSignal<State>,
-    busy: RwSignal<bool>,
-    message: RwSignal<&'static str>,
-}
-
-impl Form {
-    fn new(state: RwSignal<State>) -> Self {
-        Self { state, busy: RwSignal::new(false), message: RwSignal::new("") }
-    }
-
-    fn send(self, path: &'static str, body: impl Serialize + 'static) {
-        if self.busy.get_untracked() {
-            return;
-        }
-        self.busy.set(true);
-        self.message.set("");
-        spawn_local(async move {
-            match api::post::<Me>(path, &body).await {
-                Ok(me) => self.state.set(State::In(me)),
-                Err(failure) if failure.is("unauthenticated") => self.state.set(State::Out),
-                Err(failure) => {
-                    self.message.set(failure.text());
-                    self.busy.set(false);
-                }
-            }
-        });
-    }
+/// Every form here answers with who the person is now.
+fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
+    sending.run(async move { api::post::<Me>(path, &body).await }, move |me| state.set(State::In(me)));
 }
 
 #[component]
-fn Entry(children: Children) -> impl IntoView {
+pub fn Entry(children: Children) -> impl IntoView {
     view! {
         <main class="entry">
             <div class="band" aria-hidden="true"></div>
@@ -50,17 +23,22 @@ fn Entry(children: Children) -> impl IntoView {
 }
 
 #[component]
-pub fn SignIn(state: RwSignal<State>) -> impl IntoView {
-    let form = Form::new(state);
+pub fn SignIn(state: RwSignal<State>, #[prop(default = "Aedes Vision".to_owned())] title: String) -> impl IntoView {
+    let form = Sending::new(state);
     let email = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
-        form.send("/api/auth/login", LoginRequest { email: email.get_untracked(), password: password.get_untracked() });
+        send(
+            form,
+            state,
+            "/api/auth/login",
+            LoginRequest { email: email.get_untracked(), password: password.get_untracked() },
+        );
     };
     view! {
         <Entry>
-            <h1>"Aedes Vision"</h1>
+            <h1>{title}</h1>
             <form class="stack" on:submit=submit>
                 <div class="field">
                     <label for="email">"Correo"</label>
@@ -85,7 +63,7 @@ pub fn SignIn(state: RwSignal<State>) -> impl IntoView {
 
 #[component]
 pub fn SecondStep(state: RwSignal<State>, step: SecondFactor) -> impl IntoView {
-    let form = Form::new(state);
+    let form = Sending::new(state);
     let code = RwSignal::new(String::new());
     let enrollment = RwSignal::new(None::<Enrollment>);
     let enrolling = step == SecondFactor::Enroll;
@@ -99,7 +77,7 @@ pub fn SecondStep(state: RwSignal<State>, step: SecondFactor) -> impl IntoView {
     }
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
-        form.send("/api/auth/totp", CodeRequest { code: code.get_untracked() });
+        send(form, state, "/api/auth/totp", CodeRequest { code: code.get_untracked() });
     };
     view! {
         <Entry>
@@ -155,14 +133,14 @@ fn Qr(text: String, label: &'static str) -> impl IntoView {
 
 #[component]
 pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
-    let form = Form::new(state);
+    let form = Sending::new(state);
     let none = me.organizations.is_empty();
     let rows = me
         .organizations
         .into_iter()
         .map(|organization| {
             let choose = move |_| {
-                form.send("/api/me/organization", SelectOrganization { organization_id: organization.id });
+                send(form, state, "/api/me/organization", SelectOrganization { organization_id: organization.id });
             };
             view! {
                 <li>
