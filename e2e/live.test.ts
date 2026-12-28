@@ -22,7 +22,7 @@ test("someone in the field is followed like a delivery", async () => {
     "ana@example.test",
   );
   // One person moving with two points left, and another whose phone went quiet.
-  // The last position is a minute and a half old, far from where the text changes.
+  // The last positions are half a minute away from where their text changes.
   await server.db.unsafe(`
     insert into center (id, organization_id, code, name) values (gen_random_uuid(), '${organization}', 'C1', 'Norte');
     create temp table born as
@@ -60,7 +60,7 @@ test("someone in the field is followed like a delivery", async () => {
              -99.1 + sin(n / 4.0) * 0.001
       from born, generate_series(1, 59) n where name = 'Luz Mora';
     insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
-      select '${organization}', workday, now() - interval '25 minutes', 19.404, -99.108 from born where name = 'Leo Paz'`);
+      select '${organization}', workday, now() - interval '25.5 minutes', 19.404, -99.108 from born where name = 'Leo Paz'`);
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4, -99.1));
   const { page, problems } = await open(browser, server.url, {
     viewport: { width: 1440, height: 900 },
