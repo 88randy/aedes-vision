@@ -22,7 +22,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The browser reads the file, the server checks each row, and all rows are saved or none. People join through a one-time link that the admin sends, and recover their account the same way.
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
-4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving opens the next bag.
+4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
 5. **Results.** Dashboard by center and epidemiological week: positive ovitraps, eggs per positive ovitrap, visit completion, and a map. Every number opens the records behind it.
 
 ### Exceptions
@@ -49,7 +49,7 @@ Photos go to S3-compatible storage. MapLibre renders maps through a thin TypeScr
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `sampling_point`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `egg_mark`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `sampling_point`, `assignment`, `workday`, `visit`, `bag`, `bag_receipt`, `egg_count`, `photo`, `exception`, `track_point`, `void_record`, `audit_event`, `organization_setting`.
 
 - A sampling point has one ovitrap. Its code is the QR printed on it.
 - Identifiers are UUIDv7. Records captured on a phone get theirs on the phone.
@@ -66,7 +66,7 @@ One database. Every business table has `organization_id` and a forced row-level 
 - Phones use a revocable token per device, stored with the Android Keystore.
 - TOTP second factor, required for admins. Attempt limits on login and recovery.
 - Validated input, parameterized queries only, strict content security policy.
-- Photos are re-encoded to remove metadata, and served through short-lived authorized links.
+- Photos are re-encoded to remove metadata, and served by the API, which checks access on every request.
 - Sign-ins, permission changes, voids and exports are audited.
 
 ## Offline sync

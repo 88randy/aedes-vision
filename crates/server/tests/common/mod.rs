@@ -2,10 +2,11 @@
 #![allow(dead_code, clippy::unwrap_used)]
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, LazyLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aedes_domain::access::{Enrollment, ErrorBody};
-use aedes_server::{App, admin, auth::secrets, router};
+use aedes_server::{App, admin, auth::secrets, photos::Photos, router};
 use axum::{
     Router,
     body::Body,
@@ -13,6 +14,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
+use object_store::{memory::InMemory, path::Path};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -20,6 +22,8 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const PASSWORD: &str = "una frase larga de prueba";
+
+static PHOTOS: LazyLock<Photos> = LazyLock::new(|| Photos::new(Arc::new(InMemory::new()), Path::default()));
 
 pub struct Client {
     app: Router,
@@ -61,7 +65,7 @@ impl Client {
             .connect_with((*pool.connect_options()).clone())
             .await
             .unwrap();
-        let app = router(App::new(pool, [7; 32], true, behind_proxy), None);
+        let app = router(App::new(pool, [7; 32], true, behind_proxy, PHOTOS.clone()), None);
         Self { app, cookie: None, forwarded: None, bearer: None, ip: [10, 0, 0, 1].into() }
     }
 

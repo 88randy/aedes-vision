@@ -9,8 +9,10 @@ pub mod db;
 mod devices;
 pub mod error;
 mod field;
+mod lab;
 mod links;
 mod people;
+pub mod photos;
 mod points;
 pub mod web;
 
@@ -27,6 +29,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
+use photos::Photos;
 use web::Web;
 
 #[derive(Clone)]
@@ -35,11 +38,12 @@ pub struct App {
     vault: Vault,
     cookies: Cookies,
     behind_proxy: bool,
+    photos: Photos,
 }
 
 impl App {
-    pub fn new(pool: PgPool, secret_key: [u8; 32], secure_cookies: bool, behind_proxy: bool) -> Self {
-        Self { pool, vault: Vault::new(secret_key), cookies: Cookies { secure: secure_cookies }, behind_proxy }
+    pub fn new(pool: PgPool, secret_key: [u8; 32], secure_cookies: bool, behind_proxy: bool, photos: Photos) -> Self {
+        Self { pool, vault: Vault::new(secret_key), cookies: Cookies { secure: secure_cookies }, behind_proxy, photos }
     }
 }
 
@@ -53,10 +57,12 @@ pub fn router(app: App, web: Option<Web>) -> Router {
         .merge(assignments::routes())
         .merge(bags::routes())
         .merge(devices::routes())
+        .merge(lab::routes())
         .merge(field::routes())
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         .merge(points::import_route())
         .merge(field::sync_route())
+        .merge(lab::count_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));

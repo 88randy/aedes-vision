@@ -1,4 +1,7 @@
 // Starts the real server on a new database, the way production runs it.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { $, SQL } from "bun";
 
 const owner = new URL(
@@ -29,6 +32,7 @@ export async function startServer() {
   appUrl.username = login;
   appUrl.password = secret;
 
+  const photos = await mkdtemp(join(tmpdir(), "aedes-photos-"));
   const port = freePort();
   const url = `http://127.0.0.1:${port}`;
   const start = async () => {
@@ -38,6 +42,7 @@ export async function startServer() {
         DATABASE_URL: appUrl.href,
         SECRET_KEY: "07".repeat(32),
         SECURE_COOKIES: "false",
+        PHOTOS_URL: `file://${photos}`,
         WEB_DIR: `${import.meta.dir}/../dist`,
         LISTEN: `127.0.0.1:${port}`,
       },
@@ -82,6 +87,7 @@ export async function startServer() {
     async stop() {
       child.kill();
       await child.exited;
+      await rm(photos, { recursive: true });
       await db.end();
       await root.unsafe(`drop database ${name} with (force)`);
       await root.unsafe(`drop role ${login}`);

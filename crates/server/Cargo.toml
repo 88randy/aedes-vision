@@ -10,6 +10,12 @@ argon2 = { version = "0.6.0", features = ["getrandom"] }
 axum = "0.8.9"
 base64 = "0.23.1"
 chacha20poly1305 = { version = "0.11.0", features = ["getrandom"] }
+image = { version = "0.25.10", default-features = false, features = [
+  "jpeg",
+  "png",
+  "webp",
+] }
+object_store = { version = "0.14.3", features = ["aws"] }
 rand = "0.10.5"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
