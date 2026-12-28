@@ -71,12 +71,12 @@ pub fn LotPage() -> impl IntoView {
                         <div class="qr"><Qr text=code.clone() label=format!("Código {code}") /></div>
                         <div>
                             <h1><a href=format!("/existencias/insumo/{}", lot.supply_id)>{lot.supply_name.clone()}</a></h1>
-                            <p><strong class="code">{code.clone()}</strong> <span class="soft">{lot_name(&lot)}</span></p>
+                            <p><strong class="code">{code.clone()}</strong>" "<span class="soft">{lot_name(&lot)}</span></p>
                             <p><Expires on=lot.expires_on today /></p>
                             <a href=format!("/codigos?lote={code}")>"Imprimir códigos"</a>
                         </div>
                     </header>
-                    <div class="filters"><CenterChoice />{actions}</div>
+                    <div class="filters lot-actions"><CenterChoice />{actions}</div>
                     <h2>"Dónde está"</h2>
                     {if places.is_empty() {
                         view! { <p class="soft">"Ya no queda nada de este lote."</p> }.into_any()

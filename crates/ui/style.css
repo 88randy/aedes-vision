@@ -2740,6 +2740,14 @@ main.page:has(.ledger) {
   justify-self: start;
 }
 
+.lot-actions {
+  flex-wrap: wrap;
+}
+
+.lot-actions .button {
+  white-space: nowrap;
+}
+
 .made {
   justify-items: center;
   text-align: center;
