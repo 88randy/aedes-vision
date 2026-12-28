@@ -52,6 +52,7 @@ pub fn explain(code: &str) -> &'static str {
         "no_workday" => "Primero inicia tu jornada.",
         "unknown_point" => "Este punto ya no existe. Avisa a tu supervisor.",
         "unauthenticated" | "disconnected" => "Este teléfono fue desconectado.",
+        "no_map" => "Tu organización todavía no tiene mapa de calles. Los puntos sí aparecen.",
         "storage" => "El teléfono no pudo guardar. Revisa si tiene espacio libre.",
         _ => "El servidor no aceptó este registro. Avisa a tu supervisor.",
     }

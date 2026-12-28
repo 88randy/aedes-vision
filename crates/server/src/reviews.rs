@@ -130,13 +130,13 @@ async fn void(
 async fn settings(State(app): State<App>, member: Member) -> Result<Json<Settings>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    let (max_distance_m, max_clock_min, max_bag_hours) = sqlx::query_as(
-        "select max_distance_m, max_clock_min, max_bag_hours from organization where organization_id = $1",
+    let (max_distance_m, max_clock_min, max_bag_hours, route_days) = sqlx::query_as(
+        "select max_distance_m, max_clock_min, max_bag_hours, route_days from organization where organization_id = $1",
     )
     .bind(member.organization)
     .fetch_one(&mut *tx)
     .await?;
-    Ok(Json(Settings { max_distance_m, max_clock_min, max_bag_hours }))
+    Ok(Json(Settings { max_distance_m, max_clock_min, max_bag_hours, route_days }))
 }
 
 async fn change_settings(State(app): State<App>, member: Member, Json(new): Json<Settings>) -> Result<Json<()>> {
@@ -146,12 +146,14 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     }
     let mut tx = member.begin(&app).await?;
     sqlx::query(
-        "update organization set max_distance_m = $2, max_clock_min = $3, max_bag_hours = $4 where organization_id = $1",
+        "update organization set max_distance_m = $2, max_clock_min = $3, max_bag_hours = $4, route_days = $5
+         where organization_id = $1",
     )
     .bind(member.organization)
     .bind(new.max_distance_m)
     .bind(new.max_clock_min)
     .bind(new.max_bag_hours)
+    .bind(new.route_days)
     .execute(&mut *tx)
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "settings_changed").await?;

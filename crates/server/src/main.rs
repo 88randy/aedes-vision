@@ -1,6 +1,6 @@
-use std::{env, error::Error, io::Read, net::SocketAddr, time::Duration};
+use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, db, photos::Photos, router, web};
+use aedes_server::{App, admin, cleaning, db, photos::Photos, router, web};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -9,7 +9,8 @@ type Outcome = Result<(), Box<dyn Error>>;
 const USAGE: &str = "usage:
   aedes-server serve
   aedes-server migrate
-  aedes-server create-admin <organization> <email> <name>   (password on standard input)";
+  aedes-server create-admin <organization> <email> <name>   (password on standard input)
+  aedes-server reset-password <email>                         (password on standard input)";
 
 #[tokio::main]
 async fn main() -> Outcome {
@@ -21,6 +22,10 @@ async fn main() -> Outcome {
         ["serve"] => serve().await,
         ["migrate"] => migrate().await,
         ["create-admin", organization, email, name] => create_admin(organization, email, name).await,
+        ["reset-password", email] => {
+            admin::reset_password(&owner().await?, email, &password()?).await?;
+            Ok(())
+        }
         _ => Err(USAGE.into()),
     }
 }
@@ -67,12 +72,17 @@ async fn serve() -> Outcome {
     let photos = Photos::from_url(&required("PHOTOS_URL")?)?;
     let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos);
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
+    let files = env::var("FILES_DIR").ok().filter(|directory| !directory.is_empty());
+    tokio::spawn(cleaning::keep_clean(app.clone()));
     let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "listening");
-    axum::serve(listener, router(app, web).into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(stop_requested())
-        .await?;
+    axum::serve(
+        listener,
+        router(app, web, files.as_deref().map(Path::new)).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(stop_requested())
+    .await?;
     Ok(())
 }
 
@@ -100,11 +110,14 @@ async fn migrate() -> Outcome {
     Ok(())
 }
 
-async fn create_admin(organization: &str, email: &str, name: &str) -> Outcome {
+fn password() -> std::io::Result<String> {
     let mut password = String::new();
     std::io::stdin().read_to_string(&mut password)?;
-    let id = admin::create_admin(&owner().await?, organization, email, name, password.trim_end_matches(['\r', '\n']))
-        .await?;
+    Ok(password.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+async fn create_admin(organization: &str, email: &str, name: &str) -> Outcome {
+    let id = admin::create_admin(&owner().await?, organization, email, name, &password()?).await?;
     println!("{id}");
     Ok(())
 }

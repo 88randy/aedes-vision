@@ -4,6 +4,7 @@ import type {
   LngLatBoundsLike,
   Map as MapLibre,
 } from "maplibre-gl";
+import { layers, streets } from "./streets";
 
 type Point = {
   id: string;
@@ -39,7 +40,8 @@ class PointMap extends HTMLElement {
   }
 
   async connectedCallback() {
-    const { Map, NavigationControl } = await library();
+    const { Map, NavigationControl, addProtocol } = await library();
+    const base = await streets(addProtocol);
     if (!this.isConnected) return;
     const color = (name: string) =>
       getComputedStyle(this).getPropertyValue(name).trim();
@@ -54,7 +56,7 @@ class PointMap extends HTMLElement {
     try {
       this.#map = new Map({
         container: this,
-        attributionControl: false,
+        attributionControl: base ? { compact: false } : false,
         dragRotate: false,
         pitchWithRotate: false,
         center: [-102, 23.6],
@@ -67,6 +69,7 @@ class PointMap extends HTMLElement {
         style: {
           version: 8,
           sources: {
+            ...(base && { streets: base }),
             points: {
               type: "geojson",
               data: { type: "FeatureCollection", features: [] },
@@ -82,6 +85,16 @@ class PointMap extends HTMLElement {
               type: "background",
               paint: { "background-color": page },
             },
+            ...(base
+              ? layers({
+                  street: surface,
+                  water: color("--water"),
+                  park: color("--park"),
+                  building: color("--building"),
+                  text: color("--ink-soft"),
+                  page,
+                })
+              : []),
             {
               id: "line",
               type: "line",

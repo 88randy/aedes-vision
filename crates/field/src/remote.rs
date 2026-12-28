@@ -1,6 +1,11 @@
 //! The server, seen from the phone.
 
-use std::time::Duration;
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::Path,
+    time::Duration,
+};
 
 use aedes_domain::{
     access::ErrorBody,
@@ -20,6 +25,15 @@ pub trait Remote: Send + Sync {
     fn connect(&self, server: &str, code: &str) -> Result<Connected, RemoteError>;
     fn snapshot(&self, session: &Session) -> Result<Snapshot, RemoteError>;
     fn sync(&self, session: &Session, batch: &Batch) -> Result<BatchReport, RemoteError>;
+    /// Downloads the street map, continuing where the last attempt stopped.
+    fn map(&self, session: &Session, to: &Path) -> Result<(), RemoteError>;
+}
+
+/// Over a slow network. What was received stays for the next attempt.
+const LONGEST_DOWNLOAD: Duration = Duration::from_secs(30 * 60);
+
+fn storage() -> RemoteError {
+    RemoteError::Code("storage".to_owned())
 }
 
 pub struct Http(ureq::Agent);
@@ -77,5 +91,60 @@ impl Remote for Http {
 
     fn sync(&self, session: &Session, batch: &Batch) -> Result<BatchReport, RemoteError> {
         self.post(&format!("{}/api/field/sync", session.server), Some(&session.token), batch)
+    }
+
+    fn map(&self, session: &Session, to: &Path) -> Result<(), RemoteError> {
+        let (part, version) = (to.with_extension("part"), to.with_extension("version"));
+        let mut request = self
+            .0
+            .get(format!("{}/files/map.pmtiles", session.server))
+            .config()
+            .timeout_global(Some(LONGEST_DOWNLOAD))
+            .build();
+        if let (Ok(have), Ok(version)) = (fs::metadata(&part), fs::read_to_string(&version)) {
+            request = request.header("range", format!("bytes={}-", have.len())).header("if-unmodified-since", version);
+        }
+        let mut response = request.call().map_err(|_| RemoteError::Offline)?;
+        let mut file = match response.status().as_u16() {
+            206 => File::options().append(true).open(&part),
+            200 => {
+                let changed = response.headers().get("last-modified").and_then(|v| v.to_str().ok()).unwrap_or_default();
+                fs::write(&version, changed).and_then(|()| File::create(&part))
+            }
+            204 => return Err(RemoteError::Code("no_map".to_owned())),
+            // The file on the server is another one now, so what was received is useless.
+            412 | 416 if part.exists() => {
+                fs::remove_file(&part).map_err(|_| storage())?;
+                return self.map(session, to);
+            }
+            _ => return Err(RemoteError::Offline),
+        }
+        .map_err(|_| storage())?;
+        let missing = response.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+        let mut body = response.body_mut().as_reader();
+        let mut buffer = vec![0; 64 * 1024];
+        let mut received = 0;
+        loop {
+            let size = match body.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(size) => size,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => return Err(RemoteError::Offline),
+            };
+            file.write_all(&buffer[..size]).map_err(|_| storage())?;
+            received += size as u64;
+        }
+        if missing.is_some_and(|missing| missing != received) {
+            return Err(RemoteError::Offline);
+        }
+        file.sync_all().map_err(|_| storage())?;
+        // Public networks answer with their own pages.
+        let mut start = [0; 7];
+        let read = File::open(&part).and_then(|mut file| file.read_exact(&mut start));
+        if read.is_err() || start != *b"PMTiles" {
+            let _ = fs::remove_file(&part);
+            return Err(RemoteError::Offline);
+        }
+        fs::rename(&part, to).map_err(|_| storage())
     }
 }

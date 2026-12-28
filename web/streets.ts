@@ -1,0 +1,155 @@
+// Streets under the points, from one file with an OpenStreetMap extract. It is optional:
+// without it the points are drawn alone. The layers follow the Protomaps basemap, version 4.
+import type {
+  AddProtocolAction,
+  LayerSpecification,
+  VectorSourceSpecification,
+} from "maplibre-gl";
+import { FetchSource, PMTiles, Protocol, type Source } from "pmtiles";
+
+const KEY = "streets";
+
+/** On the phone the file is already inside, so it works without signal. */
+const phone: Source = {
+  getKey: () => KEY,
+  async getBytes(offset, length) {
+    return { data: await window.aedes.map(offset, length) };
+  },
+};
+
+let protocol: Protocol | undefined;
+
+/** Where the streets are, or nothing when there is no file. */
+export async function streets(
+  addProtocol: (name: string, load: AddProtocolAction) => void,
+): Promise<VectorSourceSpecification | undefined> {
+  const file = new PMTiles(
+    window.aedes
+      ? phone
+      : new FetchSource(`${location.origin}/files/map.pmtiles`),
+  );
+  try {
+    const { minZoom, maxZoom } = await file.getHeader();
+    if (!protocol) {
+      protocol = new Protocol();
+      addProtocol("pmtiles", protocol.tile);
+    }
+    protocol.add(file);
+    return {
+      type: "vector",
+      tiles: [`pmtiles://${file.source.getKey()}/{z}/{x}/{y}`],
+      minzoom: minZoom,
+      maxzoom: maxZoom,
+      attribution: "© OpenStreetMap",
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+type Colors = Record<
+  "street" | "water" | "park" | "building" | "text" | "page",
+  string
+>;
+
+const wide = (small: number, large: number) =>
+  ["interpolate", ["exponential", 1.6], ["zoom"], 10, small, 18, large] as [
+    "interpolate",
+    ["exponential", number],
+    ["zoom"],
+    number,
+    number,
+    number,
+    number,
+  ];
+
+export function layers(color: Colors): LayerSpecification[] {
+  const source = KEY;
+  const road = (id: string, kinds: string[], small: number, large: number) =>
+    ({
+      id,
+      source,
+      type: "line",
+      "source-layer": "roads",
+      filter: ["in", ["get", "kind"], ["literal", kinds]],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": color.street, "line-width": wide(small, large) },
+    }) satisfies LayerSpecification;
+  const label = {
+    "text-color": color.text,
+    "text-halo-color": color.page,
+    "text-halo-width": 1.5,
+  };
+  return [
+    {
+      id: "parks",
+      source,
+      type: "fill",
+      "source-layer": "landuse",
+      filter: [
+        "in",
+        ["get", "kind"],
+        [
+          "literal",
+          ["park", "nature_reserve", "forest", "wood", "golf_course", "grass"],
+        ],
+      ],
+      paint: { "fill-color": color.park },
+    },
+    {
+      id: "water",
+      source,
+      type: "fill",
+      "source-layer": "water",
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": color.water },
+    },
+    {
+      id: "rivers",
+      source,
+      type: "line",
+      "source-layer": "water",
+      filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": color.water, "line-width": wide(1, 8) },
+    },
+    {
+      id: "buildings",
+      source,
+      type: "fill",
+      "source-layer": "buildings",
+      minzoom: 15,
+      paint: { "fill-color": color.building },
+    },
+    road("paths", ["path", "other"], 0.2, 5),
+    road("streets", ["minor_road"], 0.5, 18),
+    road("avenues", ["major_road"], 1.5, 26),
+    road("highways", ["highway"], 2.5, 32),
+    {
+      id: "street-names",
+      source,
+      type: "symbol",
+      "source-layer": "roads",
+      minzoom: 14,
+      filter: ["has", "name"],
+      layout: {
+        "symbol-placement": "line",
+        "text-field": ["get", "name"],
+        "text-size": 12,
+      },
+      paint: label,
+    },
+    {
+      id: "places",
+      source,
+      type: "symbol",
+      "source-layer": "places",
+      filter: [
+        "in",
+        ["get", "kind"],
+        ["literal", ["locality", "neighbourhood", "macrohood"]],
+      ],
+      layout: { "text-field": ["get", "name"], "text-size": 13 },
+      paint: label,
+    },
+  ];
+}

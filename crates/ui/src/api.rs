@@ -1,7 +1,7 @@
 //! Calls to the server. Failures arrive as codes and leave as something a person can act on.
 
 use aedes_domain::access::ErrorBody;
-use gloo_net::http::{Request, Response};
+use gloo_net::http::{Method, Request, Response};
 use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,4 +106,9 @@ async fn read<T: DeserializeOwned>(response: Response) -> Result<T, Failure> {
 
 fn unexpected() -> Failure {
     Failure::Code("internal".to_owned())
+}
+
+/// Whether the server has this optional file.
+pub async fn file_exists(path: &str) -> bool {
+    Request::get(path).method(Method::HEAD).send().await.is_ok_and(|r| r.status() == 200)
 }
