@@ -1,8 +1,11 @@
 //! What a phone downloads to work without signal, and what it sends when signal returns.
 
-use aedes_domain::field::{
-    Batch, BatchReport, FieldPoint, LONGEST_WORKDAY, LocationMode, MAX_BATCH, Outcome, PlannedVisit, Rejected,
-    Snapshot, TrackRecord, VisitRecord, WorkdayRecord,
+use aedes_domain::{
+    field::{
+        Batch, BatchReport, FieldPoint, LONGEST_WORKDAY, Location, LocationMode, MAX_BATCH, Outcome, PlannedVisit,
+        Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord,
+    },
+    releases::ReleaseOutcome,
 };
 use axum::{
     Json, Router,
@@ -16,7 +19,8 @@ use uuid::Uuid;
 use crate::{
     App,
     devices::FieldDevice,
-    error::{ApiError, Result},
+    error::{ApiError, Result, taken},
+    releases,
 };
 
 pub fn routes() -> Router<App> {
@@ -67,9 +71,13 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .bind(LONGEST_WORKDAY.as_seconds_f64())
     .fetch_optional(&mut *tx)
     .await?;
+    let planned = releases::planned_for(&mut tx, device.membership).await?;
+    let lots = releases::lots_for(&mut tx, device.membership).await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(Snapshot {
+        releases: planned,
+        lots,
         open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,
@@ -87,7 +95,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
 
 /// Saves each record by itself: one with a problem never holds back the others.
 async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Batch>) -> Result<Json<BatchReport>> {
-    if batch.workdays.len() + batch.visits.len() + batch.track.len() > MAX_BATCH {
+    if batch.len() > MAX_BATCH {
         return Err(ApiError::Invalid("too_many_records"));
     }
     let offset = (batch.sent_at - OffsetDateTime::now_utc()).whole_seconds();
@@ -102,6 +110,12 @@ async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Bat
     for visit in batch.visits {
         let id = visit.id;
         if let Some(code) = attempt(&mut tx, async |conn| save_visit(conn, &device, visit, offset).await).await? {
+            rejected.push(Rejected { id, code: code.to_owned() });
+        }
+    }
+    for release in batch.releases {
+        let id = release.id;
+        if let Some(code) = attempt(&mut tx, async |conn| save_release(conn, &device, release, offset).await).await? {
             rejected.push(Rejected { id, code: code.to_owned() });
         }
     }
@@ -147,10 +161,10 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
         "insert into workday (id, organization_id, device_id, membership_id, started_at, ended_at)
          values ($1, $2, $3, $4, $5, $6)
          on conflict (id) do update
-         -- A phone that did not make every visit cannot know which was the last one.
+         -- A phone that did not make every record cannot know which was the last one.
          set ended_at = coalesce(workday.ended_at, greatest(excluded.ended_at,
              case when excluded.ended_at is not null
-                  then (select max(device_time) from visit where workday_id = excluded.id) end))
+                  then (select max(device_time) from field_work where workday_id = excluded.id) end))
          where workday.membership_id = excluded.membership_id",
     )
     .bind(workday.id)
@@ -180,29 +194,43 @@ async fn save_workday(conn: &mut PgConnection, device: &FieldDevice, workday: &W
     }
 }
 
-async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitRecord, offset: i32) -> Result<()> {
-    let saved: Option<bool> = sqlx::query_scalar("select membership_id = $2 from visit where id = $1")
-        .bind(visit.id)
-        .bind(device.membership)
-        .fetch_optional(&mut *conn)
-        .await?;
-    match saved {
-        Some(true) => return Ok(()),
-        Some(false) => return Err(ApiError::Conflict("id_taken")),
-        None => {}
+/// Whether this person already sent this record.
+async fn is_saved(conn: &mut PgConnection, device: &FieldDevice, table: &'static str, id: Uuid) -> Result<bool> {
+    let sql = match table {
+        "visit" => "select membership_id = $2 from visit where id = $1",
+        _ => "select membership_id = $2 from release where id = $1",
+    };
+    let own: Option<bool> = sqlx::query_scalar(sql).bind(id).bind(device.membership).fetch_optional(conn).await?;
+    match own {
+        Some(false) => Err(ApiError::Conflict("id_taken")),
+        own => Ok(own.is_some()),
     }
-    if visit.location.as_ref().is_some_and(|place| !place.is_valid()) {
+}
+
+/// What every record needs: a workday of the same person and a place that exists.
+async fn check_record(
+    conn: &mut PgConnection,
+    device: &FieldDevice,
+    workday: Uuid,
+    location: Option<Location>,
+) -> Result<()> {
+    if location.is_some_and(|place| !place.is_valid()) {
         return Err(ApiError::Invalid("invalid_record"));
     }
     let own_workday: bool =
         sqlx::query_scalar("select exists (select 1 from workday where id = $1 and membership_id = $2)")
-            .bind(visit.workday_id)
+            .bind(workday)
             .bind(device.membership)
-            .fetch_one(&mut *conn)
+            .fetch_one(conn)
             .await?;
-    if !own_workday {
-        return Err(ApiError::Invalid("unknown_workday"));
+    if own_workday { Ok(()) } else { Err(ApiError::Invalid("unknown_workday")) }
+}
+
+async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitRecord, offset: i32) -> Result<()> {
+    if is_saved(conn, device, "visit", visit.id).await? {
+        return Ok(());
     }
+    check_record(conn, device, visit.workday_id, visit.location).await?;
     // The visit happened even if the person or the point changed later, so only the organization matters here.
     let center: Option<Uuid> = sqlx::query_scalar("select center_id from sampling_point where id = $1")
         .bind(visit.point_id)
@@ -251,6 +279,73 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
         sqlx::Error::Database(e) if e.is_unique_violation() => ApiError::Conflict("id_taken"),
         _ => error.into(),
     })?;
+    Ok(())
+}
+
+async fn save_release(
+    conn: &mut PgConnection,
+    device: &FieldDevice,
+    release: ReleaseRecord,
+    offset: i32,
+) -> Result<()> {
+    if is_saved(conn, device, "release", release.id).await? {
+        return Ok(());
+    }
+    check_record(conn, device, release.workday_id, release.location).await?;
+    release.outcome.check().map_err(ApiError::Invalid)?;
+    let center: Option<Uuid> = sqlx::query_scalar("select center_id from release_point where id = $1")
+        .bind(release.point_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let center = center.ok_or(ApiError::Invalid("unknown_point"))?;
+    // A plan that does not match is not worth losing the release.
+    let plan: Option<Uuid> =
+        sqlx::query_scalar("select id from release_plan where id = $1 and point_id = $2 and membership_id = $3")
+            .bind(release.plan_id)
+            .bind(release.point_id)
+            .bind(device.membership)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let (lot, quantity, skipped) = match release.outcome {
+        ReleaseOutcome::Released { lot_id, quantity } => (Some(lot_id), Some(quantity), None),
+        ReleaseOutcome::Skipped { reason } => (None, None, Some(reason.as_str())),
+    };
+    if let Some(lot) = lot {
+        // The mosquitoes are already out, so a closed or finished lot is still the truth.
+        let known: bool =
+            sqlx::query_scalar("select exists (select 1 from mosquito_lot where id = $1 and center_id = $2)")
+                .bind(lot)
+                .bind(center)
+                .fetch_one(&mut *conn)
+                .await?;
+        if !known {
+            return Err(ApiError::Invalid("unknown_lot"));
+        }
+    }
+    sqlx::query(
+        "insert into release (id, organization_id, center_id, point_id, plan_id, workday_id, device_id, membership_id,
+                              lot_id, quantity, skipped, latitude, longitude, accuracy_m, device_time, clock_offset_s)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::release_skip, $12, $13, $14, $15, $16)",
+    )
+    .bind(release.id)
+    .bind(device.organization)
+    .bind(center)
+    .bind(release.point_id)
+    .bind(plan)
+    .bind(release.workday_id)
+    .bind(device.id)
+    .bind(device.membership)
+    .bind(lot)
+    .bind(quantity)
+    .bind(skipped)
+    .bind(release.location.map(|p| p.latitude))
+    .bind(release.location.map(|p| p.longitude))
+    .bind(release.location.and_then(|p| p.accuracy_m))
+    .bind(release.device_time)
+    .bind(offset)
+    .execute(conn)
+    .await
+    .map_err(taken("id_taken"))?;
     Ok(())
 }
 

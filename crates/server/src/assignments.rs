@@ -10,6 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
+use sqlx::PgConnection;
 use time::{Date, Duration};
 use uuid::Uuid;
 
@@ -109,33 +110,7 @@ async fn create(
     point_ids.dedup();
 
     let mut tx = member.begin(&app).await?;
-    member.require_center(&mut tx, new.center_id).await?;
-    let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *tx).await?;
-    if new.due_on < today || new.due_on > today + Duration::days(366) {
-        return Err(ApiError::Invalid("invalid_date"));
-    }
-    // Locks first and questions after, so the answers cannot change until the visits are saved.
-    let open: Option<bool> = sqlx::query_scalar("select is_active from center where id = $1 for share")
-        .bind(new.center_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if open != Some(true) {
-        return Err(ApiError::Invalid("unknown_center"));
-    }
-    sqlx::query("select id from membership where id = $1 for share").bind(new.person_id).execute(&mut *tx).await?;
-    let assignable: bool = sqlx::query_scalar(
-        "select exists (select 1 from membership m
-                        join membership_center mc on mc.membership_id = m.id and mc.center_id = $2
-                        where m.id = $1 and m.organization_id = $3 and m.role = 'field' and m.is_active)",
-    )
-    .bind(new.person_id)
-    .bind(new.center_id)
-    .bind(member.organization)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !assignable {
-        return Err(ApiError::Invalid("unknown_person"));
-    }
+    can_plan(&mut tx, &member, new.center_id, new.person_id, new.due_on).await?;
     let known: Vec<Uuid> = sqlx::query_scalar(
         "select id from sampling_point where id = any($1) and center_id = $2 and is_active order by id for share",
     )
@@ -169,6 +144,44 @@ async fn create(
     db::audit(&mut tx, Some(member.organization), member.user, "visits_assigned").await?;
     tx.commit().await?;
     Ok(Json(AssignmentsSaved { created, skipped: visits.len().saturating_sub(created) }))
+}
+
+/// Whether this person can be sent to this center on that day. Stays true until the end of the transaction.
+pub(crate) async fn can_plan(
+    conn: &mut PgConnection,
+    member: &Member,
+    center: Uuid,
+    person: Uuid,
+    due_on: Date,
+) -> Result<()> {
+    member.require_center(&mut *conn, center).await?;
+    let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *conn).await?;
+    if due_on < today || due_on > today + Duration::days(366) {
+        return Err(ApiError::Invalid("invalid_date"));
+    }
+    // Locks first and questions after, so the answers cannot change until the visits are saved.
+    let open: Option<bool> = sqlx::query_scalar("select is_active from center where id = $1 for share")
+        .bind(center)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if open != Some(true) {
+        return Err(ApiError::Invalid("unknown_center"));
+    }
+    sqlx::query("select id from membership where id = $1 for share").bind(person).execute(&mut *conn).await?;
+    let assignable: bool = sqlx::query_scalar(
+        "select exists (select 1 from membership m
+                        join membership_center mc on mc.membership_id = m.id and mc.center_id = $2
+                        where m.id = $1 and m.organization_id = $3 and m.role = 'field' and m.is_active)",
+    )
+    .bind(person)
+    .bind(center)
+    .bind(member.organization)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !assignable {
+        return Err(ApiError::Invalid("unknown_person"));
+    }
+    Ok(())
 }
 
 async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<()>> {

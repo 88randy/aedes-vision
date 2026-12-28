@@ -1,7 +1,7 @@
 //! One visit: what happened, whether there are eggs, and which bag.
 
 use aedes_domain::{
-    field::{Location, Outcome},
+    field::Outcome,
     phone::{Done, SaveVisit, Stop},
 };
 use leptos::{prelude::*, task::spawn_local};
@@ -11,12 +11,10 @@ use super::{
     Problem,
     bridge::{self, call, explain},
     home::{Directions, outcome_name},
+    pieces::{Choice, Place},
     shared,
 };
 use crate::dates;
-
-/// A position older than this may be from another place.
-const RECENT_MS: f64 = 60_000.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Result {
@@ -70,15 +68,6 @@ pub fn Visit(stop: Stop, working: bool) -> impl IntoView {
 }
 
 #[component]
-fn Choice(text: &'static str, chosen: Signal<bool>, choose: Callback<()>) -> impl IntoView {
-    view! {
-        <button type="button" class="choice" aria-pressed=move || chosen.get().to_string() on:click=move |_| choose.run(())>
-            {text}
-        </button>
-    }
-}
-
-#[component]
 fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
     let shared = shared();
     let corrects = rejected.as_ref().and_then(|d| d.visit);
@@ -95,15 +84,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
     let bag = RwSignal::new(String::new());
     let typing = RwSignal::new(false);
 
-    // Looking for the position starts now, so saving rarely has to wait for it.
-    let place = RwSignal::new(None::<(Location, f64)>);
-    let looking = RwSignal::new(false);
-    if corrects.is_none() {
-        spawn_local(async move {
-            let found = bridge::locate().await;
-            place.try_set(found.map(|found| (found, js_sys::Date::now())));
-        });
-    }
+    let place = Place::look(corrects.is_none());
 
     let outcome = move || match (result.get()?, eggs.get(), bag.get()) {
         (Result::Closed, ..) => Some(Outcome::Closed),
@@ -131,18 +112,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
     let save = move |_| {
         let Some(outcome) = outcome() else { return };
         shared.run(async move {
-            // The form may have been opened before walking to the point.
-            let recent = place.try_get_untracked().flatten().filter(|(_, at)| js_sys::Date::now() - at < RECENT_MS);
-            let location = match recent {
-                Some((location, _)) => Some(location),
-                None if corrects.is_some() => None,
-                None => {
-                    looking.try_set(true);
-                    let found = bridge::locate().await;
-                    looking.try_set(false);
-                    found
-                }
-            };
+            let location = place.now().await;
             let visit = SaveVisit { point_id, corrects, outcome, location };
             call::<()>("save_visit", &json!({ "today": dates::today(), "visit": visit })).await?;
             shared.finish();
@@ -185,7 +155,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
         </Show>
         <footer>
             <Problem />
-            <p role="status">{move || looking.get().then_some("Buscando tu ubicación")}</p>
+            <p role="status">{move || place.message()}</p>
             <Show
                 when=needs_bag
                 fallback=move || {

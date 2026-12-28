@@ -117,6 +117,13 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          select $1, $1, id, $1, 'R1', 19, -99 from center where organization_id = $1 returning $2, $3",
         "insert into spot_change (id, organization_id, release_point_id, event, latitude, longitude, created_by)
          values ($1, $1, $1, 'created', 19, -99, $2) returning $3",
+        "insert into mosquito_lot (id, organization_id, center_id, code, sex, emerged_on, quantity, created_by)
+         select $1, $1, id, 'M-000001', 'both', now(), 9, $2 from center where organization_id = $1 returning $3",
+        "insert into release_plan (id, organization_id, center_id, point_id, membership_id, due_on, quantity, created_by)
+         select $1, $1, id, $1, $2, '2030-01-01', 9, $2 from center where organization_id = $1 returning $3",
+        "insert into release (id, organization_id, center_id, point_id, plan_id, workday_id, device_id, membership_id,
+                              lot_id, quantity, device_time, clock_offset_s)
+         select $1, $1, id, $1, $1, $1, $1, $2, $1, 9, now(), 0 from center where organization_id = $1 returning $3",
         "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
          values ($1, 'far', 0, $1, $2) returning $3",
         "insert into supply (id, organization_id, name, unit, expires) values ($1, $1, 'Bolsas', 'piece', false)

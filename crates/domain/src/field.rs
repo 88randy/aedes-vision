@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::text;
+use crate::{
+    releases::{ReleaseOutcome, Sex},
+    text,
+};
 
 /// Records in one batch. The phone sends the rest in the next one.
 pub const MAX_BATCH: usize = 500;
@@ -118,6 +121,31 @@ pub struct Snapshot {
     pub visits: Vec<PlannedVisit>,
     /// Started with another phone, so this one can end it.
     pub open_workday: Option<WorkdayRecord>,
+    /// Missing in what an older version saved.
+    #[serde(default)]
+    pub releases: Vec<PlannedRelease>,
+    #[serde(default)]
+    pub lots: Vec<FieldLot>,
+}
+
+/// The name of the point is its quadrant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlannedRelease {
+    pub id: Uuid,
+    pub point: FieldPoint,
+    pub due_on: Date,
+    pub quantity: i32,
+    /// Already made, for a phone that was connected again.
+    pub is_done: bool,
+}
+
+/// Mosquitoes that can be released.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldLot {
+    pub id: Uuid,
+    pub code: String,
+    pub sex: Sex,
+    pub left: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -192,6 +220,19 @@ pub struct VisitRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseRecord {
+    pub id: Uuid,
+    pub workday_id: Uuid,
+    pub point_id: Uuid,
+    pub plan_id: Option<Uuid>,
+    #[serde(flatten)]
+    pub outcome: ReleaseOutcome,
+    pub location: Option<Location>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub device_time: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrackRecord {
     pub workday_id: Uuid,
     pub location: Location,
@@ -207,9 +248,21 @@ pub struct Batch {
     pub workdays: Vec<WorkdayRecord>,
     pub visits: Vec<VisitRecord>,
     pub track: Vec<TrackRecord>,
+    #[serde(default)]
+    pub releases: Vec<ReleaseRecord>,
 }
 
-/// Workdays and visits not listed were saved. Route positions are saved or ignored as a whole.
+impl Batch {
+    pub fn len(&self) -> usize {
+        self.workdays.len() + self.visits.len() + self.track.len() + self.releases.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// Records not listed were saved. Route positions are saved or ignored as a whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchReport {
     pub rejected: Vec<Rejected>,

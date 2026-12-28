@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use aedes_domain::field::{Batch, FieldPoint, Location, Rejected, Snapshot, TrackRecord, VisitRecord, WorkdayRecord};
+use aedes_domain::field::{
+    Batch, FieldPoint, Location, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -12,11 +14,11 @@ create table setting (key text primary key, value text not null) strict;
 create table record (
     id text primary key,
     owner text not null,
-    kind text not null check (kind in ('workday', 'visit')),
+    kind text not null,
     -- The local day, to list what was done today.
     day text not null,
     body text not null,
-    -- The visited point, which may leave the plan while the visit still needs a correction.
+    -- The point, which may leave the plan while its record still needs a correction.
     point text,
     status text not null default 'waiting' check (status in ('waiting', 'sent', 'rejected')),
     problem text,
@@ -31,13 +33,35 @@ create table track (
     body text not null,
     primary key (workday_id, recorded_at)
 ) strict;
-pragma user_version = 1;
+pragma user_version = 2;
+";
+
+/// The first version only knew workdays and visits.
+const FROM_1: &str = "
+alter table record rename to old_record;
+drop index record_waiting;
+create table record (
+    id text primary key,
+    owner text not null,
+    kind text not null,
+    day text not null,
+    body text not null,
+    point text,
+    status text not null default 'waiting' check (status in ('waiting', 'sent', 'rejected')),
+    problem text,
+    version integer not null default 1
+) strict;
+insert into record select id, owner, kind, day, body, point, status, problem, version from old_record;
+drop table old_record;
+create index record_waiting on record (owner, status);
+pragma user_version = 2;
 ";
 
 /// Sent records stay two weeks, to show what was done.
 const KEPT_DAYS: i64 = 14;
 const WORKDAYS: u32 = 50;
 const VISITS: u32 = 200;
+const RELEASES: u32 = 50;
 const TRACK: u32 = 200;
 
 #[derive(Debug)]
@@ -82,8 +106,9 @@ pub struct Session {
     pub owner: Uuid,
 }
 
-pub struct SavedVisit {
-    pub visit: VisitRecord,
+/// A record of a point, with the day it was made and why the server did not accept it.
+pub struct Saved<T> {
+    pub record: T,
     pub point: FieldPoint,
     pub day: String,
     pub problem: Option<String>,
@@ -115,8 +140,10 @@ impl Store {
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "full")?;
         let version: i64 = db.query_row("pragma user_version", [], |row| row.get(0))?;
-        if version == 0 {
-            db.execute_batch(&format!("begin; {SCHEMA} commit;"))?;
+        match version {
+            0 => db.execute_batch(&format!("begin; {SCHEMA} commit;"))?,
+            1 => db.execute_batch(&format!("begin; {FROM_1} commit;"))?,
+            _ => {}
         }
         Ok(Self { db })
     }
@@ -206,20 +233,33 @@ impl Store {
         Ok(found.map(|(day, body)| serde_json::from_str(&body).map(|workday| (day, workday))).transpose()?)
     }
 
+    pub fn save_release(&self, owner: Uuid, day: &str, point: &FieldPoint, release: &ReleaseRecord) -> Result<()> {
+        let point = serde_json::to_string(point)?;
+        self.save(owner, release.id, "release", day, &serde_json::to_string(release)?, Some(&point))
+    }
+
+    pub fn visits(&self, owner: Uuid) -> Result<Vec<Saved<VisitRecord>>> {
+        self.of_points(owner, "visit")
+    }
+
+    pub fn releases(&self, owner: Uuid) -> Result<Vec<Saved<ReleaseRecord>>> {
+        self.of_points(owner, "release")
+    }
+
     /// Oldest first.
-    pub fn visits(&self, owner: Uuid) -> Result<Vec<SavedVisit>> {
+    fn of_points<T: serde::de::DeserializeOwned>(&self, owner: Uuid, kind: &str) -> Result<Vec<Saved<T>>> {
         let mut statement = self.db.prepare_cached(
-            "select body, day, problem, point from record where owner = ?1 and kind = 'visit' order by id",
+            "select body, day, problem, point from record where owner = ?1 and kind = ?2 order by id",
         )?;
         let rows = statement
-            .query_map([owner.to_string()], |row| {
+            .query_map([owner.to_string().as_str(), kind], |row| {
                 Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?, row.get::<_, String>(3)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
             .map(|(body, day, problem, point)| {
-                let (visit, point) = (serde_json::from_str(&body)?, serde_json::from_str(&point)?);
-                Ok(SavedVisit { visit, point, day, problem })
+                let (record, point) = (serde_json::from_str(&body)?, serde_json::from_str(&point)?);
+                Ok(Saved { record, point, day, problem })
             })
             .collect()
     }
@@ -262,6 +302,15 @@ impl Store {
         )?)
     }
 
+    /// Records the server has not seen.
+    pub fn waiting(&self, owner: Uuid) -> Result<Vec<Uuid>> {
+        let mut statement = self.db.prepare_cached("select id from record where owner = ?1 and status = 'waiting'")?;
+        let ids = statement
+            .query_map([owner.to_string()], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(ids.iter().filter_map(|id| id.parse().ok()).collect())
+    }
+
     pub fn outgoing(&self, owner: Uuid, now: OffsetDateTime) -> Result<Outgoing> {
         let owner = owner.to_string();
         let mut versions = Vec::new();
@@ -283,11 +332,12 @@ impl Store {
         };
         let workdays = parse(take("workday", WORKDAYS)?)?;
         let visits = parse(take("visit", VISITS)?)?;
+        let releases = parse(take("release", RELEASES)?)?;
         let mut statement =
             self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
         let track =
             statement.query_map(params![owner, TRACK], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
-        Ok(Outgoing { batch: Batch { sent_at: now, workdays, visits, track: parse(track)? }, versions })
+        Ok(Outgoing { batch: Batch { sent_at: now, workdays, visits, track: parse(track)?, releases }, versions })
     }
 
     /// Records what the server answered about a batch.

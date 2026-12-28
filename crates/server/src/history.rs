@@ -213,7 +213,7 @@ async fn workdays(
              (select t.recorded_at as at, t.latitude, t.longitude from track_point t
               where t.workday_id = w.id
                 -- As in the route: the track would show where the person went in another center.
-                and ($4 or not exists (select 1 from visit v where v.workday_id = w.id and v.center_id not in
+                and ($4 or not exists (select 1 from field_work v where v.workday_id = w.id and v.center_id not in
                                        (select center_id from membership_center where membership_id = $5)))
               order by t.recorded_at desc limit 1)
              union all
@@ -222,9 +222,9 @@ async fn workdays(
               order by v.happened_at desc limit 1)
              order by at desc limit 1
          ) seen on true
-         -- The visits say where the person worked. Without them, the centers of today.
-         where exists (select 1 from visit v where v.workday_id = w.id and v.center_id = $1)
-            or (not exists (select 1 from visit v where v.workday_id = w.id)
+         -- The records say where the person worked. Without them, the centers of today.
+         where exists (select 1 from field_work v where v.workday_id = w.id and v.center_id = $1)
+            or (not exists (select 1 from field_work v where v.workday_id = w.id)
                 and (exists (select 1 from membership_center mc
                              where mc.membership_id = w.membership_id and mc.center_id = $1)
                      or ($4 and not exists (select 1 from membership_center mc
@@ -317,7 +317,7 @@ async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> 
                          exists (select 1 from membership_center theirs join mine using (center_id)
                                  where theirs.membership_id = w.membership_id)),
                 coalesce(bool_and(v.center_id in (select center_id from mine)), true)
-         from workday w left join visit v on v.workday_id = w.id
+         from workday w left join field_work v on v.workday_id = w.id
          where w.id = $1 and not $2 group by w.id
          union all
          select true, true from workday where id = $1 and $2",

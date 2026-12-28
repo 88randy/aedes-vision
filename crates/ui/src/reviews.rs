@@ -1,13 +1,13 @@
 //! Visits that need someone to look at them, and when that happens.
 
-use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Reason, Settings};
+use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Settings};
 use leptos::prelude::*;
 use leptos_router::components::A;
 use uuid::Uuid;
 
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, count, remote, work},
+    parts::{CenterChoice, Form, Remote, Sending, WithReason, count, remote, work},
 };
 
 fn explain(problem: &Problem) -> String {
@@ -113,22 +113,14 @@ fn Row(problem: Problem, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
 
 #[component]
 pub fn VoidVisit(visit: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoView {
-    let sending = Sending::new(work().state);
-    let reason = RwSignal::new(String::new());
-    let submit = move || {
-        let body = Reason { reason: reason.get_untracked() };
-        sending.run(async move { api::post::<()>(&format!("/api/visits/{visit}/void"), &body).await }, move |()| {
-            done.run(());
-            close.run(());
-        });
-    };
     view! {
-        <Panel title="Anular visita" close>
-            <Form sending action="Anular visita" submit>
-                <p>"Sale de los resultados y se queda en el historial. Si hay que repetirla, asígnala para otro día."</p>
-                <TextField label="Motivo" value=reason />
-            </Form>
-        </Panel>
+        <WithReason
+            title="Anular visita"
+            text="Sale de los resultados y se queda en el historial. Si hay que repetirla, asígnala para otro día."
+            path=format!("/api/visits/{visit}/void")
+            done
+            close
+        />
     }
 }
 

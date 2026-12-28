@@ -2,23 +2,31 @@
 
 mod bridge;
 mod home;
+mod pieces;
+mod release;
 mod visit;
 
 use std::time::Duration;
 
-use aedes_domain::phone::{Phone, Stop, Today};
+use aedes_domain::{
+    field::FieldLot,
+    phone::{Phone, ReleaseStop, Stop, Today},
+};
 use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
 
 use crate::{dates, parts::count};
 use bridge::{call, explain};
 use home::Home;
+use release::Release;
 use visit::Visit;
 
 #[derive(Clone, PartialEq)]
 enum Screen {
     Home,
     Visit(Stop),
+    /// With the lots of that moment, so a change while filling it in moves nothing.
+    Release(ReleaseStop, Vec<FieldLot>),
     EndWorkday,
 }
 
@@ -30,6 +38,7 @@ enum View {
     Empty,
     Home(Box<Today>),
     Visit { stop: Stop, working: bool },
+    Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
     EndWorkday { left: usize },
 }
 
@@ -133,9 +142,13 @@ pub fn Field() -> impl IntoView {
         (Some(Phone::Ready(today)), Screen::Visit(stop)) => {
             View::Visit { stop, working: today.workday_started_at.is_some() }
         }
-        (Some(Phone::Ready(today)), Screen::EndWorkday) => {
-            View::EndWorkday { left: today.stops.iter().filter(|s| s.done.is_none()).count() }
+        (Some(Phone::Ready(today)), Screen::Release(stop, lots)) => {
+            View::Release { stop, lots, working: today.workday_started_at.is_some() }
         }
+        (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
+            left: today.stops.iter().filter(|s| s.done.is_none()).count()
+                + today.releases.iter().filter(|s| s.done.is_none()).count(),
+        },
     });
     move || match shown.get() {
         View::Loading => view! { <main class="phone"><Problem /></main> }.into_any(),
@@ -149,6 +162,7 @@ pub fn Field() -> impl IntoView {
         .into_any(),
         View::Home(today) => view! { <Home today=*today /> }.into_any(),
         View::Visit { stop, working } => view! { <Visit stop working /> }.into_any(),
+        View::Release { stop, lots, working } => view! { <Release stop lots working /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }
 }

@@ -4,16 +4,16 @@
 
 Let a vector control program know what happened to every ovitrap paddle: who collected it, when, where, and how many eggs it had. Five steps: assign, visit, receive, count, see results.
 
-Out of scope for the first version: recording mosquito releases (their points are planned on the map), PCR, vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
+Out of scope for the first version: PCR, vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
 
 ## Roles
 
-| Role       | Can do                                                                               |
-| ---------- | ------------------------------------------------------------------------------------ |
-| Field      | See own visits, record visits, start and end the workday                             |
-| Lab        | Receive bags, upload paddle photos, mark eggs, save counts                           |
-| Supervisor | Assign visits, follow progress, resolve exceptions, void records, keep the inventory |
-| Admin      | Manage centers, users, devices, settings and imports                                 |
+| Role       | Can do                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Field      | See own work, record visits and releases, start and end the workday                               |
+| Lab        | Receive bags, upload paddle photos, mark eggs, save counts                                        |
+| Supervisor | Assign visits and releases, follow progress, resolve exceptions, void records, keep the inventory |
+| Admin      | Manage centers, users, devices, settings and imports                                              |
 
 Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
 
@@ -39,6 +39,14 @@ Supervisors and admins keep it. Field staff do not record anything: whoever hand
 - The ledger of a center shows what was left of the supply after each movement. It filters by date, kind and supply, and downloads as CSV.
 
 A code is read with a scanner that types, with the camera of the device, or by hand. Browsers offer the camera only on secure pages.
+
+### Releases
+
+- A **lot of mosquitoes** (`M-000001`) says how many there are, their sex, when they emerged and, if wanted, the strain. Closing it needs a reason, which says what happened to the ones left.
+- A supervisor **plans** releases like visits: points, person, date, weeks, and mosquitoes for each point. A point has at most one plan per day.
+- On the phone, without signal, the person confirms how many and from which lot, or says why it was not possible: no access, weather, dead mosquitoes or an unsafe place. The planned quantity and the lot used last are already filled in. A plan of yesterday can still be made.
+- A release already happened, so one that leaves its lot below zero, or comes from a closed lot, is saved, and the lot says that it does not add up. A void needs a reason, returns the mosquitoes to the lot and opens the plan again.
+- The **week** shows mosquitoes released, plans to do and not made, a map, the last twelve weeks and the total of each quadrant.
 
 ### Exceptions
 
@@ -66,7 +74,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `mosquito_lot`, `release_plan`, `release`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.
@@ -93,7 +101,7 @@ The phone saves locally first and the interface never waits for the network. An 
 
 ## Location
 
-The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a visit, and the server deletes anything recorded after the end of the workday. A supervisor sees the route only when every visit of the workday is in their centers. Route data has a retention period set by the organization.
+The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a record, and the server deletes anything recorded after the end of the workday. A supervisor sees the route only when every record of the workday is in their centers. Route data has a retention period set by the organization.
 
 The live map shows everyone in the field like a delivery app: where each person is, how many of the day's points are done, and how old the last position is. Choosing a person shows the route, the visits and the pending points in order, and the workday can be replayed. The page asks for news every 15 seconds, but the phone sends about once a minute, so a position can be a minute or two old. After ten minutes without one, the person is drawn as out of date instead of live. Distances to a pending point are straight lines, and there is no arrival time, because nothing here knows the streets a person will take. Long silences in the route are drawn as gaps.
 

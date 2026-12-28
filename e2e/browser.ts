@@ -1,3 +1,4 @@
+import { expect } from "bun:test";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
 import { PASSWORD } from "./server";
 import { totp } from "./totp";
@@ -55,4 +56,19 @@ export async function enterAsAdmin(page: Page, email: string) {
     .getByLabel("Código de 6 dígitos de tu app")
     .fill(await totp(secret));
   await page.getByRole("button", { name: "Confirmar código" }).click();
+}
+
+/** Calls the API with the session of a page that is already open. */
+export async function api<T>(
+  page: Page,
+  path: string,
+  body: object,
+): Promise<T> {
+  const url = `${new URL(page.url()).origin}/api${path}`;
+  const reply = await page.request.post(url, {
+    data: body,
+    headers: { "x-aedes": "1" },
+  });
+  expect(reply.status(), path).toBe(200);
+  return reply.json();
 }
