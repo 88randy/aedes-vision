@@ -21,6 +21,7 @@ use crate::{
     people::People,
     phones::Phones,
     points::Points,
+    releases::{Lots, PlanReleases, Releases},
     results::Results,
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
@@ -66,6 +67,9 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
+                    <Route path=path!("/liberaciones") view=|| view! { <Only roles=PLANNERS><Releases /></Only> } />
+                    <Route path=path!("/plan-liberaciones") view=|| view! { <Only roles=PLANNERS><PlanReleases /></Only> } />
+                    <Route path=path!("/mosquitos") view=|| view! { <Only roles=PLANNERS><Lots /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
                     <Route path=path!("/mapa") view=|| view! { <Only roles=PLANNERS><MapEditor /></Only> } />
                     <Route path=path!("/cuadrantes") view=|| view! { <Only roles=PLANNERS><Quadrants /></Only> } />
@@ -111,6 +115,12 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
         PLANNERS,
         &[("/visitas", "Plan"), ("/recorridos", "Recorridos")],
+    ),
+    (
+        "Liberaciones",
+        "M12 9v10M12 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 11C9 7 5 6 3 8c0 3 4 5 9 4M12 11c3-4 7-5 9-3 0 3-4 5-9 4M9 21l3-4 3 4",
+        PLANNERS,
+        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan"), ("/mosquitos", "Lotes de mosquitos")],
     ),
     (
         "Laboratorio",

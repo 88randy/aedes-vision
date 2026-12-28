@@ -927,6 +927,11 @@ figure {
   background: var(--line);
 }
 
+.legend .released {
+  background: var(--action);
+  border-color: var(--action);
+}
+
 .charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -1003,6 +1008,35 @@ figure {
 .bar-slot:focus-visible .value {
   z-index: 1;
   display: block;
+}
+
+/* One bar for each part, from more to less. */
+.shares {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding-top: 20px;
+}
+
+.shares li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.shares li > :last-child {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.share i {
+  display: block;
+  min-width: 2px;
+  height: 12px;
+  background: var(--action);
+  border-radius: 0 4px 4px 0;
 }
 
 summary {

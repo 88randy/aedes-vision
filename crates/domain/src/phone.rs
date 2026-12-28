@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::field::{FieldPoint, Location, LocationMode, Outcome};
+use crate::{
+    field::{FieldLot, FieldPoint, Location, LocationMode, Outcome},
+    releases::ReleaseOutcome,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -26,9 +29,12 @@ pub struct Today {
     #[serde(with = "time::serde::rfc3339::option")]
     pub workday_started_at: Option<OffsetDateTime>,
     pub stops: Vec<Stop>,
+    pub releases: Vec<ReleaseStop>,
+    /// The one used last comes first.
+    pub lots: Vec<FieldLot>,
     /// Records that have not reached the server.
     pub waiting: u32,
-    /// Visits the server did not accept.
+    /// Records the server did not accept.
     pub rejected: u32,
     /// Only while the route has to be recorded.
     pub route: Option<Route>,
@@ -66,5 +72,33 @@ pub struct SaveVisit {
     /// The visit being corrected, after the server did not accept it.
     pub corrects: Option<Uuid>,
     pub outcome: Outcome,
+    pub location: Option<Location>,
+}
+
+/// A point where mosquitoes have to be released today, or already were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseStop {
+    pub plan_id: Uuid,
+    pub point: FieldPoint,
+    pub late_since: Option<Date>,
+    pub quantity: i32,
+    pub done: Option<ReleaseDone>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleaseDone {
+    /// Missing when it was made with another phone.
+    pub release: Option<Uuid>,
+    pub outcome: Option<ReleaseOutcome>,
+    /// Why the server did not accept it.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveRelease {
+    pub plan_id: Uuid,
+    /// The release being corrected, after the server did not accept it.
+    pub corrects: Option<Uuid>,
+    pub outcome: ReleaseOutcome,
     pub location: Option<Location>,
 }

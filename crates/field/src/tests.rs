@@ -2,7 +2,10 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use aedes_domain::field::{Batch, BatchReport, Connected, FieldPoint, PlannedVisit, Rejected};
+use aedes_domain::{
+    field::{Batch, BatchReport, Connected, FieldPoint, PlannedRelease, PlannedVisit, Rejected},
+    releases::{Sex, Skip},
+};
 use time::macros::{date, datetime};
 
 use super::*;
@@ -22,6 +25,8 @@ struct Fake {
     points: Vec<FieldPoint>,
     visits: Vec<PlannedVisit>,
     open_workday: Mutex<Option<WorkdayRecord>>,
+    releases: Mutex<Vec<PlannedRelease>>,
+    lots: Mutex<Vec<FieldLot>>,
     /// Runs while the batch travels.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -51,6 +56,8 @@ impl Remote for Arc<Fake> {
             points: self.points.clone(),
             visits: self.visits.clone(),
             open_workday: self.open_workday.lock().unwrap().clone(),
+            releases: self.releases.lock().unwrap().clone(),
+            lots: self.lots.lock().unwrap().clone(),
         })
     }
 
@@ -396,4 +403,81 @@ fn the_street_map_continues_where_it_stopped() {
     remote.map(&session, &to).unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), whole);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_release_is_made_once_and_its_lot_goes_down() {
+    let s = setup();
+    let lot = |code: &str| FieldLot { id: Uuid::now_v7(), code: code.into(), sex: Sex::Both, left: 1000 };
+    let lots = vec![lot("M-000001"), lot("M-000002")];
+    let plan = |due_on| PlannedRelease {
+        id: Uuid::now_v7(),
+        point: s.server.points[0].clone(),
+        due_on,
+        quantity: 200,
+        is_done: false,
+    };
+    let plans = vec![plan(TODAY), plan(date!(2027 - 01 - 04)), plan(date!(2027 - 01 - 06))];
+    *s.server.lots.lock().unwrap() = lots.clone();
+    *s.server.releases.lock().unwrap() = plans.clone();
+    s.field.sync().unwrap();
+    assert_eq!(s.today().releases.iter().map(|r| r.late_since.is_some()).collect::<Vec<_>>(), [false, true]);
+
+    let release =
+        |plan: &PlannedRelease, outcome| SaveRelease { plan_id: plan.id, corrects: None, outcome, location: None };
+    let free = |quantity| ReleaseOutcome::Released { lot_id: lots[1].id, quantity };
+    assert_eq!(s.field.save_release(release(&plans[0], free(150)), TODAY, NOW).unwrap_err(), "no_workday");
+    s.field.start_workday(TODAY, NOW).unwrap();
+    assert_eq!(s.field.save_release(release(&plans[0], free(0)), TODAY, NOW).unwrap_err(), "invalid_release_quantity");
+    s.field.save_release(release(&plans[0], free(150)), TODAY, NOW).unwrap();
+    assert_eq!(s.field.save_release(release(&plans[0], free(150)), TODAY, NOW).unwrap_err(), "already_released");
+    let skipped = ReleaseOutcome::Skipped { reason: Skip::Weather };
+    s.field.save_release(release(&plans[1], skipped), TODAY, NOW).unwrap();
+
+    // The lot used last is offered first, without what is already out.
+    let today = s.today();
+    assert_eq!((today.lots[0].code.as_str(), today.lots[0].left), ("M-000002", 850));
+    assert!(today.releases.iter().all(|r| r.done.is_some()));
+
+    let sent = s.server.releases.lock().unwrap().clone();
+    let first = today.releases.iter().find(|r| r.plan_id == sent[0].id).unwrap().done.clone().unwrap();
+    *s.server.reject.lock().unwrap() = vec![Rejected { id: first.release.unwrap(), code: "unknown_lot".into() }];
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().releases.len(), 2);
+    let again = SaveRelease {
+        corrects: first.release,
+        outcome: ReleaseOutcome::Released { lot_id: lots[0].id, quantity: 150 },
+        ..release(&plans[0], free(1))
+    };
+    s.server.reject.lock().unwrap().clear();
+    s.field.save_release(again, TODAY, NOW).unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.sent().releases[0].outcome, ReleaseOutcome::Released { lot_id: lots[0].id, quantity: 150 });
+    assert_eq!(s.today().rejected, 0);
+}
+
+#[test]
+fn a_phone_of_the_first_version_keeps_what_it_had() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    let path = s.path.clone();
+    let key = format!("x'{}'", "07".repeat(32));
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.pragma_update(None, "key", key).unwrap();
+    // The table as the first version made it.
+    db.execute_batch(
+        "alter table record rename to newer; drop index record_waiting;
+         create table record (id text primary key, owner text not null,
+             kind text not null check (kind in ('workday', 'visit')), day text not null, body text not null, point text,
+             status text not null default 'waiting' check (status in ('waiting', 'sent', 'rejected')), problem text,
+             version integer not null default 1) strict;
+         insert into record select * from newer; drop table newer;
+         create index record_waiting on record (owner, status); pragma user_version = 1;",
+    )
+    .unwrap();
+    drop(db);
+    let field = Field::open(&path, &[7; 32], s.server.clone()).unwrap();
+    field.sync().unwrap();
+    assert_eq!((s.sent().workdays.len(), s.sent().visits.len()), (1, 1));
 }

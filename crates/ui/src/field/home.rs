@@ -1,6 +1,7 @@
 use aedes_domain::{
-    field::Outcome,
-    phone::{Done, Route, Stop, Today},
+    field::{FieldLot, Outcome},
+    phone::{Done, ReleaseDone, ReleaseStop, Route, Stop, Today},
+    releases::ReleaseOutcome,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde_json::json;
@@ -13,7 +14,8 @@ use super::{
 use crate::{
     dates,
     map::{Mark, PointMap},
-    parts::count,
+    parts::{count, number},
+    releases::skip_name,
 };
 
 #[component]
@@ -30,28 +32,42 @@ pub fn Home(today: Today) -> impl IntoView {
             Ok(())
         });
     };
-    let marks: Vec<Mark> = today
-        .stops
-        .iter()
-        .map(|s| Mark {
-            id: s.point.id.to_string(),
-            code: s.point.code.clone(),
-            lat: s.point.latitude,
-            lon: s.point.longitude,
-            look: if s.done.is_some() { "assigned" } else { "selected" },
+    let to_release = today.releases.iter().filter(|s| s.done.is_none()).count();
+    let places = today.stops.iter().map(|s| (&s.point, s.done.is_some()));
+    let marks: Vec<Mark> = places
+        .chain(today.releases.iter().map(|s| (&s.point, s.done.is_some())))
+        .map(|(point, is_done)| Mark {
+            id: point.id.to_string(),
+            code: point.code.clone(),
+            lat: point.latitude,
+            lon: point.longitude,
+            look: if is_done { "assigned" } else { "selected" },
         })
         .collect();
     let stops = StoredValue::new(today.stops.clone());
+    let releases = StoredValue::new((today.releases.clone(), today.lots.clone()));
     let pick = Callback::new(move |id: String| {
         if let Some(stop) = stops.get_value().into_iter().find(|s| s.point.id.to_string() == id) {
             shared.open(Screen::Visit(stop));
+        } else if let (Some(stop), lots) = releases
+            .with_value(|(all, lots)| (all.iter().find(|s| s.point.id.to_string() == id).cloned(), lots.clone()))
+        {
+            shared.open(Screen::Release(stop, lots));
         }
     });
+    let release_rows =
+        today.releases.into_iter().map(|stop| view! { <ReleaseRow stop lots=today.lots.clone() /> }).collect_view();
     let rows = today.stops.into_iter().map(|stop| view! { <Row stop /> }).collect_view();
-    let title = match left {
-        0 if stops.with_value(Vec::is_empty) => "Hoy no tienes visitas".to_owned(),
-        0 => "Terminaste tus visitas".to_owned(),
-        n => count(n, "visita por hacer", "visitas por hacer"),
+    let has_releases = releases.with_value(|(all, _)| !all.is_empty());
+    let title = match (left, to_release) {
+        (0, 0) if stops.with_value(Vec::is_empty) && !has_releases => "Hoy no tienes visitas".to_owned(),
+        (0, 0) if has_releases => "Terminaste lo de hoy".to_owned(),
+        (0, 0) => "Terminaste tus visitas".to_owned(),
+        (n, 0) => count(n, "visita por hacer", "visitas por hacer"),
+        (0, n) => count(n, "liberación por hacer", "liberaciones por hacer"),
+        (n, m) => {
+            format!("{} y {} por hacer", count(n, "visita", "visitas"), count(m, "liberación", "liberaciones"))
+        }
     };
     let route = today.route.map(|route| match route {
         Route::Recording => {
@@ -69,7 +85,8 @@ pub fn Home(today: Today) -> impl IntoView {
         0 => "Todo está enviado".to_owned(),
         n => format!("{} por enviar", count(n as usize, "registro", "registros")),
     };
-    let has_stops = left > 0 || stops.with_value(|s| !s.is_empty());
+    let has_stops = has_releases || stops.with_value(|s| !s.is_empty());
+    let has_visits = stops.with_value(|s| !s.is_empty());
     view! {
         <main class="phone">
             <header>
@@ -100,12 +117,23 @@ pub fn Home(today: Today) -> impl IntoView {
                 ().into_any()
             }}
             <ul class="rows" hidden=on_map>{rows}</ul>
+            {has_releases
+                .then(|| {
+                    view! {
+                        <section class="stack" hidden=on_map>
+                            {has_visits.then(|| view! { <h2>"Liberaciones"</h2> })}
+                            <ul class="rows">{release_rows}</ul>
+                        </section>
+                    }
+                })}
             <footer>
                 <p role="status">{shared.notice}</p>
                 <Problem />
                 {if working {
                     view! {
-                        <button class="primary" disabled=shared.busy on:click=scan>"Escanear ovitrampa"</button>
+                        <button class=if has_visits { "primary" } else { "quiet" } disabled=shared.busy on:click=scan>
+                            "Escanear ovitrampa"
+                        </button>
                     }
                     .into_any()
                 } else {
@@ -193,6 +221,44 @@ fn Row(stop: Stop) -> impl IntoView {
                 <span class="end">{status}</span>
             </button>
         </li>
+    }
+}
+
+#[component]
+fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
+    let shared = shared();
+    let open = stop.clone();
+    let status = match (&stop.done, stop.late_since) {
+        (Some(ReleaseDone { problem: Some(code), .. }), _) => {
+            view! { <span class="problem">{explain(code)}</span> }.into_any()
+        }
+        (Some(done), _) => view! { <span class="done">{released(done)}</span> }.into_any(),
+        (None, Some(day)) => {
+            view! { <span class="badge">{format!("Pendiente desde {}", dates::day(day))}</span> }.into_any()
+        }
+        (None, None) => view! { <span class="soft">{mosquitoes(stop.quantity)}</span> }.into_any(),
+    };
+    view! {
+        <li>
+            <button class="row" on:click=move |_| shared.open(Screen::Release(open.clone(), lots.clone()))>
+                <span class="two"><span>{stop.point.name}</span><span class="code soft">{stop.point.code}</span></span>
+                <span class="end">{status}</span>
+            </button>
+        </li>
+    }
+}
+
+pub fn mosquitoes(quantity: i32) -> String {
+    count(usize::try_from(quantity).unwrap_or(0), "mosquito", "mosquitos")
+}
+
+pub fn released(done: &ReleaseDone) -> String {
+    match done.outcome {
+        Some(ReleaseOutcome::Released { quantity, .. }) => {
+            format!("Liberados: {}", number(usize::try_from(quantity).unwrap_or(0)))
+        }
+        Some(ReleaseOutcome::Skipped { reason }) => skip_name(reason).to_owned(),
+        None => "Hecha".to_owned(),
     }
 }
 

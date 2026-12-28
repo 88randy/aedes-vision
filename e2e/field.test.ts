@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { type Browser, chromium, type Page } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { type Browser, chromium } from "playwright";
+import { api, enterAsAdmin, open, shot } from "./browser";
 import { startPhone } from "./phone";
 import { PASSWORD, startServer } from "./server";
 import { streets } from "./streets";
@@ -23,16 +23,6 @@ afterAll(async () => {
   await server?.stop();
 });
 
-/** Calls the API with the session of a page. */
-async function api<T>(page: Page, path: string, body: object): Promise<T> {
-  const reply = await page.request.post(`${server.url}/api${path}`, {
-    data: body,
-    headers: { "x-aedes": "1" },
-  });
-  expect(reply.status(), path).toBe(200);
-  return reply.json();
-}
-
 test("a workday without signal reaches the server once", async () => {
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4326, -99.1332));
   await Bun.write(`${server.files}/aedes-vision.apk`, "app");
@@ -51,6 +41,7 @@ test("a workday without signal reaches the server once", async () => {
     center_ids: [center.id],
   });
   const visitor = await browser.newPage();
+  await visitor.goto(server.url);
   await api(visitor, "/links/accept", { token, password: PASSWORD });
   await visitor.close();
   const points: string[] = [];

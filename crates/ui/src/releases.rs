@@ -1,0 +1,631 @@
+//! Releases of mosquitoes: how the week goes, the plan, and the lots they come from.
+
+use std::collections::{HashMap, HashSet};
+
+use aedes_domain::{
+    releases::{
+        MosquitoLot, NewMosquitoLot, ReleasePlace, ReleaseRow, ReleaseState, ReleaseTotals, ReleaseWeek, Sex, Skip,
+    },
+    week,
+};
+use leptos::prelude::*;
+use time::Date;
+use uuid::Uuid;
+
+use crate::{
+    api, dates,
+    map::{Mark, PointMap},
+    parts::{
+        CenterChoice, Check, Form, Panel, Remote, Sending, TextField, WeekChoice, WithReason, count, matches, number,
+        remote, work,
+    },
+    points::{More, SHOWN},
+    results::Bars,
+    visits::{Assign, NextStep},
+};
+
+pub fn sex_name(sex: Sex) -> &'static str {
+    match sex {
+        Sex::Both => "Machos y hembras",
+        Sex::Males => "Solo machos",
+        Sex::Females => "Solo hembras",
+    }
+}
+
+pub fn skip_name(skip: Skip) -> &'static str {
+    match skip {
+        Skip::NoAccess => "Sin acceso al punto",
+        Skip::Weather => "Lluvia o viento",
+        Skip::Dead => "Mosquitos muertos",
+        Skip::Unsafe => "Zona insegura",
+    }
+}
+
+fn load(start: RwSignal<Date>) -> Remote<ReleaseWeek> {
+    let work = work();
+    remote(work.state, move || work.center().map(|id| format!("/api/releases?center_id={id}&on={}", start.get())))
+}
+
+/// What is missing before anything can be released.
+fn missing(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
+    (week.places.is_empty() && week.rows.is_empty()).then(|| {
+        view! { <p>"Este centro todavía no tiene puntos de liberación. "<a href="/mapa">"Dibújalos en el mapa"</a></p> }
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Only {
+    All,
+    Made,
+    Waiting,
+    Failed,
+}
+
+impl Only {
+    fn takes(self, row: &ReleaseRow) -> bool {
+        let counts = row.void_reason.is_none();
+        match (self, &row.state) {
+            (Self::All, _) => true,
+            (Self::Made, ReleaseState::Released { .. })
+            | (Self::Waiting, ReleaseState::Planned)
+            | (Self::Failed, ReleaseState::Missed | ReleaseState::Skipped { .. }) => counts,
+            _ => false,
+        }
+    }
+}
+
+#[component]
+pub fn Releases() -> impl IntoView {
+    let work = work();
+    let start = RwSignal::new(week::start(dates::today()));
+    let releases = load(start);
+    let voiding = RwSignal::new(None::<Uuid>);
+    let reload = Callback::new(move |()| releases.reload());
+    view! {
+        <header class="title">
+            <h1>"Liberaciones"</h1>
+            <div class="actions"><CenterChoice /><WeekChoice start /></div>
+        </header>
+        {move || {
+            if work.centers.value().is_some() && work.center().is_none() {
+                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+            }
+            releases
+                .show(move |week| match missing(&week) {
+                    Some(text) => text.into_any(),
+                    None => view! { <OneWeek week start voiding /> }.into_any(),
+                })
+                .into_any()
+        }}
+        {move || {
+            voiding
+                .get()
+                .map(|id| {
+                    view! {
+                        <WithReason
+                            title="Anular liberación"
+                            text="Deja de contar, los mosquitos regresan al lote y el registro se queda a la vista con el motivo."
+                            path=format!("/api/releases/{id}/void")
+                            done=reload
+                            close=Callback::new(move |()| voiding.set(None))
+                        />
+                    }
+                })
+        }}
+    }
+}
+
+#[component]
+fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
+    let only = RwSignal::new(Only::All);
+    let search = RwSignal::new(String::new());
+    let totals = ReleaseTotals::of(&week.rows);
+    let figure = move |which: Only, value: usize, label: &'static str, detail: String| {
+        view! {
+            <button
+                class="figure"
+                aria-pressed=move || (only.get() == which).to_string()
+                on:click=move |_| only.update(|now| *now = if *now == which { Only::All } else { which })
+            >
+                <span>{label}</span>
+                <strong>{number(value)}</strong>
+                <span class="soft">{detail}</span>
+            </button>
+        }
+    };
+    let failed = match (totals.missed, totals.skipped) {
+        (0, 0) => String::new(),
+        (missed, 0) => format!("{} sin registro", number(missed)),
+        (0, skipped) => format!("{} no se pudo", number(skipped)),
+        (missed, skipped) => format!("{} sin registro, {} no se pudo", number(missed), number(skipped)),
+    };
+    let figures = view! {
+        <div class="figures">
+            {figure(
+                Only::Made,
+                usize::try_from(totals.mosquitoes).unwrap_or(0),
+                "Mosquitos liberados",
+                count(totals.made, "liberación", "liberaciones"),
+            )}
+            {figure(Only::Waiting, totals.waiting, "Por hacer", String::new())}
+            {figure(Only::Failed, totals.missed + totals.skipped, "No se hicieron", failed)}
+        </div>
+    };
+    let marks = marks(&week);
+    let quadrants = quadrants(&week);
+    let has_rows = !week.rows.is_empty();
+    let places: HashMap<Uuid, ReleasePlace> = week.places.into_iter().map(|p| (p.id, p)).collect();
+    let rows = StoredValue::new(week.rows);
+    let places = StoredValue::new(places);
+    let limit = f64::from(week.max_distance_m);
+    let trend = week.trend.iter().any(|(_, total)| *total > 0).then(|| {
+        let values = week.trend.iter().map(|(first, total)| (*first, Some(*total as f64))).collect();
+        view! { <Bars title="Mosquitos liberados" unit="" top=None values start /> }
+    });
+    let pick = Callback::new(move |code: String| search.set(code));
+    let table = move || {
+        let (only, search) = (only.get(), search.get());
+        let shown: Vec<_> = rows.with_value(|rows| {
+            rows.iter()
+                .filter_map(|row| Some((row.clone(), places.with_value(|p| p.get(&row.point_id).cloned())?)))
+                .filter(|(row, place)| {
+                    only.takes(row)
+                        && (matches(&search, &place.code, &place.quadrant_code)
+                            || matches(&search, "", &row.person_name))
+                })
+                .collect()
+        });
+        let total = shown.len();
+        if total == 0 {
+            return view! { <p class="soft">"Ninguna liberación coincide."</p> }.into_any();
+        }
+        let rows =
+            shown.into_iter().take(SHOWN).map(|(row, place)| view! { <Row row place limit voiding /> }).collect_view();
+        view! {
+            <div class="table-box">
+                <table class="ledger">
+                    <thead>
+                        <tr>
+                            <th scope="col">"Día"</th>
+                            <th scope="col">"Punto"</th>
+                            <th scope="col">"Persona"</th>
+                            <th scope="col">"Estado"</th>
+                            <th scope="col" class="figures">"Planeados"</th>
+                            <th scope="col" class="figures">"Liberados"</th>
+                            <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>{rows}</tbody>
+                </table>
+            </div>
+            <More total />
+        }
+        .into_any()
+    };
+    view! {
+        {has_rows.then_some(figures)}
+        <figure class="results-map">
+            <PointMap marks=Signal::stored(marks) pick />
+            <figcaption class="legend">
+                <span><i class="released"></i>"Liberado"</span>
+                <span><i class="alert"></i>"No se hizo"</span>
+                <span><i class="unknown"></i>"Sin liberación o por hacer"</span>
+            </figcaption>
+        </figure>
+        {if has_rows {
+            view! {
+                <div class="charts">{trend} {quadrants}</div>
+                <div class="filters">
+                    <input
+                        type="search"
+                        aria-label="Buscar liberación"
+                        placeholder="Buscar por punto, cuadrante o persona"
+                        bind:value=search
+                    />
+                </div>
+                {table}
+            }
+                .into_any()
+        } else {
+            view! { {trend}<p>"No hay liberaciones en esta semana. "<a href="/plan-liberaciones">"Planear"</a></p> }.into_any()
+        }}
+    }
+}
+
+/// Mosquitoes in each quadrant, from more to less.
+fn quadrants(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
+    let of: HashMap<Uuid, &str> = week.places.iter().map(|p| (p.id, p.quadrant_code.as_str())).collect();
+    let mut totals = HashMap::<&str, i64>::new();
+    for row in week.rows.iter().filter(|r| r.void_reason.is_none()) {
+        if let (ReleaseState::Released { quantity, .. }, Some(code)) = (&row.state, of.get(&row.point_id)) {
+            *totals.entry(code).or_default() += i64::from(*quantity);
+        }
+    }
+    let mut totals: Vec<_> = totals.into_iter().map(|(code, total)| (code.to_owned(), total)).collect();
+    totals.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let top = totals.first()?.1.max(1);
+    let rows = totals
+        .into_iter()
+        .take(8)
+        .map(|(code, total)| {
+            view! {
+                <li>
+                    <span class="code">{code}</span>
+                    <span class="share"><i style:width=format!("{}%", total * 100 / top)></i></span>
+                    <span>{number(usize::try_from(total).unwrap_or(0))}</span>
+                </li>
+            }
+        })
+        .collect_view();
+    Some(view! {
+        <figure class="chart">
+            <figcaption>"Mosquitos por cuadrante"<span class="soft">" en la semana"</span></figcaption>
+            <ul class="shares">{rows}</ul>
+        </figure>
+    })
+}
+
+/// If something was released, that is what the point shows.
+fn marks(week: &ReleaseWeek) -> Vec<Mark> {
+    let look = |id: Uuid| {
+        let mut look = "unknown";
+        for row in week.rows.iter().filter(|r| r.point_id == id && r.void_reason.is_none()) {
+            match row.state {
+                ReleaseState::Released { .. } => return "selected",
+                ReleaseState::Missed | ReleaseState::Skipped { .. } => look = "alert",
+                ReleaseState::Planned => {}
+            }
+        }
+        look
+    };
+    week.places.iter().map(|p| mark(p, look(p.id), p.code.clone())).collect()
+}
+
+fn mark(place: &ReleasePlace, look: &'static str, id: String) -> Mark {
+    Mark { id, code: place.code.clone(), lat: place.latitude, lon: place.longitude, look }
+}
+
+#[component]
+fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
+    let id = row.id;
+    let is_void = row.void_reason.is_some();
+    let is_record = !matches!(row.state, ReleaseState::Planned | ReleaseState::Missed);
+    let (tone, state) = match &row.state {
+        _ if is_void => ("badge", "Anulada"),
+        ReleaseState::Planned => ("", "Por hacer"),
+        ReleaseState::Missed => ("badge bad", "Sin registro"),
+        ReleaseState::Released { .. } => ("", "Liberado"),
+        ReleaseState::Skipped { .. } => ("badge warn", "No se pudo"),
+    };
+    let detail = match (&row.state, row.void_reason) {
+        (_, Some(reason)) => format!("Motivo: {reason}"),
+        (ReleaseState::Skipped { reason }, _) => skip_name(*reason).to_owned(),
+        (ReleaseState::Released { lot_code, .. }, _) => format!("Lote {lot_code}"),
+        _ => String::new(),
+    };
+    let far = row.meters.filter(|m| *m > limit && is_record).map(|m| {
+        let meters = count(m.round() as usize, "metro", "metros");
+        view! { <span class="badge warn">{format!("A {meters} del punto")}</span> }
+    });
+    let quantity =
+        |value: Option<i32>| value.map_or_else(|| "–".to_owned(), |v| number(usize::try_from(v).unwrap_or(0)));
+    let released = match row.state {
+        ReleaseState::Released { quantity, .. } => Some(quantity),
+        _ => None,
+    };
+    view! {
+        <tr class:undone=is_void>
+            <td data-label="Día">{dates::day(row.on)}</td>
+            <td data-label="Punto">
+                <span class="two">
+                    <span class="code">{place.code}</span>
+                    <span class="soft">{format!("Cuadrante {}", place.quadrant_code)}</span>
+                </span>
+            </td>
+            <td data-label="Persona">{row.person_name}</td>
+            <td data-label="Estado">
+                <span class="two"><span><span class=tone>{state}</span>" "{far}</span><span class="soft">{detail}</span></span>
+            </td>
+            <td data-label="Planeados" class="figures">{quantity(row.planned)}</td>
+            <td data-label="Liberados" class="figures">{quantity(released)}</td>
+            <td>
+                {(is_record && !is_void)
+                    .then(|| view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>"Anular"</button> })}
+            </td>
+        </tr>
+    }
+}
+
+/// Which points have a release this week, whose, and how many mosquitoes.
+#[component]
+pub fn PlanReleases() -> impl IntoView {
+    let work = work();
+    let start = RwSignal::new(week::start(dates::today()));
+    let week = load(start);
+    let selected = RwSignal::new(HashSet::<Uuid>::new());
+    Effect::new(move |_| {
+        work.center();
+        selected.set(HashSet::new());
+    });
+    let search = RwSignal::new(String::new());
+    let shown = Memo::new(move |_| {
+        let search = search.get();
+        let mut places = week.value().map(|w| w.places).unwrap_or_default();
+        places.retain(|p| matches(&search, &p.code, &p.quadrant_code));
+        places
+    });
+    let plans = Memo::new(move |_| {
+        let mut plans = HashMap::<Uuid, Vec<ReleaseRow>>::new();
+        let rows = week.value().map(|w| w.rows).unwrap_or_default();
+        for row in rows.into_iter().filter(|r| r.planned.is_some() && r.void_reason.is_none()) {
+            plans.entry(row.point_id).or_default().push(row);
+        }
+        plans
+    });
+    let toggle = Callback::new(move |id: Uuid| {
+        selected.update(|set| {
+            if !set.remove(&id) {
+                set.insert(id);
+            }
+        });
+    });
+    let marks = Memo::new(move |_| {
+        let (selected, plans) = (selected.get(), plans.get());
+        let look = |id| match (selected.contains(id), plans.contains_key(id)) {
+            (true, _) => "selected",
+            (_, true) => "assigned",
+            _ => "free",
+        };
+        shown.get().iter().map(|p| mark(p, look(&p.id), p.id.to_string())).collect::<Vec<_>>()
+    });
+    let pick = Callback::new(move |id: String| {
+        if let Ok(id) = id.parse() {
+            toggle.run(id);
+        }
+    });
+    let all = Signal::derive(move || {
+        let (shown, selected) = (shown.get(), selected.get());
+        !shown.is_empty() && shown.iter().all(|p| selected.contains(&p.id))
+    });
+    let toggle_all = Callback::new(move |on| {
+        selected.set(if on { shown.get_untracked().iter().map(|p| p.id).collect() } else { HashSet::new() });
+    });
+    let saved = Callback::new(move |()| week.reload());
+    // The data changes after planning, and the page must not start again.
+    let is_ready = Memo::new(move |_| week.value().is_some_and(|w| missing(&w).is_none()));
+    view! {
+        <header class="title">
+            <h1>"Plan de liberaciones"</h1>
+            <div class="actions"><CenterChoice /><WeekChoice start /></div>
+        </header>
+        <Show when=move || is_ready.get() fallback=move || week.show(|week| missing(&week))>
+            <PointMap marks pick />
+            <div class="filters">
+                <input type="search" aria-label="Buscar punto" placeholder="Buscar por punto o cuadrante" bind:value=search />
+            </div>
+            <div class="rows">
+                <div class="row"><Check label="Elegir todos" checked=all change=toggle_all /></div>
+                <ul>
+                    <For each=move || shown.get().into_iter().take(SHOWN) key=|p| p.id let:place>
+                        <PlanRow place selected toggle plans saved />
+                    </For>
+                </ul>
+            </div>
+            {move || view! { <More total=shown.get().len() /> }}
+            <Show when=move || !selected.get().is_empty()>
+                <Assign selected start saved releases=true />
+            </Show>
+        </Show>
+    }
+}
+
+#[component]
+fn PlanRow(
+    place: ReleasePlace,
+    selected: RwSignal<HashSet<Uuid>>,
+    toggle: Callback<Uuid>,
+    plans: Memo<HashMap<Uuid, Vec<ReleaseRow>>>,
+    saved: Callback<()>,
+) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let id = place.id;
+    let cancel = move |plan: Uuid| {
+        let request = async move { api::post::<()>(&format!("/api/release-plans/{plan}/cancel"), &()).await };
+        sending.run(request, move |()| saved.run(()));
+    };
+    let planned = move || {
+        let list = plans.get().get(&id).cloned().unwrap_or_default();
+        if list.is_empty() {
+            return view! { <span class="soft">"Sin liberación"</span> }.into_any();
+        }
+        list.into_iter()
+            .map(|row| {
+                let mosquitoes = number(usize::try_from(row.planned.unwrap_or(0)).unwrap_or(0));
+                let text = format!("{mosquitoes}, {}, {}", row.person_name, dates::day(row.on));
+                let label = format!("Quitar liberación de {text}");
+                let is_open = matches!(row.state, ReleaseState::Planned | ReleaseState::Missed);
+                view! {
+                    <span class="visit">
+                        {text}
+                        {is_open
+                            .then(|| {
+                                view! {
+                                    <button
+                                        class="quiet"
+                                        aria-label=label
+                                        disabled=sending.busy
+                                        on:click=move |_| cancel(row.id)
+                                    >
+                                        "Quitar"
+                                    </button>
+                                }
+                            })}
+                    </span>
+                }
+            })
+            .collect_view()
+            .into_any()
+    };
+    view! {
+        <li class="row pick">
+            <label class="check">
+                <input type="checkbox" prop:checked=move || selected.get().contains(&id) on:change=move |_| toggle.run(id) />
+                <span class="two">
+                    <span class="code">{place.code}</span>
+                    <span class="soft">{format!("Cuadrante {}", place.quadrant_code)}</span>
+                </span>
+            </label>
+            <span class="end">{planned}<span class="problem" role="alert">{sending.message}</span></span>
+        </li>
+    }
+}
+
+#[component]
+pub fn Lots() -> impl IntoView {
+    let work = work();
+    let lots: Remote<Vec<MosquitoLot>> =
+        remote(work.state, move || work.center().map(|id| format!("/api/mosquito-lots?center_id={id}")));
+    let adding = RwSignal::new(false);
+    let closing = RwSignal::new(None::<Uuid>);
+    let reload = Callback::new(move |()| lots.reload());
+    view! {
+        <header class="title">
+            <h1>"Lotes de mosquitos"</h1>
+            <div class="actions">
+                <CenterChoice />
+                <button class="primary" on:click=move |_| adding.set(true)>"Agregar lote"</button>
+            </div>
+        </header>
+        {lots.show(move |lots| {
+            if lots.is_empty() {
+                return view! { <p>"Agrega el primer lote y las personas de campo podrán elegirlo al liberar."</p> }.into_any();
+            }
+            let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing /> }).collect_view();
+            view! {
+                <div class="table-box">
+                    <table class="ledger">
+                        <thead>
+                            <tr>
+                                <th scope="col">"Lote"</th>
+                                <th scope="col">"Emergieron"</th>
+                                <th scope="col">"Estado"</th>
+                                <th scope="col" class="figures">"Registrados"</th>
+                                <th scope="col" class="figures">"Liberados"</th>
+                                <th scope="col" class="figures">"Quedan"</th>
+                                <th scope="col"><span class="unseen">"Acciones"</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>{rows}</tbody>
+                    </table>
+                </div>
+            }
+                .into_any()
+        })}
+        <Show when=move || adding.get()>
+            <NewLot saved=reload close=Callback::new(move |()| adding.set(false)) />
+        </Show>
+        {move || {
+            closing
+                .get()
+                .map(|id| {
+                    view! {
+                        <WithReason
+                            title="Cerrar lote"
+                            text="Ya no aparece en los teléfonos. Escribe qué pasó con los mosquitos que quedaban."
+                            path=format!("/api/mosquito-lots/{id}/close")
+                            done=reload
+                            close=Callback::new(move |()| closing.set(None))
+                        />
+                    }
+                })
+        }}
+    }
+}
+
+#[component]
+fn LotRow(lot: MosquitoLot, closing: RwSignal<Option<Uuid>>) -> impl IntoView {
+    let id = lot.id;
+    let left = lot.left();
+    let whole = |value: i64| number(usize::try_from(value).unwrap_or(0));
+    let is_closed = lot.closed.is_some();
+    let state = match lot.closed {
+        Some(closed) => view! {
+            <span class="two">
+                <span><span class="badge">"Cerrado"</span></span>
+                <span class="soft">{format!("{}, {}: {}", closed.person_name, dates::moment(closed.at), closed.reason)}</span>
+            </span>
+        }
+        .into_any(),
+        None if left < 0 => view! {
+            <span class="two">
+                <span><span class="badge bad">"No cuadra"</span></span>
+                <span class="soft">"Se liberaron más de los que se registraron"</span>
+            </span>
+        }
+        .into_any(),
+        None if left == 0 => "Terminado".into_any(),
+        None => "Abierto".into_any(),
+    };
+    let about = match lot.strain {
+        Some(strain) => format!("{}, {strain}", sex_name(lot.sex)),
+        None => sex_name(lot.sex).to_owned(),
+    };
+    view! {
+        <tr>
+            <td data-label="Lote"><span class="two"><span class="code">{lot.code}</span><span class="soft">{about}</span></span></td>
+            <td data-label="Emergieron">{dates::full(lot.emerged_on)}</td>
+            <td data-label="Estado">{state}</td>
+            <td data-label="Registrados" class="figures">{whole(lot.quantity)}</td>
+            <td data-label="Liberados" class="figures">{whole(lot.released)}</td>
+            <td data-label="Quedan" class="figures what">
+                {if left < 0 { format!("−{}", whole(-left)) } else { whole(left) }}
+            </td>
+            <td>
+                {(!is_closed)
+                    .then(|| view! { <button class="quiet" on:click=move |_| closing.set(Some(id))>"Cerrar"</button> })}
+            </td>
+        </tr>
+    }
+}
+
+#[component]
+fn NewLot(saved: Callback<()>, close: Callback<()>) -> impl IntoView {
+    let work = work();
+    let sending = Sending::new(work.state);
+    let quantity = RwSignal::new(String::new());
+    let strain = RwSignal::new(String::new());
+    let sex = RwSignal::new(Sex::Both);
+    let emerged = RwSignal::new(dates::today().to_string());
+    let submit = move || {
+        let (Some(center_id), Some(emerged_on)) = (work.center(), dates::parse(&emerged.get_untracked())) else {
+            return;
+        };
+        let body = NewMosquitoLot {
+            center_id,
+            sex: sex.get_untracked(),
+            strain: strain.get_untracked(),
+            emerged_on,
+            quantity: quantity.get_untracked().trim().parse().unwrap_or(0),
+        };
+        sending.run(async move { api::post::<String>("/api/mosquito-lots", &body).await }, move |_| {
+            saved.run(());
+            close.run(());
+        });
+    };
+    let options = Sex::ALL.map(|s| view! { <option value=s.as_str()>{sex_name(s)}</option> }).collect_view();
+    view! {
+        <Panel title="Agregar lote" close>
+            <Form sending action="Agregar lote" submit>
+                <TextField label="Cuántos mosquitos" value=quantity kind="number" />
+                <div class="field">
+                    <label for="sex">"Sexo"</label>
+                    <select id="sex" on:change=move |e| sex.set(Sex::parse(&event_target_value(&e)).unwrap_or(Sex::Both))>
+                        {options}
+                    </select>
+                </div>
+                <TextField label="Emergieron el" value=emerged kind="date" />
+                <TextField label="Cepa (opcional)" value=strain optional=true />
+            </Form>
+        </Panel>
+    }
+}

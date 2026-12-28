@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use aedes_domain::points::{Assignment, AssignmentsSaved, FieldPerson, MAX_WEEKS, NewAssignments, Point};
+use aedes_domain::releases::{MAX_RELEASE, NewReleasePlans};
 use aedes_domain::week;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -109,7 +110,7 @@ pub fn Visits() -> impl IntoView {
             </div>
             {move || view! { <More total=shown.get().len() /> }}
             <Show when=move || !selected.get().is_empty()>
-                <Assign selected start visits />
+                <Assign selected start saved=Callback::new(move |()| visits.reload()) />
             </Show>
         }
     };
@@ -198,9 +199,14 @@ fn PointRow(
     }
 }
 
-/// Stays at the bottom while there are points selected.
+/// Stays at the bottom while there are points selected. Releases also need how many mosquitoes.
 #[component]
-fn Assign(selected: RwSignal<HashSet<Uuid>>, start: RwSignal<Date>, visits: Remote<Vec<Assignment>>) -> impl IntoView {
+pub fn Assign(
+    selected: RwSignal<HashSet<Uuid>>,
+    start: RwSignal<Date>,
+    saved: Callback<()>,
+    #[prop(optional)] releases: bool,
+) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
     let people: Remote<Vec<FieldPerson>> =
@@ -209,6 +215,8 @@ fn Assign(selected: RwSignal<HashSet<Uuid>>, start: RwSignal<Date>, visits: Remo
     let today = dates::today();
     let date = RwSignal::new(start.get_untracked().max(today).to_string());
     let weeks = RwSignal::new(1_u8);
+    let quantity = RwSignal::new(String::new());
+    let (one, many) = if releases { ("liberación", "liberaciones") } else { ("visita", "visitas") };
     let notice = RwSignal::new(String::new());
 
     let submit = move |event: leptos::ev::SubmitEvent| {
@@ -219,18 +227,27 @@ fn Assign(selected: RwSignal<HashSet<Uuid>>, start: RwSignal<Date>, visits: Remo
             return;
         };
         let point_ids = selected.get_untracked().into_iter().collect();
-        let body = NewAssignments { center_id, point_ids, person_id, due_on, weeks: weeks.get_untracked() };
-        let request = async move { api::post::<AssignmentsSaved>("/api/assignments", &body).await };
-        sending.run(request, move |saved| {
+        let weeks = weeks.get_untracked();
+        let quantity = quantity.get_untracked().trim().parse().unwrap_or(0);
+        let request = async move {
+            if releases {
+                let body = NewReleasePlans { center_id, point_ids, person_id, due_on, weeks, quantity };
+                api::post::<AssignmentsSaved>("/api/release-plans", &body).await
+            } else {
+                let body = NewAssignments { center_id, point_ids, person_id, due_on, weeks };
+                api::post::<AssignmentsSaved>("/api/assignments", &body).await
+            }
+        };
+        sending.run(request, move |result| {
             start.set(week::start(due_on));
-            visits.reload();
-            if saved.skipped == 0 {
+            saved.run(());
+            if result.skipped == 0 {
                 selected.set(HashSet::new());
             } else {
                 notice.set(format!(
-                    "Se asignaron {}. {} ya tenían visita ese día y quedaron igual.",
-                    count(saved.created, "visita", "visitas"),
-                    count(saved.skipped, "punto", "puntos"),
+                    "Se asignaron {}. {} ya tenían {one} ese día y quedaron igual.",
+                    count(result.created, one, many),
+                    count(result.skipped, "punto", "puntos"),
                 ));
             }
         });
@@ -258,7 +275,21 @@ fn Assign(selected: RwSignal<HashSet<Uuid>>, start: RwSignal<Date>, visits: Remo
                 <option value="1">"Solo ese día"</option>
                 {repeat}
             </select>
-            <button class="primary" disabled=sending.busy>"Asignar visitas"</button>
+            {releases
+                .then(|| {
+                    view! {
+                        <input
+                            type="number"
+                            min="1"
+                            max=MAX_RELEASE.to_string()
+                            required
+                            aria-label="Mosquitos por punto"
+                            placeholder="Mosquitos por punto"
+                            bind:value=quantity
+                        />
+                    }
+                })}
+            <button class="primary" disabled=sending.busy>{format!("Asignar {many}")}</button>
             <Show when=nobody>
                 <p>"Este centro no tiene personal de campo. Invita a alguien desde Personas."</p>
             </Show>

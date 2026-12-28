@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::{Center, Me, Role},
-    results::Problems,
+    results::{Problems, Reason},
 };
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
 use serde::de::DeserializeOwned;
@@ -235,6 +235,35 @@ pub fn Form(
             <p class="message" role="alert">{sending.message}</p>
             <button class="primary" disabled=sending.busy>{action}</button>
         </form>
+    }
+}
+
+/// Nothing is deleted. What stops counting keeps the reason.
+#[component]
+pub fn WithReason(
+    /// Also the text of the button.
+    title: &'static str,
+    text: &'static str,
+    path: String,
+    done: Callback<()>,
+    close: Callback<()>,
+) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let reason = RwSignal::new(String::new());
+    let submit = move || {
+        let (path, body) = (path.clone(), Reason { reason: reason.get_untracked() });
+        sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
+            done.run(());
+            close.run(());
+        });
+    };
+    view! {
+        <Panel title close>
+            <Form sending action=title submit>
+                <p>{text}</p>
+                <TextField label="Motivo" value=reason />
+            </Form>
+        </Panel>
     }
 }
 

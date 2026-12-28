@@ -96,6 +96,10 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_supply" => "Ese insumo ya no está activo. Actualiza la página.",
         "name_taken" => "Ya existe un insumo con ese nombre.",
         "already_reversed" => "Ese movimiento ya se deshizo.",
+        "invalid_release_quantity" => "Escribe cuántos mosquitos, entre 1 y 1,000,000.",
+        "invalid_lot_quantity" => "Escribe cuántos mosquitos tiene el lote, entre 1 y 10,000,000.",
+        "invalid_strain" => "La cepa es muy larga. Puede tener hasta 60 letras.",
+        "invalid_emergence" => "La fecha en que emergieron debe ser de los últimos 60 días.",
         "not_found" => "Ya no existe. Actualiza la página.",
         _ => "Algo falló en el servidor. Intenta de nuevo.",
     }

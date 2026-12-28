@@ -64,7 +64,7 @@ pub fn Results() -> impl IntoView {
 }
 
 /// `12.5`, `40`
-fn short(value: f64) -> String {
+pub fn short(value: f64) -> String {
     let text = format!("{value:.1}");
     text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
 }
@@ -274,8 +274,9 @@ fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
     })
 }
 
+/// One bar for each week. Touching one opens it.
 #[component]
-fn Bars(
+pub fn Bars(
     title: &'static str,
     unit: &'static str,
     top: Option<f64>,
@@ -288,7 +289,10 @@ fn Bars(
     let bars = values
         .into_iter()
         .map(|(week_start, value)| {
-            let text = value.map_or("Sin datos".to_owned(), |v| format!("{}{unit}", short(v)));
+            let text = value.map_or("Sin datos".to_owned(), |v| match unit {
+                "" if v >= 1000.0 => number(v as usize),
+                _ => format!("{}{unit}", short(v)),
+            });
             let number = week::Week::of(week_start).number;
             view! {
                 <button

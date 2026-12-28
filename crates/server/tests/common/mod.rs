@@ -5,7 +5,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, LazyLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aedes_domain::access::{Enrollment, ErrorBody};
+use aedes_domain::{
+    access::{Enrollment, ErrorBody, Me},
+    field::{Connected, NewDeviceCode},
+    people::NewLink,
+    points::FieldPerson,
+};
 use aedes_server::{App, admin, auth::secrets, photos::Photos, router};
 use axum::{
     Router,
@@ -272,4 +277,27 @@ pub async fn counted(pool: &PgPool, visit: Uuid, eggs: i32) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// Someone of the field staff who works in this center.
+pub async fn field_person(pool: &PgPool, boss: &mut Client, organization: &str, center: Uuid) -> Uuid {
+    let body = json!({ "email": format!("leo@{organization}.test"), "display_name": "Leo", "role": "field", "center_ids": [center] });
+    let link: NewLink = boss.post("/api/people/invitations", body).await.read();
+    Client::new(pool)
+        .await
+        .post("/api/links/accept", json!({ "token": link.token, "password": PASSWORD }))
+        .await
+        .read::<Me>();
+    boss.get("/api/devices/people").await.read::<Vec<FieldPerson>>()[0].id
+}
+
+/// A phone connected for this person, and its identifier.
+pub async fn connect(pool: &PgPool, boss: &mut Client, person: Uuid, mode: &str) -> (Client, Uuid) {
+    let new: NewDeviceCode =
+        boss.post("/api/devices", json!({ "person_id": person, "name": "Moto", "location_mode": mode })).await.read();
+    let mut phone = Client::new(pool).await;
+    let connected: Connected = phone.post("/api/devices/connect", json!({ "code": new.code })).await.read();
+    phone.post("/api/devices/connect", json!({ "code": new.code })).await.fails(StatusCode::NOT_FOUND, "invalid_link");
+    phone.bearer = Some(connected.token);
+    (phone, new.id)
 }

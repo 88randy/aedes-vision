@@ -4,13 +4,12 @@
 mod common;
 
 use aedes_domain::{
-    access::{Center, Me},
-    field::{BatchReport, Connected, Device, LocationMode, NewDeviceCode, Snapshot},
-    people::NewLink,
-    points::{AssignmentsSaved, FieldPerson},
+    access::Center,
+    field::{BatchReport, Device, LocationMode, NewDeviceCode, Snapshot},
+    points::AssignmentsSaved,
 };
 use axum::http::StatusCode;
-use common::{Client, PASSWORD, admin};
+use common::{Client, admin, connect, field_person};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -32,28 +31,11 @@ fn at(minutes: i64) -> String {
 async fn setup(pool: &PgPool, organization: &str, mode: &str) -> Setup {
     let (mut boss, _) = admin(pool, organization, &format!("jefa@{organization}.test")).await;
     let center = boss.post("/api/centers", json!({ "code": "N1", "name": "N" })).await.read::<Center>().id;
-    let body = json!({ "email": format!("leo@{organization}.test"), "display_name": "Leo", "role": "field", "center_ids": [center] });
-    let link: NewLink = boss.post("/api/people/invitations", body).await.read();
-    Client::new(pool)
-        .await
-        .post("/api/links/accept", json!({ "token": link.token, "password": PASSWORD }))
-        .await
-        .read::<Me>();
-    let person = boss.get("/api/devices/people").await.read::<Vec<FieldPerson>>()[0].id;
+    let person = field_person(pool, &mut boss, organization, center).await;
     let body = json!({ "center_id": center, "code": "P-1", "name": "Casa", "latitude": "19", "longitude": "-99" });
     let point: Uuid = boss.post("/api/points", body).await.read();
     let (phone, device) = connect(pool, &mut boss, person, mode).await;
     Setup { boss, phone, device, person, point, center }
-}
-
-async fn connect(pool: &PgPool, boss: &mut Client, person: Uuid, mode: &str) -> (Client, Uuid) {
-    let new: NewDeviceCode =
-        boss.post("/api/devices", json!({ "person_id": person, "name": "Moto", "location_mode": mode })).await.read();
-    let mut phone = Client::new(pool).await;
-    let connected: Connected = phone.post("/api/devices/connect", json!({ "code": new.code })).await.read();
-    phone.post("/api/devices/connect", json!({ "code": new.code })).await.fails(StatusCode::NOT_FOUND, "invalid_link");
-    phone.bearer = Some(connected.token);
-    (phone, new.id)
 }
 
 fn batch(workdays: Vec<Value>, visits: Vec<Value>, track: Vec<Value>) -> Value {

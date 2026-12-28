@@ -18,6 +18,7 @@ mod people;
 mod phones;
 mod points;
 mod qr;
+mod releases;
 mod results;
 mod reviews;
 mod scan;

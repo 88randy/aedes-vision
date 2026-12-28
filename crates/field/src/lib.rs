@@ -14,8 +14,12 @@ use std::{
 };
 
 use aedes_domain::{
-    field::{LONGEST_WORKDAY, Location, LocationMode, Outcome, Pairing, Snapshot, VisitRecord, WorkdayRecord},
-    phone::{Done, Phone, Route, SaveVisit, Stop, Today},
+    field::{
+        FieldLot, LONGEST_WORKDAY, Location, LocationMode, Outcome, Pairing, ReleaseRecord, Snapshot, VisitRecord,
+        WorkdayRecord,
+    },
+    phone::{Done, Phone, ReleaseDone, ReleaseStop, Route, SaveRelease, SaveVisit, Stop, Today},
+    releases::ReleaseOutcome,
     text,
 };
 use serde::Deserialize;
@@ -27,8 +31,8 @@ pub use remote::{Http, Remote, RemoteError};
 pub use store::StoreError;
 use store::{Session, Store};
 
-/// Without visits for this long the person is probably not working, so the route pauses.
-const ROUTE_WITHOUT_VISITS: Duration = Duration::hours(4);
+/// Without records for this long the person is probably not working, so the route pauses.
+const ROUTE_WITHOUT_RECORDS: Duration = Duration::hours(4);
 
 const LARGEST_MAP_PART: u64 = 16 * 1024 * 1024;
 
@@ -78,6 +82,12 @@ struct Scan {
 struct Save {
     today: Date,
     visit: SaveVisit,
+}
+
+#[derive(Deserialize)]
+struct Free {
+    today: Date,
+    release: SaveRelease,
 }
 
 impl<R: Remote> Field<R> {
@@ -131,6 +141,10 @@ impl<R: Remote> Field<R> {
                 let Save { today, visit } = read(args)?;
                 serde_json::to_value(self.save_visit(visit, today, now)?)
             }
+            "save_release" => {
+                let Free { today, release } = read(args)?;
+                serde_json::to_value(self.save_release(release, today, now)?)
+            }
             "has_map" => serde_json::to_value(self.map.is_file()),
             "download_map" => serde_json::to_value(self.download_map()?),
             _ => return Err("not_found".to_owned()),
@@ -181,6 +195,8 @@ impl<R: Remote> Field<R> {
         });
         Ok(Phone::Ready(Box::new(Today {
             stops: stops(&store, session.owner, &snapshot, today)?,
+            releases: releases(&store, session.owner, &snapshot, today)?,
+            lots: lots(&store, session.owner, &snapshot)?,
             waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
             route,
@@ -234,24 +250,25 @@ impl<R: Remote> Field<R> {
                 return Err("not_a_bag".to_owned());
             }
             let same = |o: &Outcome| matches!(o, Outcome::Collected { bag_code: other, .. } if other == bag_code);
-            if saved.iter().any(|s| Some(s.visit.id) != new.corrects && s.problem.is_none() && same(&s.visit.outcome)) {
+            if saved.iter().any(|s| Some(s.record.id) != new.corrects && s.problem.is_none() && same(&s.record.outcome))
+            {
                 return Err("bag_used".to_owned());
             }
         }
         if let Some(id) = new.corrects {
-            let old = saved.into_iter().find(|s| s.visit.id == id && s.problem.is_some()).ok_or("not_found")?;
+            let old = saved.into_iter().find(|s| s.record.id == id && s.problem.is_some()).ok_or("not_found")?;
             // When and where it happened does not change.
-            let visit = VisitRecord { outcome, ..old.visit };
+            let visit = VisitRecord { outcome, ..old.record };
             return Ok(store.save_visit(owner, &old.day, &old.point, &visit).map_err(Problem::from)?);
         }
         let day = today.to_string();
         let point = snapshot.points.iter().find(|p| p.id == new.point_id).ok_or("unknown_point")?;
-        let before = || saved.iter().filter(|s| s.visit.point_id == new.point_id);
+        let before = || saved.iter().filter(|s| s.record.point_id == new.point_id);
         if before().any(|s| s.problem.is_some()) {
             return Err("correct_first".to_owned());
         }
         // Only a closed house is worth another visit on the same day.
-        if before().any(|s| s.day == day && s.visit.outcome != Outcome::Closed) {
+        if before().any(|s| s.day == day && s.record.outcome != Outcome::Closed) {
             return Err("already_visited".to_owned());
         }
         let workday = open_workday(&store, owner, now)?.ok_or("no_workday")?;
@@ -266,6 +283,35 @@ impl<R: Remote> Field<R> {
             device_time: now,
         };
         Ok(store.save_visit(owner, &day, point, &visit).map_err(Problem::from)?)
+    }
+
+    pub fn save_release(&self, new: SaveRelease, today: Date, now: OffsetDateTime) -> Result<()> {
+        let store = self.store();
+        let owner = owner(&store)?;
+        let snapshot = store.snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
+        new.outcome.check()?;
+        let saved = store.releases(owner).map_err(Problem::from)?;
+        if let Some(id) = new.corrects {
+            let old = saved.into_iter().find(|s| s.record.id == id && s.problem.is_some()).ok_or("not_found")?;
+            // When and where it happened does not change.
+            let release = ReleaseRecord { outcome: new.outcome, ..old.record };
+            return Ok(store.save_release(owner, &old.day, &old.point, &release).map_err(Problem::from)?);
+        }
+        let plan = snapshot.releases.iter().find(|r| r.id == new.plan_id).ok_or("not_found")?;
+        if plan.is_done || saved.iter().any(|s| s.record.plan_id == Some(plan.id)) {
+            return Err("already_released".to_owned());
+        }
+        let workday = open_workday(&store, owner, now)?.ok_or("no_workday")?;
+        let release = ReleaseRecord {
+            id: Uuid::now_v7(),
+            workday_id: workday.id,
+            point_id: plan.point.id,
+            plan_id: Some(plan.id),
+            outcome: new.outcome,
+            location: new.location,
+            device_time: now,
+        };
+        Ok(store.save_release(owner, &today.to_string(), &plan.point, &release).map_err(Problem::from)?)
     }
 
     /// Whether the route has to be recorded now.
@@ -346,16 +392,19 @@ fn route_workday(store: &Store, now: OffsetDateTime) -> Result<Option<(Uuid, Wor
     }
     let last = store.last_workday(session.owner).map_err(Problem::from)?;
     let Some((_, workday)) = last.filter(|(_, w)| w.ended_at.is_none()) else { return Ok(None) };
-    let worked_at = last_visit(store, session.owner, &workday)?.unwrap_or(workday.started_at);
-    Ok((now - worked_at <= ROUTE_WITHOUT_VISITS).then_some((session.owner, workday)))
+    let worked_at = last_record(store, session.owner, &workday)?.unwrap_or(workday.started_at);
+    Ok((now - worked_at <= ROUTE_WITHOUT_RECORDS).then_some((session.owner, workday)))
 }
 
-fn last_visit(store: &Store, owner: Uuid, workday: &WorkdayRecord) -> Result<Option<OffsetDateTime>> {
+fn last_record(store: &Store, owner: Uuid, workday: &WorkdayRecord) -> Result<Option<OffsetDateTime>> {
     let visits = store.visits(owner).map_err(Problem::from)?;
-    Ok(visits.iter().filter(|v| v.visit.workday_id == workday.id).map(|v| v.visit.device_time).max())
+    let releases = store.releases(owner).map_err(Problem::from)?;
+    let visits = visits.iter().map(|s| (s.record.workday_id, s.record.device_time));
+    let releases = releases.iter().map(|s| (s.record.workday_id, s.record.device_time));
+    Ok(visits.chain(releases).filter(|(id, _)| *id == workday.id).map(|(_, at)| at).max())
 }
 
-/// Ends a forgotten workday at its last visit, so its hours stay honest.
+/// Ends a forgotten workday at its last record, so its hours stay honest.
 fn open_workday(store: &Store, owner: Uuid, now: OffsetDateTime) -> Result<Option<WorkdayRecord>> {
     let Some((_, workday)) = store.last_workday(owner).map_err(Problem::from)? else { return Ok(None) };
     if workday.ended_at.is_some() {
@@ -364,7 +413,7 @@ fn open_workday(store: &Store, owner: Uuid, now: OffsetDateTime) -> Result<Optio
     if now - workday.started_at <= LONGEST_WORKDAY {
         return Ok(Some(workday));
     }
-    let ended_at = last_visit(store, owner, &workday)?.unwrap_or(workday.started_at);
+    let ended_at = last_record(store, owner, &workday)?.unwrap_or(workday.started_at);
     end(store, owner, workday, ended_at)?;
     Ok(None)
 }
@@ -385,7 +434,7 @@ fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result
     let point = |id: Uuid| snapshot.points.iter().find(|p| p.id == id).cloned();
     let mut stops: Vec<Stop> = Vec::new();
     for planned in snapshot.visits.iter().filter(|v| v.due_on <= today) {
-        let own = saved.iter().rev().find(|s| s.visit.assignment_id == Some(planned.id));
+        let own = saved.iter().rev().find(|s| s.record.assignment_id == Some(planned.id));
         let done = own.map(done).or(planned.is_done.then_some(Done { visit: None, outcome: None, problem: None }));
         let is_late = planned.due_on < today;
         // Yesterday's visits matter only while something is missing.
@@ -410,8 +459,73 @@ fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result
     Ok(stops)
 }
 
-fn done(saved: &store::SavedVisit) -> Done {
-    Done { visit: Some(saved.visit.id), outcome: Some(saved.visit.outcome.clone()), problem: saved.problem.clone() }
+/// Like the visits: what is planned until today, what was done today, and what needs a correction.
+fn releases(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result<Vec<ReleaseStop>> {
+    let saved = store.releases(owner).map_err(Problem::from)?;
+    let day = today.to_string();
+    let done = |s: &store::Saved<ReleaseRecord>| ReleaseDone {
+        release: Some(s.record.id),
+        outcome: Some(s.record.outcome.clone()),
+        problem: s.problem.clone(),
+    };
+    let mut stops: Vec<ReleaseStop> = Vec::new();
+    for plan in snapshot.releases.iter().filter(|r| r.due_on <= today) {
+        let own = saved.iter().find(|s| s.record.plan_id == Some(plan.id));
+        let done =
+            own.map(done).or(plan.is_done.then_some(ReleaseDone { release: None, outcome: None, problem: None }));
+        let is_late = plan.due_on < today;
+        if is_late && done.as_ref().is_some_and(|d| d.problem.is_none()) && own.is_none_or(|s| s.day != day) {
+            continue;
+        }
+        stops.push(ReleaseStop {
+            plan_id: plan.id,
+            point: plan.point.clone(),
+            late_since: is_late.then_some(plan.due_on),
+            quantity: plan.quantity,
+            done,
+        });
+    }
+    // The plan may be gone, and the correction is still needed.
+    for lost in saved.iter().filter(|s| s.problem.is_some()) {
+        let Some(plan_id) = lost.record.plan_id else { continue };
+        if stops.iter().all(|s| s.plan_id != plan_id) {
+            let quantity = match lost.record.outcome {
+                ReleaseOutcome::Released { quantity, .. } => quantity,
+                ReleaseOutcome::Skipped { .. } => 0,
+            };
+            stops.push(ReleaseStop {
+                plan_id,
+                point: lost.point.clone(),
+                late_since: None,
+                quantity,
+                done: Some(done(lost)),
+            });
+        }
+    }
+    stops.sort_by_key(|s| s.done.as_ref().is_some_and(|d| d.problem.is_none()));
+    Ok(stops)
+}
+
+/// Without what this phone released and has not sent yet. The one used last comes first.
+fn lots(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<FieldLot>> {
+    let saved = store.releases(owner).map_err(Problem::from)?;
+    let used = |s: &store::Saved<ReleaseRecord>| match s.record.outcome {
+        ReleaseOutcome::Released { lot_id, quantity } => Some((lot_id, quantity)),
+        ReleaseOutcome::Skipped { .. } => None,
+    };
+    let last = saved.iter().rev().find_map(used).map(|(lot, _)| lot);
+    let waiting = store.waiting(owner).map_err(Problem::from)?;
+    let mut lots = snapshot.lots.clone();
+    for lot in &mut lots {
+        let unsent = saved.iter().filter(|s| waiting.contains(&s.record.id)).filter_map(used);
+        lot.left -= unsent.filter(|(id, _)| *id == lot.id).map(|(_, quantity)| i64::from(quantity)).sum::<i64>();
+    }
+    lots.sort_by_key(|lot| Some(lot.id) != last);
+    Ok(lots)
+}
+
+fn done(saved: &store::Saved<VisitRecord>) -> Done {
+    Done { visit: Some(saved.record.id), outcome: Some(saved.record.outcome.clone()), problem: saved.problem.clone() }
 }
 
 #[cfg(test)]
