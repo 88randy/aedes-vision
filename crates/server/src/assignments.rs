@@ -114,19 +114,26 @@ async fn create(
     if new.due_on < today || new.due_on > today + Duration::days(366) {
         return Err(ApiError::Invalid("invalid_date"));
     }
-    // The lock keeps the person from being removed from the center meanwhile.
-    let assignable: Option<Uuid> = sqlx::query_scalar(
-        "select m.id from membership m
-         join membership_center mc on mc.membership_id = m.id and mc.center_id = $2
-         where m.id = $1 and m.organization_id = $3 and m.role = 'field' and m.is_active
-         for share of m",
+    // Locks first and questions after, so the answers cannot change until the visits are saved.
+    let open: Option<bool> = sqlx::query_scalar("select is_active from center where id = $1 for share")
+        .bind(new.center_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if open != Some(true) {
+        return Err(ApiError::Invalid("unknown_center"));
+    }
+    sqlx::query("select id from membership where id = $1 for share").bind(new.person_id).execute(&mut *tx).await?;
+    let assignable: bool = sqlx::query_scalar(
+        "select exists (select 1 from membership m
+                        join membership_center mc on mc.membership_id = m.id and mc.center_id = $2
+                        where m.id = $1 and m.organization_id = $3 and m.role = 'field' and m.is_active)",
     )
     .bind(new.person_id)
     .bind(new.center_id)
     .bind(member.organization)
-    .fetch_optional(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
-    if assignable.is_none() {
+    if !assignable {
         return Err(ApiError::Invalid("unknown_person"));
     }
     let known: Vec<Uuid> = sqlx::query_scalar(

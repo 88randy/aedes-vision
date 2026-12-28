@@ -243,9 +243,18 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
         }
         Checked::Ready(rows) => {
             let total = rows.len();
+            // The first ones are enough to notice a wrong column.
+            let sample = rows
+                .iter()
+                .take(3)
+                .map(|(_, p)| {
+                    view! { <li class="row"><span>{p.name.clone()}</span><span class="code soft">{p.code.clone()}</span></li> }
+                })
+                .collect_view();
             let save = move |_| send(rows.clone(), true);
             view! {
                 <p role="status">{format!("Todo está bien: {}.", count(total, "punto listo", "puntos listos"))}</p>
+                <ul class="rows">{sample}</ul>
                 <button class="primary" disabled=sending.busy on:click=save>
                     {format!("Guardar {}", count(total, "punto", "puntos"))}
                 </button>

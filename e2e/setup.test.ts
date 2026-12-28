@@ -127,6 +127,14 @@ test("an admin prepares a center, invites field staff and plans the week", async
     ),
   ).toBe(true);
   expect([...problems, ...luz.problems]).toEqual([]);
+
+  // A week that could not be loaded never looks like a week without visits.
+  await page.route("**/api/assignments?*", (route) =>
+    route.fulfill({ status: 500, json: { code: "internal" } }),
+  );
+  await page.getByRole("button", { name: "Semana siguiente" }).click();
+  await page.getByText("Algo falló en el servidor").waitFor();
+  expect(await page.getByText("Sin visita", { exact: true }).count()).toBe(0);
 }, 60_000);
 
 test("someone with an account signs in to accept, and a used link says so", async () => {

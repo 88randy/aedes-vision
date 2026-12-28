@@ -89,6 +89,7 @@ async fn invite(State(app): State<App>, member: Member, Json(new): Json<NewInvit
     let email = text::email(&new.email).map_err(ApiError::Invalid)?;
     let display_name = text::name(&new.display_name).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
+    db::lock_people(&mut tx, member.organization).await?;
     let center_ids = check_centers(&mut tx, new.role, &new.center_ids).await?;
     let already: bool = sqlx::query_scalar(
         "select exists (select 1 from membership m join app_user u on u.id = m.user_id
@@ -102,16 +103,10 @@ async fn invite(State(app): State<App>, member: Member, Json(new): Json<NewInvit
         return Err(ApiError::Conflict("already_member"));
     }
     // Inviting again replaces the previous link.
-    sqlx::query(
-        "update access_link set cancelled_at = now()
-         where kind = 'invitation' and email = $1 and used_at is null and cancelled_at is null",
-    )
-    .bind(&email)
-    .execute(&mut *tx)
-    .await?;
+    cancel_links(&mut tx, LinkKind::Invitation, &email).await?;
+    db::audit_person(&mut tx, member.organization, member.user, "person_invited", &email).await?;
     let person = links::Person { email, display_name, role: new.role, center_ids, user: None };
     let token = links::create(&mut tx, &member, LinkKind::Invitation, person).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "person_invited").await?;
     tx.commit().await?;
     Ok(Json(NewLink { token }))
 }
@@ -141,26 +136,22 @@ async fn change(
 ) -> Result<Json<()>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    // Changes to people of one organization happen one at a time, so an admin always remains.
-    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(member.organization.to_string())
-        .execute(&mut *tx)
-        .await?;
+    // One at a time, so an admin always remains.
+    db::lock_people(&mut tx, member.organization).await?;
     let center_ids = check_centers(&mut tx, change.role, &change.center_ids).await;
     // A person who leaves keeps no centers and needs none.
     let center_ids = if change.is_active { center_ids? } else { Vec::new() };
-    let updated = sqlx::query(
-        "update membership set role = $2::member_role, is_active = $3 where id = $1 and organization_id = $4",
+    let person: Option<(Uuid, String)> = sqlx::query_as(
+        "update membership m set role = $2::member_role, is_active = $3 from app_user u
+         where m.id = $1 and m.organization_id = $4 and u.id = m.user_id returning u.id, u.email",
     )
     .bind(id)
     .bind(change.role.as_str())
     .bind(change.is_active)
     .bind(member.organization)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if updated.rows_affected() == 0 {
-        return Err(ApiError::NotFound);
-    }
+    let (user, email) = person.ok_or(ApiError::NotFound)?;
     let admins: i64 = sqlx::query_scalar(
         "select count(*) from membership where organization_id = $1 and role = 'admin' and is_active",
     )
@@ -182,9 +173,35 @@ async fn change(
     .bind(&center_ids)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "person_changed").await?;
+    // This decision replaces older ones: links for the person, and those they made as an admin.
+    cancel_links(&mut tx, LinkKind::Invitation, &email).await?;
+    if !change.is_active {
+        cancel_links(&mut tx, LinkKind::Recovery, &email).await?;
+    }
+    if !change.is_active || change.role != Role::Admin {
+        sqlx::query(
+            "update access_link set cancelled_at = now()
+             where created_by = $1 and used_at is null and cancelled_at is null",
+        )
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    }
+    db::audit_person(&mut tx, member.organization, member.user, "person_changed", &email).await?;
     tx.commit().await?;
     Ok(Json(()))
+}
+
+async fn cancel_links(conn: &mut PgConnection, kind: LinkKind, email: &str) -> Result<()> {
+    sqlx::query(
+        "update access_link set cancelled_at = now()
+         where (user_id is not null) = $1 and email = $2 and used_at is null and cancelled_at is null",
+    )
+    .bind(kind == LinkKind::Recovery)
+    .bind(email)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn replace_centers(
@@ -209,6 +226,7 @@ pub async fn replace_centers(
 async fn recover(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<NewLink>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
+    db::lock_people(&mut tx, member.organization).await?;
     let (user, email, display_name, r): (Uuid, String, String, String) = sqlx::query_as(
         "select u.id, u.email, u.display_name, m.role::text
          from membership m join app_user u on u.id = m.user_id
@@ -223,9 +241,11 @@ async fn recover(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -
         return Err(ApiError::Conflict("belongs_elsewhere"));
     }
     db::identify(&mut tx, member.user, Some(member.organization)).await?;
+    // Only the newest link works.
+    cancel_links(&mut tx, LinkKind::Recovery, &email).await?;
+    db::audit_person(&mut tx, member.organization, member.user, "recovery_link_created", &email).await?;
     let person = links::Person { email, display_name, role: role(&r)?, center_ids: Vec::new(), user: Some(user) };
     let token = links::create(&mut tx, &member, LinkKind::Recovery, person).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "recovery_link_created").await?;
     tx.commit().await?;
     Ok(Json(NewLink { token }))
 }

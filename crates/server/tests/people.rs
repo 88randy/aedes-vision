@@ -8,7 +8,7 @@ use aedes_domain::{
     people::{LinkDetails, NewLink, People, Person},
 };
 use axum::http::StatusCode;
-use common::{Client, PASSWORD, admin, join, person};
+use common::{Client, PASSWORD, admin, blocked, join, person};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -170,7 +170,14 @@ async fn two_admins_cannot_remove_each_other_at_once(pool: PgPool) {
     twin.cookie = one.cookie.clone();
     let change = json!({ "role": "admin", "center_ids": [], "is_active": false });
     let (path_a, path_b) = (format!("/api/people/{}", ids[0]), format!("/api/people/{}", ids[1]));
-    tokio::join!(one.put(&path_a, change.clone()), twin.put(&path_b, change.clone()));
+    // Both requests are on their way before either can finish.
+    let mut hold = pool.begin().await.unwrap();
+    sqlx::query("select 1 from membership for update").execute(&mut *hold).await.unwrap();
+    let release = async {
+        blocked(&pool, 2).await;
+        hold.commit().await.unwrap();
+    };
+    tokio::join!(one.put(&path_a, change.clone()), twin.put(&path_b, change.clone()), release);
     let admins: i64 = sqlx::query_scalar("select count(*) from membership where role = 'admin' and is_active")
         .fetch_one(&pool)
         .await
@@ -238,4 +245,121 @@ async fn bad_input_names_the_problem(pool: PgPool) {
     body["email"] = "jefa@example.test".into();
     body["role"] = "admin".into();
     boss.post("/api/people/invitations", body).await.fails(StatusCode::CONFLICT, "already_member");
+}
+
+async fn accept(pool: &PgPool, token: &str, password: &str) -> common::Reply {
+    Client::new(pool).await.post("/api/links/accept", json!({ "token": token, "password": password })).await
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn links_die_with_the_access_of_who_made_them(pool: PgPool) {
+    let (mut boss, _) = admin(&pool, "Norte", "jefa@example.test").await;
+    let token = invite(&mut boss, "dos@example.test", "admin", &[]).await;
+    let mut two = Client::new(&pool).await;
+    two.post("/api/links/accept", json!({ "token": token, "password": PASSWORD })).await.read::<Me>();
+    let enrollment = two.post("/api/auth/totp/enroll", json!({})).await.read();
+    two.post("/api/auth/totp", json!({ "code": common::code(&enrollment, 0) })).await.read::<Value>();
+
+    let jefa = find(&mut boss, "jefa@example.test").await.id;
+    let recovery: NewLink = two.post(&format!("/api/people/{jefa}/recovery"), json!({})).await.read();
+    let invitation = invite(&mut two, "amigo@example.test", "admin", &[]).await;
+    let id = find(&mut boss, "dos@example.test").await.id;
+    let gone = json!({ "role": "admin", "center_ids": [], "is_active": false });
+    boss.put(&format!("/api/people/{id}"), gone).await.read::<Value>();
+    for token in [recovery.token, invitation] {
+        accept(&pool, &token, OTHER_PASSWORD).await.fails(StatusCode::NOT_FOUND, "invalid_link");
+    }
+    boss.get("/api/me").await.read::<Me>();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_the_newest_recovery_link_works(pool: PgPool) {
+    let (mut boss, _) = admin(&pool, "Norte", "jefa@example.test").await;
+    let north = center(&mut boss, "N1").await;
+    let token = invite(&mut boss, "luz@example.test", "field", &[north]).await;
+    accept(&pool, &token, PASSWORD).await.read::<Me>();
+    let id = find(&mut boss, "luz@example.test").await.id;
+    let path = format!("/api/people/{id}/recovery");
+    let old: NewLink = boss.post(&path, json!({})).await.read();
+    let new: NewLink = boss.post(&path, json!({})).await.read();
+    accept(&pool, &old.token, OTHER_PASSWORD).await.fails(StatusCode::NOT_FOUND, "invalid_link");
+    // Losing access also ends the link.
+    let gone = json!({ "role": "field", "center_ids": [], "is_active": false });
+    boss.put(&format!("/api/people/{id}"), gone).await.read::<Value>();
+    accept(&pool, &new.token, OTHER_PASSWORD).await.fails(StatusCode::NOT_FOUND, "invalid_link");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_old_invitation_does_not_undo_later_decisions(pool: PgPool) {
+    let (mut boss, _) = admin(&pool, "Norte", "jefa@example.test").await;
+    let north = center(&mut boss, "N1").await;
+    let token = invite(&mut boss, "luz@example.test", "field", &[north]).await;
+    accept(&pool, &token, PASSWORD).await.read::<Me>();
+    let path = format!("/api/people/{}", find(&mut boss, "luz@example.test").await.id);
+    let access = |active| json!({ "role": "field", "center_ids": [north], "is_active": active });
+    boss.put(&path, access(false)).await.read::<Value>();
+    let old = invite(&mut boss, "luz@example.test", "admin", &[]).await;
+    boss.put(&path, access(true)).await.read::<Value>();
+    boss.put(&path, access(false)).await.read::<Value>();
+    let mut luz = Client::new(&pool).await;
+    luz.login("luz@example.test", PASSWORD).await.read::<Me>();
+    luz.post("/api/links/accept", json!({ "token": old })).await.fails(StatusCode::NOT_FOUND, "invalid_link");
+
+    // Even with the link alive, someone inside keeps the role decided there.
+    boss.put(&path, access(true)).await.read::<Value>();
+    sqlx::query("update access_link set cancelled_at = null").execute(&pool).await.unwrap();
+    luz.post("/api/links/accept", json!({ "token": old })).await.fails(StatusCode::CONFLICT, "already_member");
+    assert_eq!(find(&mut boss, "luz@example.test").await.role, Role::Field);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_account_suspended_elsewhere_cannot_be_taken(pool: PgPool) {
+    let (mut boss, north) = admin(&pool, "Norte", "jefa@example.test").await;
+    person(&pool, "Sur", "luz@example.test", "lab").await;
+    sqlx::query("update membership set is_active = false where role = 'lab'").execute(&pool).await.unwrap();
+    join(&pool, north, "luz@example.test", "field").await;
+    let id = find(&mut boss, "luz@example.test").await.id;
+    boss.post(&format!("/api/people/{id}/recovery"), json!({})).await.fails(StatusCode::CONFLICT, "belongs_elsewhere");
+}
+
+/// Every route that changes something, with who may use it. New routes belong here too.
+#[sqlx::test(migrations = "../../migrations")]
+async fn each_role_only_changes_what_it_should(pool: PgPool) {
+    let (_, organization) = admin(&pool, "Norte", "jefa@example.test").await;
+    let id = Uuid::now_v7();
+    let change = json!({ "role": "admin", "center_ids": [], "is_active": true });
+    let raw = json!({ "code": "P-1", "name": "Casa", "latitude": "19", "longitude": "-99" });
+    let mut point = raw.clone();
+    point["center_id"] = json!(id);
+    let place = json!({ "name": "Casa", "latitude": "19", "longitude": "-99", "is_active": true });
+    let invitation = json!({ "email": "x@example.test", "display_name": "X", "role": "admin", "center_ids": [] });
+    let plan = json!({ "center_id": id, "point_ids": [id], "person_id": id, "due_on": "2030-01-01", "weeks": 1 });
+    let admins: &[&str] = &["admin"];
+    let planners: &[&str] = &["admin", "supervisor"];
+    let routes = [
+        ("POST", "/api/centers".to_owned(), json!({ "code": "", "name": "" }), admins),
+        ("PUT", format!("/api/centers/{id}"), json!({ "name": "X", "is_active": true }), admins),
+        ("POST", "/api/people/invitations".to_owned(), invitation, admins),
+        ("POST", format!("/api/people/invitations/{id}/cancel"), json!({}), admins),
+        ("PUT", format!("/api/people/{id}"), change, admins),
+        ("POST", format!("/api/people/{id}/recovery"), json!({}), admins),
+        ("POST", "/api/points".to_owned(), point, admins),
+        ("PUT", format!("/api/points/{id}"), place, admins),
+        ("POST", "/api/points/import".to_owned(), json!({ "center_id": id, "rows": [raw], "save": true }), admins),
+        ("POST", "/api/assignments".to_owned(), plan, planners),
+        ("POST", format!("/api/assignments/{id}/cancel"), json!({}), planners),
+    ];
+    for role in ["field", "lab", "supervisor"] {
+        let email = format!("{role}@example.test");
+        join(&pool, organization, &email, role).await;
+        let mut client = Client::new(&pool).await;
+        client.login(&email, PASSWORD).await.read::<Me>();
+        for (method, path, body, allowed) in &routes {
+            let reply = match *method {
+                "PUT" => client.put(path, body.clone()).await,
+                _ => client.post(path, body.clone()).await,
+            };
+            assert_eq!(reply.status == StatusCode::FORBIDDEN, !allowed.contains(&role), "{role} {method} {path}");
+        }
+    }
 }

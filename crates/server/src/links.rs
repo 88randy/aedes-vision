@@ -3,7 +3,7 @@
 //! A token starts with its organization, so finding it stays inside that organization's policies.
 
 use aedes_domain::{
-    access::{MIN_PASSWORD, Me, Role},
+    access::{MIN_PASSWORD, Me, Role, SecondFactor},
     people::{LinkDetails, LinkKind, LinkRequest},
 };
 use axum::{
@@ -71,38 +71,49 @@ struct Link {
 }
 
 impl Link {
-    /// Opens a transaction in the link's organization, with the link locked.
+    /// Opens a transaction in the link's organization. A link is worth what its creator is worth now.
     async fn open(app: &App, token: &str) -> Result<(db::Tx, Self)> {
         let (organization, _) = token.split_once('.').ok_or(ApiError::InvalidLink)?;
         let organization = Uuid::try_parse(organization).map_err(|_| ApiError::InvalidLink)?;
         let mut tx = db::begin(&app.pool, Uuid::nil(), Some(organization)).await?;
+        let link = Self::read(&mut tx, organization, token).await?;
+        Ok((tx, link))
+    }
+
+    async fn read_again(self, conn: &mut PgConnection, token: &str) -> Result<Self> {
+        Self::read(conn, self.organization, token).await
+    }
+
+    async fn read(conn: &mut PgConnection, organization: Uuid, token: &str) -> Result<Self> {
         type Row = (Uuid, String, String, String, String, Vec<Uuid>, Option<Uuid>);
         let row: Option<Row> = sqlx::query_as(
             "select l.id, o.name, l.email, l.display_name, l.role::text, l.center_ids, l.user_id
              from access_link l join organization o using (organization_id)
              where l.token_hash = $1 and l.used_at is null and l.cancelled_at is null and l.expires_at > now()
+               and exists (select 1 from membership m where m.organization_id = $2 and m.user_id = l.created_by
+                                                        and m.role = 'admin' and m.is_active)
              for update of l",
         )
         .bind(secrets::token_hash(token))
-        .fetch_optional(&mut *tx)
+        .bind(organization)
+        .fetch_optional(conn)
         .await?;
         let (id, organization_name, email, display_name, role, center_ids, user) = row.ok_or(ApiError::InvalidLink)?;
         let role = Role::parse(&role).ok_or(ApiError::Internal("unknown role"))?;
         let person = Person { email, display_name, role, center_ids, user };
-        Ok((tx, Self { id, organization, organization_name, person }))
+        Ok(Self { id, organization, organization_name, person })
     }
 }
 
-/// Acts as the person to see all of their organizations. The caller restores the identity.
+/// Acts as the person to see all of their organizations, suspended ones too: access there may return.
+/// The caller restores the identity.
 pub async fn belongs_elsewhere(conn: &mut PgConnection, user: Uuid, organization: Uuid) -> Result<bool> {
     db::identify(conn, user, None).await?;
-    Ok(sqlx::query_scalar(
-        "select exists (select 1 from membership where user_id = $1 and organization_id <> $2 and is_active)",
-    )
-    .bind(user)
-    .bind(organization)
-    .fetch_one(conn)
-    .await?)
+    Ok(sqlx::query_scalar("select exists (select 1 from membership where user_id = $1 and organization_id <> $2)")
+        .bind(user)
+        .bind(organization)
+        .fetch_one(conn)
+        .await?)
 }
 
 async fn account(conn: &mut PgConnection, email: &str) -> Result<Option<Uuid>> {
@@ -128,12 +139,20 @@ async fn accept(
     Json(request): Json<LinkRequest>,
 ) -> Result<Response> {
     let (mut tx, link) = Link::open(&app, &request.token).await?;
-    let (cookie, me) = match link.person.user {
-        Some(user) => recover(&mut tx, &link, user, request.password).await?,
-        None => match account(&mut tx, &link.person.email).await? {
-            None => create_account(&mut tx, &link, request.password).await?,
-            Some(user) => (None, join_existing(&mut tx, &link, user, session?).await?),
-        },
+    let joins = link.person.user.is_none() && account(&mut tx, &link.person.email).await?.is_some();
+    tx.rollback().await?;
+    // Slow by design, so it happens before making anyone wait.
+    let hash = if joins { None } else { Some(hash(request.password).await?) };
+
+    let mut tx = db::begin(&app.pool, Uuid::nil(), Some(link.organization)).await?;
+    db::lock_people(&mut tx, link.organization).await?;
+    // Everything is read again, now that nothing about these people can change.
+    let link = link.read_again(&mut tx, &request.token).await?;
+    let (cookie, me) = match (link.person.user, account(&mut tx, &link.person.email).await?, hash) {
+        (Some(user), _, Some(hash)) => recover(&mut tx, &link, user, hash).await?,
+        (None, None, Some(hash)) => create_account(&mut tx, &link, hash).await?,
+        (None, Some(user), _) => (None, join_existing(&mut tx, &link, user, session?).await?),
+        _ => return Err(ApiError::InvalidLink),
     };
     db::identify(&mut tx, me.id, Some(link.organization)).await?;
     sqlx::query("update access_link set used_at = now() where id = $1").bind(link.id).execute(&mut *tx).await?;
@@ -152,12 +171,7 @@ async fn hash(password: Option<String>) -> Result<String> {
     secrets::hash_password(password).await
 }
 
-async fn create_account(
-    conn: &mut PgConnection,
-    link: &Link,
-    password: Option<String>,
-) -> Result<(Option<String>, Me)> {
-    let hash = hash(password).await?;
+async fn create_account(conn: &mut PgConnection, link: &Link, hash: String) -> Result<(Option<String>, Me)> {
     let user = Uuid::now_v7();
     db::identify(conn, user, Some(link.organization)).await?;
     sqlx::query("insert into app_user (id, email, display_name) values ($1, $2, $3)")
@@ -182,6 +196,9 @@ async fn join_existing(conn: &mut PgConnection, link: &Link, user: Uuid, mut ses
     if session.user != user {
         return Err(ApiError::OtherAccount);
     }
+    if session.second_factor != SecondFactor::Done {
+        return Err(ApiError::SecondFactorRequired);
+    }
     db::identify(conn, user, Some(link.organization)).await?;
     join(conn, link, user).await?;
     // Outside the organization, to see all the ones the person belongs to.
@@ -194,29 +211,26 @@ async fn join_existing(conn: &mut PgConnection, link: &Link, user: Uuid, mut ses
 }
 
 async fn join(conn: &mut PgConnection, link: &Link, user: Uuid) -> Result<()> {
-    let membership: Uuid = sqlx::query_scalar(
+    // Someone already inside keeps the role decided there, not the one of an old invitation.
+    let membership: Option<Uuid> = sqlx::query_scalar(
         "insert into membership (id, organization_id, user_id, role) values ($1, $2, $3, $4::member_role)
          on conflict (organization_id, user_id) do update set role = excluded.role, is_active = true
+         where not membership.is_active
          returning id",
     )
     .bind(Uuid::now_v7())
     .bind(link.organization)
     .bind(user)
     .bind(link.person.role.as_str())
-    .fetch_one(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    let membership = membership.ok_or(ApiError::Conflict("already_member"))?;
     people::replace_centers(conn, link.organization, membership, &link.person.center_ids).await?;
     db::audit(conn, Some(link.organization), user, "person_joined").await?;
     Ok(())
 }
 
-async fn recover(
-    conn: &mut PgConnection,
-    link: &Link,
-    user: Uuid,
-    password: Option<String>,
-) -> Result<(Option<String>, Me)> {
-    let hash = hash(password).await?;
+async fn recover(conn: &mut PgConnection, link: &Link, user: Uuid, hash: String) -> Result<(Option<String>, Me)> {
     // Checked again: the person may have joined another organization after the link was created.
     if belongs_elsewhere(conn, user, link.organization).await? {
         return Err(ApiError::Conflict("belongs_elsewhere"));
