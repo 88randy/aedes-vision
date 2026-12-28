@@ -239,7 +239,7 @@ fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
         (None, Some(day)) => {
             view! { <span class="badge">{format!("Pendiente desde {}", dates::day(day))}</span> }.into_any()
         }
-        (None, None) => view! { <span class="soft">{mosquitoes(stop.quantity)}</span> }.into_any(),
+        (None, None) => view! { <span class="soft">{capsules(stop.quantity)}</span> }.into_any(),
     };
     view! {
         <li>
@@ -251,14 +251,14 @@ fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
     }
 }
 
-pub fn mosquitoes(quantity: i32) -> String {
-    count(usize::try_from(quantity).unwrap_or(0), "mosquito", "mosquitos")
+pub fn capsules(quantity: i32) -> String {
+    count(usize::try_from(quantity).unwrap_or(0), "cápsula", "cápsulas")
 }
 
 pub fn released(done: &ReleaseDone) -> String {
     match done.outcome {
         Some(ReleaseOutcome::Released { quantity, .. }) => {
-            format!("Liberados: {}", number(usize::try_from(quantity).unwrap_or(0)))
+            format!("Liberadas: {}", number(usize::try_from(quantity).unwrap_or(0)))
         }
         Some(ReleaseOutcome::Skipped { reason }) => skip_name(reason).to_owned(),
         None => "Hecha".to_owned(),

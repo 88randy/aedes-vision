@@ -1,4 +1,4 @@
-//! Mosquitoes: raised in lots, planned for a point and a day, and released.
+//! Capsules with mosquito eggs: they arrive in lots, are planned for a point and a day, and released.
 
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -6,30 +6,7 @@ use uuid::Uuid;
 
 pub const MAX_LOT: i32 = 10_000_000;
 pub const MAX_RELEASE: i32 = 1_000_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Sex {
-    Both,
-    Males,
-    Females,
-}
-
-impl Sex {
-    pub const ALL: [Self; 3] = [Self::Both, Self::Males, Self::Females];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Both => "both",
-            Self::Males => "males",
-            Self::Females => "females",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|sex| sex.as_str() == value)
-    }
-}
+pub const MAX_EGGS: i32 = 1_000_000;
 
 /// Why nothing was released.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,19 +14,19 @@ impl Sex {
 pub enum Skip {
     NoAccess,
     Weather,
-    /// The mosquitoes did not survive the trip.
-    Dead,
+    /// The capsules arrived broken or wet.
+    Damaged,
     Unsafe,
 }
 
 impl Skip {
-    pub const ALL: [Self; 4] = [Self::NoAccess, Self::Weather, Self::Dead, Self::Unsafe];
+    pub const ALL: [Self; 4] = [Self::NoAccess, Self::Weather, Self::Damaged, Self::Unsafe];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NoAccess => "no_access",
             Self::Weather => "weather",
-            Self::Dead => "dead",
+            Self::Damaged => "damaged",
             Self::Unsafe => "unsafe",
         }
     }
@@ -76,18 +53,19 @@ impl ReleaseOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MosquitoLot {
+pub struct CapsuleLot {
     pub id: Uuid,
     pub code: String,
-    pub sex: Sex,
     pub strain: Option<String>,
-    pub emerged_on: Date,
+    pub made_on: Date,
+    /// Unknown until the maker says it.
+    pub eggs_per_capsule: Option<i32>,
     pub quantity: i64,
     pub released: i64,
     pub closed: Option<Closed>,
 }
 
-impl MosquitoLot {
+impl CapsuleLot {
     /// Below zero when more were released than were registered.
     pub fn left(&self) -> i64 {
         self.quantity - self.released
@@ -103,12 +81,17 @@ pub struct Closed {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewMosquitoLot {
+pub struct NewCapsuleLot {
     pub center_id: Uuid,
-    pub sex: Sex,
     pub strain: String,
-    pub emerged_on: Date,
+    pub made_on: Date,
+    pub eggs_per_capsule: Option<i32>,
     pub quantity: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EggsPerCapsule {
+    pub eggs_per_capsule: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,7 +105,7 @@ pub struct NewReleasePlans {
     pub quantity: i32,
 }
 
-/// Where mosquitoes are released.
+/// Where capsules are released.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReleasePlace {
     pub id: Uuid,
@@ -142,6 +125,8 @@ pub enum ReleaseState {
     Released {
         quantity: i32,
         lot_code: String,
+        /// In those capsules, when the lot says how many each one has.
+        eggs: Option<i64>,
     },
     Skipped {
         reason: Skip,
@@ -175,9 +160,11 @@ pub struct ReleaseWeek {
     pub max_distance_m: i32,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReleaseTotals {
-    pub mosquitoes: i64,
+    pub capsules: i64,
+    /// Only when every release knows its own. A partial total would look complete.
+    pub eggs: Option<i64>,
     pub made: usize,
     pub waiting: usize,
     pub missed: usize,
@@ -186,15 +173,16 @@ pub struct ReleaseTotals {
 
 impl ReleaseTotals {
     pub fn of(rows: &[ReleaseRow]) -> Self {
-        let mut totals = Self::default();
+        let mut totals = Self { capsules: 0, eggs: Some(0), made: 0, waiting: 0, missed: 0, skipped: 0 };
         for row in rows.iter().filter(|row| row.void_reason.is_none()) {
             match &row.state {
                 ReleaseState::Planned => totals.waiting += 1,
                 ReleaseState::Missed => totals.missed += 1,
                 ReleaseState::Skipped { .. } => totals.skipped += 1,
-                ReleaseState::Released { quantity, .. } => {
+                ReleaseState::Released { quantity, eggs, .. } => {
                     totals.made += 1;
-                    totals.mosquitoes += i64::from(*quantity);
+                    totals.capsules += i64::from(*quantity);
+                    totals.eggs = totals.eggs.zip(*eggs).map(|(all, more)| all + more);
                 }
             }
         }
@@ -219,14 +207,17 @@ mod tests {
             meters: None,
             void_reason: void.then(|| "error".into()),
         };
-        let released = |quantity| ReleaseState::Released { quantity, lot_code: "M-000001".into() };
-        let rows = [
-            row(released(200), false),
-            row(released(900), true),
+        let released = |quantity, eggs| ReleaseState::Released { quantity, lot_code: "M-000001".into(), eggs };
+        let mut rows = vec![
+            row(released(20, Some(400)), false),
+            row(released(90, None), true),
             row(ReleaseState::Skipped { reason: Skip::Weather }, false),
             row(ReleaseState::Missed, false),
         ];
-        let expected = ReleaseTotals { mosquitoes: 200, made: 1, waiting: 0, missed: 1, skipped: 1 };
+        let expected = ReleaseTotals { capsules: 20, eggs: Some(400), made: 1, waiting: 0, missed: 1, skipped: 1 };
         assert_eq!(ReleaseTotals::of(&rows), expected);
+        // One lot without the number makes the total unknown.
+        rows.push(row(released(5, None), false));
+        assert_eq!((ReleaseTotals::of(&rows).capsules, ReleaseTotals::of(&rows).eggs), (25, None));
     }
 }

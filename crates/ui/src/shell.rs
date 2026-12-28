@@ -77,7 +77,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/liberaciones") view=|| view! { <Only roles=PLANNERS><Releases /></Only> } />
                     <Route path=path!("/plan-liberaciones") view=|| view! { <Only roles=PLANNERS><PlanReleases /></Only> } />
-                    <Route path=path!("/mosquitos") view=|| view! { <Only roles=PLANNERS><Lots /></Only> } />
+                    <Route path=path!("/capsulas") view=|| view! { <Only roles=PLANNERS><Lots /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
                     <Route path=path!("/mapa") view=|| view! { <Only roles=PLANNERS><MapEditor /></Only> } />
                     <Route path=path!("/cuadrantes") view=|| view! { <Only roles=PLANNERS><Quadrants /></Only> } />
@@ -139,7 +139,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "Liberaciones",
         "M12 9v10M12 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 11C9 7 5 6 3 8c0 3 4 5 9 4M12 11c3-4 7-5 9-3 0 3-4 5-9 4M9 21l3-4 3 4",
         PLANNERS,
-        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan"), ("/mosquitos", "Lotes de mosquitos")],
+        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan"), ("/capsulas", "Lotes de cápsulas")],
     ),
     (
         "Laboratorio",

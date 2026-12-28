@@ -48,7 +48,7 @@ pub fn explain(code: &str) -> &'static str {
         "correct_first" => "Este punto tiene una visita por corregir. Ábrela desde la lista.",
         "already_visited" => "Este punto ya se visitó hoy.",
         "already_released" => "Esta liberación ya está registrada.",
-        "invalid_release_quantity" => "Escribe cuántos mosquitos liberaste.",
+        "invalid_release_quantity" => "Escribe cuántas cápsulas liberaste.",
         "unknown_lot" => "Ese lote no es de este centro. Elige otro.",
         "bag_used" => "Esa bolsa ya se usó. Usa otra.",
         "invalid_code_format" => "Ese código no es de una bolsa.",

@@ -48,7 +48,7 @@ pub struct Area {
     pub shape: Shape,
 }
 
-/// A place where eggs are collected or mosquitoes are released.
+/// A place where eggs are collected or capsules are released.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Spot {
     pub id: Uuid,

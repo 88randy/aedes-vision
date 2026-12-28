@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     incidents::{IncidentRecord, OwnIncident},
-    releases::{ReleaseOutcome, Sex},
+    releases::ReleaseOutcome,
     text,
 };
 
@@ -143,12 +143,11 @@ pub struct PlannedRelease {
     pub is_done: bool,
 }
 
-/// Mosquitoes that can be released.
+/// Capsules that can be released.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldLot {
     pub id: Uuid,
     pub code: String,
-    pub sex: Sex,
     pub left: i64,
 }
 

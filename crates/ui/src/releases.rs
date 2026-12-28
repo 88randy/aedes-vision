@@ -1,10 +1,11 @@
-//! Releases of mosquitoes: how the week goes, the plan, and the lots they come from.
+//! Releases of capsules: how the week goes, the plan, and the lots they come from.
 
 use std::collections::{HashMap, HashSet};
 
 use aedes_domain::{
     releases::{
-        MosquitoLot, NewMosquitoLot, ReleasePlace, ReleaseRow, ReleaseState, ReleaseTotals, ReleaseWeek, Sex, Skip,
+        CapsuleLot, EggsPerCapsule, NewCapsuleLot, ReleasePlace, ReleaseRow, ReleaseState, ReleaseTotals, ReleaseWeek,
+        Skip,
     },
     week,
 };
@@ -24,19 +25,11 @@ use crate::{
     visits::{Assign, NextStep},
 };
 
-pub fn sex_name(sex: Sex) -> &'static str {
-    match sex {
-        Sex::Both => "Machos y hembras",
-        Sex::Males => "Solo machos",
-        Sex::Females => "Solo hembras",
-    }
-}
-
 pub fn skip_name(skip: Skip) -> &'static str {
     match skip {
         Skip::NoAccess => "Sin acceso al punto",
         Skip::Weather => "Lluvia o viento",
-        Skip::Dead => "Mosquitos muertos",
+        Skip::Damaged => "Cápsulas dañadas",
         Skip::Unsafe => "Zona insegura",
     }
 }
@@ -104,7 +97,7 @@ pub fn Releases() -> impl IntoView {
                     view! {
                         <WithReason
                             title="Anular liberación"
-                            text="Deja de contar, los mosquitos regresan al lote y el registro se queda a la vista con el motivo."
+                            text="Deja de contar, las cápsulas regresan al lote y el registro se queda a la vista con el motivo."
                             path=format!("/api/releases/{id}/void")
                             done=reload
                             close=Callback::new(move |()| voiding.set(None))
@@ -139,13 +132,18 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         (0, skipped) => format!("{} no se pudo", number(skipped)),
         (missed, skipped) => format!("{} sin registro, {} no se pudo", number(missed), number(skipped)),
     };
+    let made = count(totals.made, "liberación", "liberaciones");
+    let made = match totals.eggs.and_then(|eggs| usize::try_from(eggs).ok()).filter(|eggs| *eggs > 0) {
+        Some(eggs) => format!("{made}, {}", count(eggs, "huevo", "huevos")),
+        None => made,
+    };
     let figures = view! {
         <div class="figures">
             {figure(
                 Only::Made,
-                usize::try_from(totals.mosquitoes).unwrap_or(0),
-                "Mosquitos liberados",
-                count(totals.made, "liberación", "liberaciones"),
+                usize::try_from(totals.capsules).unwrap_or(0),
+                "Cápsulas liberadas",
+                made,
             )}
             {figure(Only::Waiting, totals.waiting, "Por hacer", String::new())}
             {figure(Only::Failed, totals.missed + totals.skipped, "No se hicieron", failed)}
@@ -160,7 +158,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
     let limit = f64::from(week.max_distance_m);
     let trend = week.trend.iter().any(|(_, total)| *total > 0).then(|| {
         let values = week.trend.iter().map(|(first, total)| (*first, Some(*total as f64))).collect();
-        view! { <Bars title="Mosquitos liberados" unit="" top=None values start /> }
+        view! { <Bars title="Cápsulas liberadas" unit="" top=None values start /> }
     });
     let pick = Callback::new(move |code: String| search.set(code));
     let table = move || {
@@ -190,8 +188,8 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
                             <th scope="col">"Punto"</th>
                             <th scope="col">"Persona"</th>
                             <th scope="col">"Estado"</th>
-                            <th scope="col" class="figures">"Planeados"</th>
-                            <th scope="col" class="figures">"Liberados"</th>
+                            <th scope="col" class="figures">"Planeadas"</th>
+                            <th scope="col" class="figures">"Liberadas"</th>
                             <th scope="col"><span class="unseen">"Acciones"</span></th>
                         </tr>
                     </thead>
@@ -232,7 +230,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
     }
 }
 
-/// Mosquitoes in each quadrant, from more to less.
+/// Capsules in each quadrant, from more to less.
 fn quadrants(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
     let of: HashMap<Uuid, &str> = week.places.iter().map(|p| (p.id, p.quadrant_code.as_str())).collect();
     let mut totals = HashMap::<&str, i64>::new();
@@ -259,7 +257,7 @@ fn quadrants(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
         .collect_view();
     Some(view! {
         <figure class="chart">
-            <figcaption>"Mosquitos por cuadrante"<span class="soft">" en la semana"</span></figcaption>
+            <figcaption>"Cápsulas por cuadrante"<span class="soft">" en la semana"</span></figcaption>
             <ul class="shares">{rows}</ul>
         </figure>
     })
@@ -326,8 +324,8 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
             <td data-label="Estado">
                 <span class="two"><span><span class=tone>{state}</span>" "{far}</span><span class="soft">{detail}</span></span>
             </td>
-            <td data-label="Planeados" class="figures">{quantity(row.planned)}</td>
-            <td data-label="Liberados" class="figures">{quantity(released)}</td>
+            <td data-label="Planeadas" class="figures">{quantity(row.planned)}</td>
+            <td data-label="Liberadas" class="figures">{quantity(released)}</td>
             <td>
                 {(is_record && !is_void)
                     .then(|| view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>"Anular"</button> })}
@@ -336,7 +334,7 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
     }
 }
 
-/// Which points have a release this week, whose, and how many mosquitoes.
+/// Which points have a release this week, whose, and how many capsules.
 #[component]
 pub fn PlanReleases() -> impl IntoView {
     let work = work();
@@ -440,8 +438,8 @@ fn PlanRow(
         }
         list.into_iter()
             .map(|row| {
-                let mosquitoes = number(usize::try_from(row.planned.unwrap_or(0)).unwrap_or(0));
-                let text = format!("{mosquitoes}, {}, {}", row.person_name, dates::day(row.on));
+                let capsules = number(usize::try_from(row.planned.unwrap_or(0)).unwrap_or(0));
+                let text = format!("{capsules}, {}, {}", row.person_name, dates::day(row.on));
                 let label = format!("Quitar liberación de {text}");
                 let is_open = matches!(row.state, ReleaseState::Planned | ReleaseState::Missed);
                 view! {
@@ -483,14 +481,15 @@ fn PlanRow(
 #[component]
 pub fn Lots() -> impl IntoView {
     let work = work();
-    let lots: Remote<Vec<MosquitoLot>> =
-        remote(work.state, move || work.center().map(|id| format!("/api/mosquito-lots?center_id={id}")));
+    let lots: Remote<Vec<CapsuleLot>> =
+        remote(work.state, move || work.center().map(|id| format!("/api/capsule-lots?center_id={id}")));
     let adding = RwSignal::new(false);
     let closing = RwSignal::new(None::<Uuid>);
+    let counting = RwSignal::new(None::<CapsuleLot>);
     let reload = Callback::new(move |()| lots.reload());
     view! {
         <header class="title">
-            <h1>"Lotes de mosquitos"</h1>
+            <h1>"Lotes de cápsulas"</h1>
             <div class="actions">
                 <CenterChoice />
                 <button class="primary" on:click=move |_| adding.set(true)>"Agregar lote"</button>
@@ -500,17 +499,18 @@ pub fn Lots() -> impl IntoView {
             if lots.is_empty() {
                 return view! { <p>"Agrega el primer lote y las personas de campo podrán elegirlo al liberar."</p> }.into_any();
             }
-            let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing /> }).collect_view();
+            let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
             view! {
                 <div class="table-box">
                     <table class="ledger">
                         <thead>
                             <tr>
                                 <th scope="col">"Lote"</th>
-                                <th scope="col">"Emergieron"</th>
+                                <th scope="col">"Elaborado"</th>
                                 <th scope="col">"Estado"</th>
-                                <th scope="col" class="figures">"Registrados"</th>
-                                <th scope="col" class="figures">"Liberados"</th>
+                                <th scope="col" class="figures">"Huevos por cápsula"</th>
+                                <th scope="col" class="figures">"Recibidas"</th>
+                                <th scope="col" class="figures">"Liberadas"</th>
                                 <th scope="col" class="figures">"Quedan"</th>
                                 <th scope="col"><span class="unseen">"Acciones"</span></th>
                             </tr>
@@ -521,6 +521,7 @@ pub fn Lots() -> impl IntoView {
             }
                 .into_any()
         })}
+        {move || counting.get().map(|lot| view! { <EggsOf lot saved=reload close=Callback::new(move |()| counting.set(None)) /> })}
         <Show when=move || adding.get()>
             <NewLot saved=reload close=Callback::new(move |()| adding.set(false)) />
         </Show>
@@ -531,8 +532,8 @@ pub fn Lots() -> impl IntoView {
                     view! {
                         <WithReason
                             title="Cerrar lote"
-                            text="Ya no aparece en los teléfonos. Escribe qué pasó con los mosquitos que quedaban."
-                            path=format!("/api/mosquito-lots/{id}/close")
+                            text="Ya no aparece en los teléfonos. Escribe qué pasó con las cápsulas que quedaban."
+                            path=format!("/api/capsule-lots/{id}/close")
                             done=reload
                             close=Callback::new(move |()| closing.set(None))
                         />
@@ -543,8 +544,10 @@ pub fn Lots() -> impl IntoView {
 }
 
 #[component]
-fn LotRow(lot: MosquitoLot, closing: RwSignal<Option<Uuid>>) -> impl IntoView {
+fn LotRow(lot: CapsuleLot, closing: RwSignal<Option<Uuid>>, counting: RwSignal<Option<CapsuleLot>>) -> impl IntoView {
     let id = lot.id;
+    let known = lot.eggs_per_capsule.and_then(|eggs| usize::try_from(eggs).ok());
+    let itself = StoredValue::new(lot.clone());
     let left = lot.left();
     let whole = |value: i64| number(usize::try_from(value).unwrap_or(0));
     let is_closed = lot.closed.is_some();
@@ -559,24 +562,25 @@ fn LotRow(lot: MosquitoLot, closing: RwSignal<Option<Uuid>>) -> impl IntoView {
         None if left < 0 => view! {
             <span class="two">
                 <span><span class="badge bad">"No cuadra"</span></span>
-                <span class="soft">"Se liberaron más de los que se registraron"</span>
+                <span class="soft">"Se liberaron más de las que se recibieron"</span>
             </span>
         }
         .into_any(),
         None if left == 0 => "Terminado".into_any(),
         None => "Abierto".into_any(),
     };
-    let about = match lot.strain {
-        Some(strain) => format!("{}, {strain}", sex_name(lot.sex)),
-        None => sex_name(lot.sex).to_owned(),
-    };
     view! {
         <tr>
-            <td data-label="Lote"><span class="two"><span class="code">{lot.code}</span><span class="soft">{about}</span></span></td>
-            <td data-label="Emergieron">{dates::full(lot.emerged_on)}</td>
+            <td data-label="Lote"><span class="two"><span class="code">{lot.code}</span><span class="soft">{lot.strain}</span></span></td>
+            <td data-label="Elaborado">{dates::full(lot.made_on)}</td>
             <td data-label="Estado">{state}</td>
-            <td data-label="Registrados" class="figures">{whole(lot.quantity)}</td>
-            <td data-label="Liberados" class="figures">{whole(lot.released)}</td>
+            <td data-label="Huevos por cápsula" class="figures">
+                <button class="quiet" on:click=move |_| counting.set(Some(itself.get_value()))>
+                    {known.map_or_else(|| "Agregar".to_owned(), number)}
+                </button>
+            </td>
+            <td data-label="Recibidas" class="figures">{whole(lot.quantity)}</td>
+            <td data-label="Liberadas" class="figures">{whole(lot.released)}</td>
             <td data-label="Quedan" class="figures what">
                 {if left < 0 { format!("−{}", whole(-left)) } else { whole(left) }}
             </td>
@@ -594,37 +598,60 @@ fn NewLot(saved: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work.state);
     let quantity = RwSignal::new(String::new());
     let strain = RwSignal::new(String::new());
-    let sex = RwSignal::new(Sex::Both);
-    let emerged = RwSignal::new(dates::today().to_string());
+    let eggs = RwSignal::new(String::new());
+    let made = RwSignal::new(dates::today().to_string());
     let submit = move || {
-        let (Some(center_id), Some(emerged_on)) = (work.center(), dates::parse(&emerged.get_untracked())) else {
+        let (Some(center_id), Some(made_on)) = (work.center(), dates::parse(&made.get_untracked())) else {
             return;
         };
-        let body = NewMosquitoLot {
+        let body = NewCapsuleLot {
             center_id,
-            sex: sex.get_untracked(),
+            eggs_per_capsule: read_eggs(eggs),
             strain: strain.get_untracked(),
-            emerged_on,
+            made_on,
             quantity: quantity.get_untracked().trim().parse().unwrap_or(0),
         };
-        sending.run(async move { api::post::<String>("/api/mosquito-lots", &body).await }, move |_| {
+        sending.run(async move { api::post::<String>("/api/capsule-lots", &body).await }, move |_| {
             saved.run(());
             close.run(());
         });
     };
-    let options = Sex::ALL.map(|s| view! { <option value=s.as_str()>{sex_name(s)}</option> }).collect_view();
     view! {
         <Panel title="Agregar lote" close>
             <Form sending action="Agregar lote" submit>
-                <TextField label="Cuántos mosquitos" value=quantity kind="number" />
-                <div class="field">
-                    <label for="sex">"Sexo"</label>
-                    <select id="sex" on:change=move |e| sex.set(Sex::parse(&event_target_value(&e)).unwrap_or(Sex::Both))>
-                        {options}
-                    </select>
-                </div>
-                <TextField label="Emergieron el" value=emerged kind="date" />
+                <TextField label="Cuántas cápsulas" value=quantity kind="number" />
+                <TextField label="Huevos por cápsula (opcional)" value=eggs kind="number" optional=true />
+                <TextField label="Fecha de elaboración" value=made kind="date" />
                 <TextField label="Cepa (opcional)" value=strain optional=true />
+            </Form>
+        </Panel>
+    }
+}
+
+/// Nothing when empty. Anything else that is not a number is zero, which the server refuses.
+fn read_eggs(value: RwSignal<String>) -> Option<i32> {
+    let value = value.get_untracked();
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.parse().unwrap_or(0))
+}
+
+#[component]
+fn EggsOf(lot: CapsuleLot, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let eggs = RwSignal::new(lot.eggs_per_capsule.map(|eggs| eggs.to_string()).unwrap_or_default());
+    let path = format!("/api/capsule-lots/{}/eggs", lot.id);
+    let submit = move || {
+        let (path, body) = (path.clone(), EggsPerCapsule { eggs_per_capsule: read_eggs(eggs) });
+        sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
+            saved.run(());
+            close.run(());
+        });
+    };
+    view! {
+        <Panel title=format!("Huevos por cápsula, {}", lot.code) close>
+            <Form sending action="Guardar" submit>
+                <p>"Con este dato se calculan los huevos liberados. Si no lo tienes, déjalo vacío."</p>
+                <TextField label="Huevos por cápsula" value=eggs kind="number" optional=true />
             </Form>
         </Panel>
     }
