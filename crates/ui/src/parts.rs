@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::{Center, Me, Role},
-    results::Problem,
+    results::Problems,
 };
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
 use serde::de::DeserializeOwned;
@@ -22,7 +22,7 @@ pub struct Work {
     pub role: Role,
     pub centers: Remote<Vec<Center>>,
     /// Of the center on screen. The menu shows how many there are.
-    pub problems: Remote<Vec<Problem>>,
+    pub problems: Remote<Problems>,
     chosen: RwSignal<Option<Uuid>>,
 }
 

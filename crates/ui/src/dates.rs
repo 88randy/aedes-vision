@@ -35,7 +35,9 @@ fn days(start: Date) -> String {
 
 /// In the time zone of this device.
 fn here(at: OffsetDateTime) -> OffsetDateTime {
-    let behind = js_sys::Date::new_0().get_timezone_offset() as i32;
+    // Asked for that moment, because the clocks may have changed since.
+    let moment = js_sys::Date::new(&(at.unix_timestamp() as f64 * 1000.0).into());
+    let behind = moment.get_timezone_offset() as i32;
     at.to_offset(UtcOffset::from_whole_seconds(-behind * 60).unwrap_or(UtcOffset::UTC))
 }
 

@@ -17,6 +17,10 @@ fn explain(problem: &Problem) -> String {
             format!("La visita se guardó a {:.1} km del punto", problem.amount / 1000.0)
         }
         ProblemKind::Far => format!("La visita se guardó a {} del punto", count(amount, "metro", "metros")),
+        ProblemKind::Nowhere if amount == 0 => "La visita se guardó sin ubicación".to_owned(),
+        ProblemKind::Nowhere => {
+            format!("La ubicación de la visita es imprecisa. Puede estar a {} de ahí", count(amount, "metro", "metros"))
+        }
         ProblemKind::Clock => format!(
             "El reloj del teléfono iba {} {}",
             count(amount, "minuto", "minutos"),
@@ -36,6 +40,7 @@ fn explain(problem: &Problem) -> String {
 pub fn accepted(kind: ProblemKind) -> &'static str {
     match kind {
         ProblemKind::Far => "Aceptó la distancia al punto",
+        ProblemKind::Nowhere => "Aceptó que no hay una ubicación precisa",
         ProblemKind::Clock => "Aceptó la hora del teléfono",
         ProblemKind::Eggs => "Aceptó la diferencia entre campo y laboratorio",
         ProblemKind::Late => "Aceptó la tardanza de la bolsa",
@@ -53,11 +58,17 @@ pub fn Reviews() -> impl IntoView {
         {work
             .problems
             .show(move |problems| {
-                if problems.is_empty() {
+                if problems.total == 0 {
                     return view! { <p>"Todo está revisado."</p> }.into_any();
                 }
-                let rows = problems.into_iter().map(|problem| view! { <Row problem voiding /> }).collect_view();
-                view! { <ul class="rows">{rows}</ul> }.into_any()
+                let hidden = problems.total as usize - problems.newest.len();
+                let rows = problems.newest.into_iter().map(|problem| view! { <Row problem voiding /> }).collect_view();
+                view! {
+                    <ul class="rows">{rows}</ul>
+                    {(hidden > 0)
+                        .then(|| view! { <p class="soft">{format!("Se muestran las más recientes. Faltan {} más.", crate::parts::number(hidden))}</p> })}
+                }
+                .into_any()
             })}
         {move || {
             voiding
@@ -114,7 +125,7 @@ pub fn VoidVisit(visit: Uuid, done: Callback<()>, close: Callback<()>) -> impl I
     view! {
         <Panel title="Anular visita" close>
             <Form sending action="Anular visita" submit>
-                <p>"Sale de los resultados y se queda en el historial. El punto se puede visitar otra vez."</p>
+                <p>"Sale de los resultados y se queda en el historial. Si hay que repetirla, asígnala para otro día."</p>
                 <TextField label="Motivo" value=reason />
             </Form>
         </Panel>
@@ -143,12 +154,16 @@ fn RulesForm(settings: Settings) -> impl IntoView {
         let body = Settings { max_distance_m: read(distance), max_clock_min: read(clock), max_bag_hours: read(bag) };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, move |()| saved.set(true));
     };
-    let row = |id: &'static str, text: &'static str, unit: &'static str, value: RwSignal<String>, max: &'static str| {
+    let row = |id: &'static str,
+               text: &'static str,
+               unit: &'static str,
+               value: RwSignal<String>,
+               limits: (&'static str, &'static str)| {
         view! {
             <div class="row">
                 <label for=id>{text}</label>
                 <span class="end">
-                    <input id=id type="number" min="1" max=max required bind:value=value />
+                    <input id=id type="number" min=limits.0 max=limits.1 required bind:value=value />
                     <span class="unit">{unit}</span>
                 </span>
             </div>
@@ -159,9 +174,9 @@ fn RulesForm(settings: Settings) -> impl IntoView {
         <h2>"Pedir revisión cuando"</h2>
         <Form sending action="Guardar ajustes" submit>
             <div class="rows">
-                {row("distance", "La visita se guarda lejos del punto, a más de", "metros", distance, "5000")}
-                {row("clock", "El reloj del teléfono está mal por más de", "minutos", clock, "1440")}
-                {row("bag", "La bolsa no llega al laboratorio en", "horas", bag, "720")}
+                {row("distance", "La visita se guarda lejos del punto, a más de", "metros", distance, ("10", "5000"))}
+                {row("clock", "El reloj del teléfono está mal por más de", "minutos", clock, ("1", "1440"))}
+                {row("bag", "La bolsa no llega al laboratorio en", "horas", bag, ("1", "720"))}
             </div>
             <Show when=move || saved.get()><p role="status">"Ajustes guardados."</p></Show>
         </Form>

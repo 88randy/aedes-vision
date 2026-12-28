@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::Role,
-    results::{AcceptProblem, Problem, ProblemKind, Reason, Settings},
+    results::{AcceptProblem, Problem, ProblemKind, Problems, Reason, Settings},
 };
 use axum::{
     Json, Router,
@@ -36,34 +36,37 @@ struct InCenter {
     center_id: Uuid,
 }
 
-type ProblemRow = (Uuid, String, f64, String, String, String, OffsetDateTime, Option<String>);
+type ProblemRow = (Uuid, String, f64, String, String, String, OffsetDateTime, Option<String>, i64);
 
 async fn list(
     State(app): State<App>,
     member: Member,
     Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Vec<Problem>>> {
+) -> Result<Json<Problems>> {
     member.require(REVIEWERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
     let rows: Vec<ProblemRow> = sqlx::query_as(
-        "select v.id, x.kind::text, x.amount::float8, p.code, p.name, u.display_name, v.device_time, v.bag_code
+        "select v.id, x.kind::text, x.amount::float8, p.code, p.name, u.display_name, v.happened_at, v.bag_code,
+                count(*) over ()
          from visit_problem x
          join visit v on v.id = x.visit_id
          join sampling_point p on p.id = v.point_id
          join membership m on m.id = v.membership_id
          join app_user u on u.id = m.user_id
-         where x.center_id = $1 order by v.device_time, v.id, x.kind limit 1000",
+         where x.center_id = $1 order by v.happened_at desc, v.id, x.kind limit 200",
     )
     .bind(center_id)
     .fetch_all(&mut *tx)
     .await?;
-    let problems =
-        rows.into_iter().filter_map(|(visit_id, kind, amount, point_code, point_name, person_name, at, bag_code)| {
+    let total = rows.first().map_or(0, |row| row.8);
+    let newest = rows.into_iter().filter_map(
+        |(visit_id, kind, amount, point_code, point_name, person_name, at, bag_code, _)| {
             let kind = ProblemKind::parse(&kind)?;
             Some(Problem { visit_id, kind, amount, point_code, point_name, person_name, at, bag_code })
-        });
-    Ok(Json(problems.collect()))
+        },
+    );
+    Ok(Json(Problems { total, newest: newest.collect() }))
 }
 
 /// Holds the visit, so accepting, voiding and counting it happen one after the other.
@@ -83,8 +86,8 @@ async fn accept(State(app): State<App>, member: Member, Json(problem): Json<Acce
     let mut tx = member.begin(&app).await?;
     hold(&member, &mut tx, problem.visit_id).await?;
     let accepted = sqlx::query(
-        "insert into accepted_problem (visit_id, kind, organization_id, accepted_by)
-         select visit_id, kind, $3, $4 from visit_problem where visit_id = $1 and kind = $2::problem_kind",
+        "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
+         select visit_id, kind, amount, $3, $4 from visit_problem where visit_id = $1 and kind = $2::problem_kind",
     )
     .bind(problem.visit_id)
     .bind(problem.kind.as_str())

@@ -1,5 +1,7 @@
 //! What a week of visits says. The numbers come from the same rows that people see.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -7,8 +9,10 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reading {
-    /// Nobody has gone.
+    /// Its day has not passed.
     Planned,
+    /// Its day passed and nobody went that week.
+    Missed,
     Closed,
     Damaged,
     /// Collected, without a count yet.
@@ -53,16 +57,19 @@ pub struct Counted {
 }
 
 impl Counted {
+    /// An ovitrap counts once, however many visits it had.
     pub fn of(rows: &[ResultRow]) -> Self {
-        let mut totals = Self::default();
+        let mut ovitraps = HashMap::<Uuid, i64>::new();
         for row in rows {
             if let Reading::Counted { eggs } = row.reading {
-                totals.traps += 1;
-                totals.positive += i64::from(eggs > 0);
-                totals.eggs += i64::from(eggs);
+                *ovitraps.entry(row.point_id).or_default() += i64::from(eggs);
             }
         }
-        totals
+        Self {
+            traps: ovitraps.len() as i64,
+            positive: ovitraps.values().filter(|eggs| **eggs > 0).count() as i64,
+            eggs: ovitraps.values().sum(),
+        }
     }
 
     /// Ovitraps with eggs of every hundred counted. Without counts there is no value, which is not zero.
@@ -80,6 +87,8 @@ impl Counted {
 #[serde(rename_all = "snake_case")]
 pub enum ProblemKind {
     Far,
+    /// Without a position, or with a vague one.
+    Nowhere,
     Clock,
     Eggs,
     Late,
@@ -89,6 +98,7 @@ impl ProblemKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Far => "far",
+            Self::Nowhere => "nowhere",
             Self::Clock => "clock",
             Self::Eggs => "eggs",
             Self::Late => "late",
@@ -96,7 +106,7 @@ impl ProblemKind {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::Far, Self::Clock, Self::Eggs, Self::Late].into_iter().find(|kind| kind.as_str() == value)
+        [Self::Far, Self::Nowhere, Self::Clock, Self::Eggs, Self::Late].into_iter().find(|kind| kind.as_str() == value)
     }
 }
 
@@ -113,6 +123,13 @@ pub struct Problem {
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
     pub bag_code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Problems {
+    /// Can be more than the ones in the list.
+    pub total: i64,
+    pub newest: Vec<Problem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,6 +208,8 @@ pub struct WorkdaySummary {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkdayRoute {
+    /// False when the person also worked in a center that the reader cannot see. Then there is no track.
+    pub is_whole: bool,
     /// Latitude and longitude, in order. Empty when the phone only records visits.
     pub track: Vec<(f64, f64)>,
     pub stops: Vec<Stop>,

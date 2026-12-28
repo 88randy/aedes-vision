@@ -23,11 +23,11 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and taps each egg. The total is the number of marks. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
-5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. Every number filters the visits it counts, and each visit opens its history. A visit belongs to the day it was made. The definitions are ours: they were not checked against an official guideline.
+5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. An ovitrap counts once a week, however many visits it had. Every number filters the visits behind it, and each visit opens its history. A visit belongs to the day it was made, corrected with the error of the phone clock. The definitions are ours: they were not checked against an official guideline.
 
 ### Exceptions
 
-One inbox for the supervisor. An item appears when a visit is too far from its point, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. Thresholds have defaults and admins can change them.
+One inbox for the supervisor. An item appears for two months when a visit is too far from its point or has no precise location, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. The distance is measured when the visit arrives, so moving a point later does not reopen anything. Thresholds have defaults and admins can change them.
 
 ### Traceability
 
@@ -75,7 +75,7 @@ The phone saves locally first and the interface never waits for the network. An 
 
 ## Location
 
-The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a visit, and the server deletes anything recorded after the end of the workday. Route data has a retention period set by the organization.
+The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a visit, and the server deletes anything recorded after the end of the workday. A supervisor sees the route only when every visit of the workday is in their centers. Route data has a retention period set by the organization.
 
 ## Milestones
 

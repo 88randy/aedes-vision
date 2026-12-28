@@ -5,7 +5,9 @@ mod common;
 
 use aedes_domain::{
     access::Center,
-    results::{Counted, Problem, ProblemKind, Reading, VisitHistory, WeekResults, What, WorkdayRoute, WorkdaySummary},
+    results::{
+        Counted, Problem, ProblemKind, Problems, Reading, VisitHistory, WeekResults, What, WorkdayRoute, WorkdaySummary,
+    },
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, Seed, admin, counted, join};
@@ -70,7 +72,6 @@ async fn a_week_matches_what_was_calculated_by_hand(pool: PgPool) {
             ("P-4", Reading::Counted { eggs: 0 }),
             ("P-7", Reading::Uncounted),
             ("P-8", Reading::Closed),
-            ("P-1", Reading::Planned),
             ("P-3", Reading::Counted { eggs: 10 }),
         ]
     );
@@ -101,9 +102,9 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     counted(&pool, eggs, 0).await;
 
     let list = format!("/api/problems?center_id={center}");
-    let problems: Vec<Problem> = client.get(&list).await.read();
+    let problems: Vec<Problem> = client.get(&list).await.read::<Problems>().newest;
     let found: Vec<_> = problems.iter().map(|p| (p.point_code.as_str(), p.kind, p.amount.round())).collect();
-    assert_eq!(found[0], ("P-4", ProblemKind::Late, 49.0));
+    assert_eq!(found[3], ("P-4", ProblemKind::Late, 49.0), "the oldest is last");
     for expected in
         [("P-1", ProblemKind::Far, 111.0), ("P-3", ProblemKind::Clock, -10.0), ("P-5", ProblemKind::Eggs, 0.0)]
     {
@@ -130,7 +131,7 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     client.post(&path, json!({ "reason": " " })).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_reason");
     client.post(&path, json!({ "reason": "Bolsa rota" })).await.read::<()>();
     client.post(&path, json!({ "reason": "Bolsa rota" })).await.fails(StatusCode::CONFLICT, "already_resolved");
-    let left: Vec<Problem> = client.get(&list).await.read();
+    let left: Vec<Problem> = client.get(&list).await.read::<Problems>().newest;
     assert_eq!(left.iter().map(|p| p.point_code.as_str()).collect::<Vec<_>>(), ["P-3"]);
 
     let (mut boss, _) = (Client::new(&pool).await, ());
@@ -147,12 +148,12 @@ async fn limits_belong_to_each_organization(pool: PgPool) {
     Seed { clock_offset_s: 120, ..Seed::default() }.save(&pool, id).await;
     let center = north.get("/api/centers").await.read::<Vec<Center>>()[0].id;
     let list = format!("/api/problems?center_id={center}");
-    assert!(north.get(&list).await.read::<Vec<Problem>>().is_empty());
+    assert!(north.get(&list).await.read::<Problems>().newest.is_empty());
     let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24 });
     north.put("/api/settings", strict.clone()).await.read::<()>();
     assert_eq!(north.get("/api/settings").await.body, strict);
     assert_eq!(south.get("/api/settings").await.body["max_clock_min"], 10);
-    assert_eq!(north.get(&list).await.read::<Vec<Problem>>().len(), 1);
+    assert_eq!(north.get(&list).await.read::<Problems>().total, 1);
     let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24 });
     north.put("/api/settings", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");
 }
@@ -193,4 +194,120 @@ async fn nothing_crosses_centers_or_organizations(pool: PgPool) {
     let void = json!({ "reason": "Prueba" });
     south.post(&format!("/api/visits/{near}/void"), void.clone()).await.fails(StatusCode::NOT_FOUND, "not_found");
     north.post(&format!("/api/visits/{far}/void"), void).await.fails(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_ovitrap_counts_once_and_its_visit_fulfills_the_plan(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    let visit = |point, bag, at| Seed { point, bag, at, ..Seed::default() };
+    // The week from January 4 to 10 of 2026.
+    for (point, bag, at, eggs) in [
+        ("P-1", "B-1", "timestamptz '2026-01-05 18:00Z'", 5),
+        ("P-1", "B-2", "timestamptz '2026-01-07 18:00Z'", 0),
+        ("P-2", "B-3", "timestamptz '2026-01-07 18:00Z'", 0),
+    ] {
+        counted(&pool, visit(point, Some(bag), at).save(&pool, organization).await, eggs).await;
+    }
+    // Its clock was a day ahead, so it really happened on Saturday 10.
+    let ahead = Seed { clock_offset_s: 86_400, ..visit("P-3", Some("B-4"), "timestamptz '2026-01-11 18:00Z'") };
+    counted(&pool, ahead.save(&pool, organization).await, 3).await;
+    visit("P-4", None, "timestamptz '2026-01-05 18:00Z'").save(&pool, organization).await;
+    // P-2 was visited before its day, and P-4 was closed.
+    for (code, day) in [("P-2", "2026-01-08"), ("P-4", "2026-01-09")] {
+        sqlx::query(
+            "insert into assignment (id, organization_id, center_id, point_id, membership_id, due_on, created_by)
+             select gen_random_uuid(), $1, $2, p.id, m.id, $4::date, m.user_id
+             from sampling_point p, membership m where p.code = $3 and m.organization_id = $1 limit 1",
+        )
+        .bind(organization)
+        .bind(center)
+        .bind(code)
+        .bind(day)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let week: WeekResults = client.get(&format!("/api/results?center_id={center}&on=2026-01-07")).await.read();
+    let totals = Counted::of(&week.rows);
+    assert_eq!(totals, Counted { traps: 3, positive: 2, eggs: 8 });
+    assert_eq!(week.trend[11].totals, totals);
+    let missed: Vec<_> =
+        week.rows.iter().filter(|r| r.reading == Reading::Missed).map(|r| r.point_code.as_str()).collect();
+    assert_eq!(missed, ["P-4"]);
+    assert!(week.rows.iter().any(|r| r.point_code == "P-3" && r.on == date!(2026 - 01 - 10)));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn accepted_problems_return_only_when_the_visit_says_something_else(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    let near = Seed { bag: Some("B-1"), has_eggs: false, ..Seed::default() }.save(&pool, organization).await;
+    counted(&pool, near, 3).await;
+    let list = format!("/api/problems?center_id={center}");
+    // Moving the point does not question old visits.
+    sqlx::query("update sampling_point set latitude = 20").execute(&pool).await.unwrap();
+    assert_eq!(client.get(&list).await.read::<Problems>().total, 1);
+    let accept = json!({ "visit_id": near, "kind": "eggs" });
+    client.post("/api/problems/accept", accept).await.read::<()>();
+    assert_eq!(client.get(&list).await.read::<Problems>().total, 0);
+    sqlx::raw_sql(
+        "update egg_count set voided_at = now(), voided_by = counted_by, void_reason = 'Otra foto';
+         insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
+         select gen_random_uuid(), organization_id, visit_id, photo_id, array_fill(1, array[300]),
+                array_fill(1, array[300]), counted_by from egg_count",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let again = client.get(&list).await.read::<Problems>();
+    assert_eq!((again.total, again.newest[0].amount), (1, 300.0));
+
+    // A visit without a position, and one that can be anywhere within 3 km.
+    for (point, place) in [("P-2", "null, null, null"), ("P-3", "19, -99, 3000")] {
+        let visit = Seed { point, ..Seed::default() }.save(&pool, organization).await;
+        let sql = format!(
+            "insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
+                                device_time, clock_offset_s, latitude, longitude, accuracy_m)
+             select gen_random_uuid(), organization_id, center_id, point_id, workday_id, device_id, membership_id,
+                    'closed', now(), 0, {place} from visit where id = '{visit}'"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await.unwrap();
+    }
+    let found = client.get(&list).await.read::<Problems>().newest;
+    let vague: Vec<f64> = found.iter().filter(|p| p.kind == ProblemKind::Nowhere).map(|p| p.amount).collect();
+    assert_eq!((vague.len(), vague.iter().sum::<f64>()), (2, 3000.0));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_route_through_two_centers_shows_only_the_own_visits(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    let own = Seed::default().save(&pool, organization).await;
+    let other = Seed { center: "C2", point: "P-2", ..Seed::default() }.save(&pool, organization).await;
+    let day: Uuid = sqlx::query_scalar(
+        "update visit set workday_id = (select workday_id from visit where id = $1) where id = $2 returning workday_id",
+    )
+    .bind(own)
+    .bind(other)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
+         select organization_id, workday_id, now(), 19, -99 from visit limit 1;
+         -- Leaving the center does not erase the past.
+         delete from membership_center mc using visit v where mc.membership_id = v.membership_id;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let today: String = sqlx::query_scalar("select ((now() at time zone 'America/Mexico_City')::date)::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // The person of the visits may be the one who asks, whose centers were just deleted.
+    join(&pool, organization, "sup2@norte.test", "supervisor").await;
+    client.login("sup2@norte.test", PASSWORD).await.read::<serde_json::Value>();
+    let days: Vec<WorkdaySummary> = client.get(&format!("/api/workdays?center_id={center}&on={today}")).await.read();
+    assert_eq!(days.iter().map(|d| (d.id, d.visits)).collect::<Vec<_>>(), [(day, 1)]);
+    let route: WorkdayRoute = client.get(&format!("/api/workdays/{day}")).await.read();
+    assert_eq!((route.is_whole, route.track.len(), route.stops.len()), (false, 0, 1));
 }
