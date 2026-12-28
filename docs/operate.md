@@ -18,7 +18,7 @@ The server connects as `aedes_server`, which owns nothing. It refuses to start w
 
 **2. Photos.** Create a private bucket in any S3-compatible service, with versioning on, and a key limited to that bucket.
 
-**3. Machine.** With Docker, 2 GB of memory, ports 80 and 443 open, and the domain pointing to it. As a user named `deploy` that can use Docker, create `~/aedes-vision` with:
+**3. Machine.** With Docker, 4 GB of memory, 10 GB of free disk, ports 80 and 443 open, and the domain pointing to it. As a user named `deploy` that can use Docker, create `~/aedes-vision` with:
 
 | File         | Content                          |
 | ------------ | -------------------------------- |
@@ -79,9 +79,13 @@ It is served without signing in, and contains only public data from OpenStreetMa
 
 ## Weather
 
-Optional. `WEATHER_URL` and `WEATHER_KEY` in `server.env` turn it on, and `./deploy.sh` with the same version applies the change. The machine has to reach that address.
+`compose.yml` runs a copy of [Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/getting-started.md), which reads public files from `openmeteo.s3.amazonaws.com`. That address has to be reachable. It costs nothing, and its guide allows commercial use. The credit to Open-Meteo on the page is part of the license of the data (CC BY 4.0), so it stays.
 
-The free address of [Open-Meteo](https://open-meteo.com/en/pricing) is only for non-commercial use, with less than 10,000 requests a day. Any other use needs a paid plan, which has another address and a key. The credit to Open-Meteo on the page is part of its license (CC BY 4.0).
+Its guide asks for 8 GB of memory and 100 GB of disk. That is for many places: with 50 places and 92 days we measured less than 100 MB of memory, besides the cache of the system, and about 150 MB of downloads. The cache on disk takes 2 GB from the beginning.
+
+The first answer can take a minute. If it fails, the server tries again every 10 minutes, and the log says why.
+
+The address `api.open-meteo.com` also works in `WEATHER_URL`, but it is only for non-commercial use, with a daily limit for each IP address. An empty `WEATHER_URL` turns the weather off.
 
 ## Backups
 

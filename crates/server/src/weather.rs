@@ -97,8 +97,9 @@ impl Daily {
 impl Service {
     pub fn new(url: &str, key: Option<String>) -> std::result::Result<Self, String> {
         let url = Url::parse(url).map_err(|_| "WEATHER_URL is not an address")?;
+        // Our own copy of the service needs about a minute when its cache is empty.
         // A redirect could take the key to another server.
-        let client = Client::builder().timeout(Wait::from_secs(30)).redirect(Policy::none()).build();
+        let client = Client::builder().timeout(Wait::from_secs(120)).redirect(Policy::none()).build();
         Ok(Self { client: client.map_err(|e| e.to_string())?, url, key })
     }
 
