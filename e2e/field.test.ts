@@ -188,8 +188,9 @@ test("a workday without signal reaches the server once", async () => {
   await shot(mobile, "m3-phone-done");
 
   // The battery runs out before the signal returns.
+  await mobile.goto("about:blank");
   await phone.restart();
-  await mobile.reload();
+  await mobile.goto(phone.url);
   await mobile.getByText("4 registros por enviar").waitFor();
   const [{ count: before }] =
     await server.db`select count(*)::int as count from visit`;
