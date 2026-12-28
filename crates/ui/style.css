@@ -703,3 +703,115 @@ input:disabled {
     width: 24mm;
   }
 }
+
+/* Lab */
+
+h1.code {
+  font-size: var(--title);
+}
+
+.scan {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.scan label {
+  font-weight: 600;
+}
+
+.scan > div {
+  display: flex;
+  gap: 12px;
+}
+
+.scan p:empty {
+  display: none;
+}
+
+.photo {
+  position: relative;
+}
+
+.frame {
+  height: clamp(280px, 58dvh, 900px);
+  overflow: auto;
+  background: var(--hover);
+  border-radius: var(--radius);
+  touch-action: pan-x pan-y;
+}
+
+.frame svg {
+  display: block;
+}
+
+.frame.can-change {
+  cursor: crosshair;
+}
+
+/* Two tones, to be seen over any paddle. */
+.frame circle,
+.frame .cross {
+  fill: none;
+  stroke: #ffd21f;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
+}
+
+.zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.zoom button {
+  width: 48px;
+  height: 48px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  background: none;
+  border: 0;
+}
+
+.zoom button:hover {
+  background: var(--hover);
+}
+
+.zoom button:disabled {
+  color: var(--line);
+  cursor: default;
+}
+
+/* The total and the button stay in sight below a tall photo. */
+.total {
+  position: sticky;
+  bottom: 0;
+  padding-block: 12px;
+  background: var(--page);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.total output {
+  flex: 1;
+}
+
+.total strong {
+  font-size: var(--title);
+}
+
+.void {
+  text-decoration: line-through;
+}
+
+.file.small span {
+  min-height: 48px;
+  max-width: 240px;
+}

@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, time::Duration};
 
-use aedes_server::{App, admin, db, router, web};
+use aedes_server::{App, admin, db, photos::Photos, router, web};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -64,7 +64,8 @@ async fn serve() -> Outcome {
         required("BEHIND_PROXY")?;
     }
     let behind_proxy = enabled("BEHIND_PROXY", false)?;
-    let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy);
+    let photos = Photos::from_url(&required("PHOTOS_URL")?)?;
+    let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos);
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     let address = env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     let listener = tokio::net::TcpListener::bind(&address).await?;

@@ -336,7 +336,12 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let plan = json!({ "center_id": id, "point_ids": [id], "person_id": id, "due_on": "2030-01-01", "weeks": 1 });
     let admins: &[&str] = &["admin"];
     let planners: &[&str] = &["admin", "supervisor"];
+    let counters: &[&str] = &["admin", "lab"];
+    let count = json!({ "visit_id": id, "photo_id": id, "marks": [] });
     let routes = [
+        ("POST", "/api/lab/bags/B-1/receive".to_owned(), json!({}), counters),
+        ("POST", format!("/api/lab/visits/{id}/photos"), json!({}), counters),
+        ("POST", "/api/lab/counts".to_owned(), count, counters),
         ("POST", "/api/centers".to_owned(), json!({ "code": "", "name": "" }), admins),
         ("PUT", format!("/api/centers/{id}"), json!({ "name": "X", "is_active": true }), admins),
         ("POST", "/api/people/invitations".to_owned(), invitation, admins),

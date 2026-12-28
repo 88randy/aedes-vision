@@ -34,6 +34,12 @@ web-sys = { version = "0.3.108", features = [
   "Location",
   "History",
   "Blob",
+  "DomRect",
+  "Element",
+  "KeyboardEvent",
+  "MouseEvent",
+  "Storage",
+  "WheelEvent",
 ] }
 
 [lints]

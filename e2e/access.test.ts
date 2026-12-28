@@ -51,9 +51,7 @@ test("an admin signs in, protects the account, changes organization and leaves",
   await page.getByText("Laboratorio Norte").waitFor();
   await page.getByRole("button", { name: "Cambiar organización" }).click();
   await page.getByRole("button", { name: "Centro Sur" }).click();
-  await page
-    .getByRole("heading", { name: "No hay bolsas por contar" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Laboratorio" }).waitFor();
   expect(await page.getByText("Laboratorio Norte").count()).toBe(0);
 
   await page.getByRole("button", { name: "Salir" }).click();

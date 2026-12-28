@@ -104,6 +104,11 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
                             device_time, clock_offset_s)
          select $1, $1, center_id, id, $1, $1, $2, 'closed', now(), 0 from sampling_point
          where organization_id = $1 returning $3",
+        "insert into bag_receipt (visit_id, organization_id, received_by) values ($1, $1, $2) returning $3",
+        "insert into photo (id, organization_id, visit_id, width, height, created_by)
+         values ($1, $1, $1, 9, 9, $2) returning $3",
+        "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
+         values ($1, $1, $1, $1, '{1}', '{1}', $2) returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)

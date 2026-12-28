@@ -53,6 +53,12 @@ pub fn explain(code: &str) -> &'static str {
         "unreadable_file" => "No se pudo leer el archivo. Guárdalo como Excel o CSV.",
         "missing_columns" => "Faltan columnas. Necesita código, nombre, latitud y longitud.",
         "too_many_rows" => "El archivo tiene más de 5,000 filas. Divídelo.",
+        "unknown_bag" => "No encontramos esa bolsa. Quizá el teléfono de campo todavía no la envía.",
+        "invalid_photo" => "No se pudo leer la foto. Usa una imagen JPG, PNG o WebP de hasta 25 MB.",
+        "already_counted" => "Alguien más ya contó esta bolsa. Ábrela otra vez para ver el resultado.",
+        "already_corrected" => "Alguien más ya corrigió este conteo. Abre la bolsa otra vez.",
+        "invalid_reason" => "Explica el motivo en pocas palabras.",
+        "too_many_marks" => "Son demasiadas marcas en una foto.",
         "invalid_count" => "Escribe una cantidad de 1 a 500.",
         "invalid_date" => "Elige una fecha de hoy en adelante, dentro de un año.",
         "unknown_person" => "Esa persona ya no trabaja en este centro. Elige a otra.",
@@ -70,6 +76,16 @@ pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, Failure> {
 pub async fn post<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, Failure> {
     let request = Request::post(path).header("x-aedes", "1").json(body).map_err(|_| unexpected())?;
     read(request.send().await.map_err(|_| Failure::Offline)?).await
+}
+
+pub async fn upload<T: DeserializeOwned>(path: &str, file: web_sys::File) -> Result<T, Failure> {
+    let request = Request::post(path).header("x-aedes", "1").body(file).map_err(|_| unexpected())?;
+    let response = request.send().await.map_err(|_| Failure::Offline)?;
+    // Refused for its size before anyone looked at it.
+    if response.status() == 413 {
+        return Err(Failure::Code("invalid_photo".to_owned()));
+    }
+    read(response).await
 }
 
 pub async fn put<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, Failure> {

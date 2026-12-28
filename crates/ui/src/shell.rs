@@ -10,6 +10,7 @@ use leptos_router::{
 use crate::{
     State, api,
     centers::Centers,
+    lab::Lab,
     labels::Labels,
     parts::{Work, work},
     people::People,
@@ -51,6 +52,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/") view=Start />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
+                    <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
                     <Route path=path!("/personas") view=|| view! { <Only roles=ADMINS><People /></Only> } />
@@ -66,6 +68,7 @@ fn Sections() -> impl IntoView {
     let pages: &[(&str, &str)] = match work().role {
         Role::Admin => &[
             ("/visitas", "Visitas"),
+            ("/laboratorio", "Laboratorio"),
             ("/puntos", "Puntos"),
             ("/etiquetas", "Etiquetas"),
             ("/personas", "Personas"),
@@ -80,6 +83,7 @@ fn Sections() -> impl IntoView {
 }
 
 const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
+const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
 const ADMINS: &[Role] = &[Role::Admin];
 
 /// Sends people without the role to their first screen. The server checks it as well.
@@ -93,6 +97,6 @@ fn Start() -> impl IntoView {
     match work().role {
         Role::Supervisor | Role::Admin => view! { <Redirect path="/visitas" /> }.into_any(),
         Role::Field => view! { <h1>"Tus visitas están en la app del teléfono"</h1> }.into_any(),
-        Role::Lab => view! { <h1>"No hay bolsas por contar"</h1> }.into_any(),
+        Role::Lab => view! { <Redirect path="/laboratorio" /> }.into_any(),
     }
 }

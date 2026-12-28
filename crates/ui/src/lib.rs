@@ -5,6 +5,7 @@ mod centers;
 mod dates;
 mod entry;
 mod field;
+mod lab;
 mod labels;
 mod link;
 mod map;
