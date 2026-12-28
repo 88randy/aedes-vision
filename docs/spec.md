@@ -4,7 +4,7 @@
 
 Let a vector control program know what happened to every ovitrap paddle: who collected it, when, where, and how many eggs it had. Five steps: assign, visit, receive, count, see results.
 
-Out of scope for the first version: vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
+Out of scope for the first version: storage temperatures of supplies, community work, public portal, and automatic egg counting.
 
 ## Roles
 
@@ -66,6 +66,16 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - Solving needs to say what was done. Who reported it reads that answer on the phone. A solved incident only takes comments, or is opened again with a reason.
 - Open incidents count in the menu together with the visits to review.
 
+### Motorcycles
+
+- A **motorcycle** has a plate, a name, a center and, if wanted, every how many kilometers or days it needs maintenance. Retiring it needs a reason, and nobody can have it at that moment.
+- To hand it over, a supervisor picks the person and writes the odometer and its condition. That makes a **paper of responsibility** (`R-000001`) to print and sign. One person has it at a time, and returning it needs an odometer that is not lower.
+- **Services** are maintenance or repairs, with their cost. Only maintenance starts the count to the next one, which comes by distance or by date, whatever happens first. It is announced 300 km or 7 days before.
+- **Fuel** is written on the phone by who signed for the motorcycle, without signal nor workday, or by a supervisor on the web. What was loaded before returning it can still arrive later.
+- Kilometers per liter are only known from one full tank to the next, adding what was loaded between them. An odometer that goes back, or a trip outside of 15 to 60 km per liter, is saved, pointed out and left out of the average.
+- The odometer of a motorcycle is the highest one written on the last day with records. Services and fuel are voided with a reason, never deleted.
+- The **month** shows liters, money and kilometers per liter of the center.
+
 ### Exceptions
 
 One inbox for the supervisor. An item appears for two months when a visit is too far from its point or has no precise location, the phone clock differs too much from the server, eggs were reported but none counted (or the opposite), or a bag has not reached the lab in time. Someone accepts the item, or voids the visit with a reason. Problems are calculated when they are read, so correcting a record also clears its problem. The distance is measured when the visit arrives, so moving a point later does not reopen anything. Thresholds have defaults and admins can change them.
@@ -92,7 +102,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.

@@ -214,12 +214,12 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-pub fn LongText(label: &'static str, value: RwSignal<String>) -> impl IntoView {
+pub fn LongText(label: &'static str, value: RwSignal<String>, #[prop(optional)] optional: bool) -> impl IntoView {
     let id = format!("text-{}", label.to_lowercase().replace(' ', "-"));
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
-            <textarea id=id rows="4" maxlength="1000" required bind:value=value></textarea>
+            <textarea id=id rows="4" maxlength="1000" required=!optional bind:value=value></textarea>
         </div>
     }
 }

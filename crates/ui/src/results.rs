@@ -274,7 +274,7 @@ fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
     })
 }
 
-/// One bar for each week. Touching one opens it.
+/// One bar for each week, or month. Touching one opens it.
 #[component]
 pub fn Bars(
     title: &'static str,
@@ -282,6 +282,7 @@ pub fn Bars(
     top: Option<f64>,
     values: Vec<(Date, Option<f64>)>,
     start: RwSignal<Date>,
+    #[prop(optional)] by_month: bool,
 ) -> impl IntoView {
     let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
     let top = top.unwrap_or(highest).max(1.0);
@@ -293,11 +294,15 @@ pub fn Bars(
                 "" if v >= 1000.0 => number(v as usize),
                 _ => format!("{}{unit}", short(v)),
             });
-            let number = week::Week::of(week_start).number;
+            let (name, whole) = if by_month {
+                (dates::month(week_start).to_owned(), dates::whole_month(week_start))
+            } else {
+                (week::Week::of(week_start).number.to_string(), dates::week(week_start))
+            };
             view! {
                 <button
                     class="bar-slot"
-                    aria-label=format!("{}: {text}", dates::week(week_start))
+                    aria-label=format!("{whole}: {text}")
                     aria-current=(week_start == current).then_some("true")
                     on:click=move |_| start.set(week_start)
                 >
@@ -305,14 +310,14 @@ pub fn Bars(
                     <span class="bar-area">
                         {value.map(|v| view! { <span class="bar-fill" style:height=format!("{}%", v * 100.0 / top)></span> })}
                     </span>
-                    <span class="soft">{number}</span>
+                    <span class="soft">{name}</span>
                 </button>
             }
         })
         .collect_view();
     view! {
         <figure class="chart">
-            <figcaption>{title}<span class="soft">" por semana"</span></figcaption>
+            <figcaption>{title}<span class="soft">{if by_month { " por mes" } else { " por semana" }}</span></figcaption>
             <div class="bars">{bars}</div>
         </figure>
     }

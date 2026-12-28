@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 use aedes_domain::{
     field::{Batch, BatchReport, Connected, FieldPoint, PlannedRelease, PlannedVisit, Rejected},
     incidents::IncidentKind,
+    motorcycles::{FieldMotorcycle, Fuel},
     releases::Skip,
 };
 use time::macros::{date, datetime};
@@ -18,6 +19,7 @@ const NOW: OffsetDateTime = datetime!(2027-01-05 15:00 UTC);
 #[derive(Default)]
 struct Fake {
     incidents: Mutex<Vec<OwnIncident>>,
+    motorcycles: Vec<FieldMotorcycle>,
     person: Mutex<Uuid>,
     offline: Mutex<bool>,
     revoked: Mutex<bool>,
@@ -61,6 +63,7 @@ impl Remote for Arc<Fake> {
             releases: self.releases.lock().unwrap().clone(),
             lots: self.lots.lock().unwrap().clone(),
             incidents: self.incidents.lock().unwrap().clone(),
+            motorcycles: self.motorcycles.clone(),
         })
     }
 
@@ -508,4 +511,23 @@ fn a_problem_is_reported_without_signal_nor_workday_and_its_answer_comes_back() 
     assert_eq!((s.sent().incidents.len(), s.sent().incidents[0].device_time), (1, NOW));
     let own = s.today().incidents;
     assert_eq!((own.len(), &own[0].state), (1, &closed));
+}
+
+#[test]
+fn fuel_is_written_without_signal_and_sent_later() {
+    let s = setup();
+    *s.server.offline.lock().unwrap() = true;
+    let motorcycle_id = Uuid::now_v7();
+    let load = |milliliters| SaveFuel {
+        motorcycle_id,
+        fuel: Fuel { milliliters, cost_cents: 12_000, odometer: 1500, is_full: true },
+    };
+    assert_eq!(s.field.save_fuel(load(0), TODAY, NOW), Err("invalid_liters".into()));
+    s.field.save_fuel(load(5250), TODAY, NOW).unwrap();
+    assert_eq!((s.today().fuel[0].fuel.milliliters, s.today().waiting), (5250, 1));
+
+    *s.server.offline.lock().unwrap() = false;
+    s.field.sync().unwrap();
+    let sent = &s.sent().fuel[0];
+    assert_eq!((sent.motorcycle_id, sent.device_time, s.today().waiting), (motorcycle_id, NOW, 0));
 }

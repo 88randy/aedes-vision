@@ -3,6 +3,7 @@ pub mod field;
 pub mod incidents;
 pub mod inventory;
 pub mod lab;
+pub mod motorcycles;
 pub mod people;
 pub mod phone;
 pub mod points;

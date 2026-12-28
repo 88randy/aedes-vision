@@ -19,7 +19,11 @@ use aedes_domain::{
         WorkdayRecord,
     },
     incidents::{IncidentRecord, OwnIncident, OwnState, note},
-    phone::{Done, Phone, ReleaseDone, ReleaseStop, Route, SaveIncident, SaveRelease, SaveVisit, Stop, Today},
+    motorcycles::FuelRecord,
+    phone::{
+        Done, OwnFuel, Phone, ReleaseDone, ReleaseStop, Route, SaveFuel, SaveIncident, SaveRelease, SaveVisit, Stop,
+        Today,
+    },
     releases::ReleaseOutcome,
     text,
 };
@@ -97,6 +101,12 @@ struct Report {
     incident: SaveIncident,
 }
 
+#[derive(Deserialize)]
+struct Refuel {
+    today: Date,
+    load: SaveFuel,
+}
+
 impl<R: Remote> Field<R> {
     pub fn open(path: &Path, key: &[u8; 32], remote: R) -> std::result::Result<Self, StoreError> {
         Ok(Self {
@@ -156,6 +166,10 @@ impl<R: Remote> Field<R> {
                 let Report { today, incident } = read(args)?;
                 serde_json::to_value(self.report(incident, today, now)?)
             }
+            "save_fuel" => {
+                let Refuel { today, load } = read(args)?;
+                serde_json::to_value(self.save_fuel(load, today, now)?)
+            }
             "has_map" => serde_json::to_value(self.map.is_file()),
             "download_map" => serde_json::to_value(self.download_map()?),
             _ => return Err("not_found".to_owned()),
@@ -209,6 +223,8 @@ impl<R: Remote> Field<R> {
             releases: releases(&store, session.owner, &snapshot, today)?,
             lots: lots(&store, session.owner, &snapshot)?,
             incidents: incidents(&store, session.owner, &snapshot)?,
+            fuel: fuel(&store, session.owner)?,
+            motorcycles: snapshot.motorcycles.clone(),
             waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
             route,
@@ -339,6 +355,16 @@ impl<R: Remote> Field<R> {
             device_time: now,
         };
         Ok(store.save_incident(owner, &today.to_string(), &incident).map_err(Problem::from)?)
+    }
+
+    /// Fuel does not wait for a workday either.
+    pub fn save_fuel(&self, new: SaveFuel, today: Date, now: OffsetDateTime) -> Result<()> {
+        new.fuel.check()?;
+        let store = self.store();
+        let owner = owner(&store)?;
+        let load =
+            FuelRecord { id: Uuid::now_v7(), motorcycle_id: new.motorcycle_id, fuel: new.fuel, device_time: now };
+        Ok(store.save_fuel(owner, &today.to_string(), &load).map_err(Problem::from)?)
     }
 
     /// Whether the route has to be recorded now.
@@ -568,6 +594,14 @@ fn incidents(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<OwnI
             },
         });
     Ok(unknown.chain(snapshot.incidents.iter().cloned()).collect())
+}
+
+/// The last ones made with this phone, newest first.
+fn fuel(store: &Store, owner: Uuid) -> Result<Vec<OwnFuel>> {
+    let saved = store.fuel(owner).map_err(Problem::from)?.into_iter().rev().take(10);
+    Ok(saved
+        .map(|(load, _, problem)| OwnFuel { id: load.id, fuel: load.fuel, at: load.device_time, problem })
+        .collect())
 }
 
 fn done(saved: &store::Saved<VisitRecord>) -> Done {

@@ -2920,6 +2920,12 @@ section.empty .primary {
   margin: 0;
 }
 
+/* Without a line of details below. */
+dl.figures .figure {
+  grid-template-rows: auto auto;
+  align-content: start;
+}
+
 .figure dd {
   margin: 0;
 }

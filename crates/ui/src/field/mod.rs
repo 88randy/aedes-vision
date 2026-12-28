@@ -1,6 +1,7 @@
 //! The phone of the field staff: today's points, one visit at a time.
 
 mod bridge;
+mod fuel;
 mod home;
 mod pieces;
 mod release;
@@ -18,6 +19,7 @@ use serde_json::json;
 
 use crate::{dates, parts::count};
 use bridge::{call, explain};
+use fuel::Refuel;
 use home::Home;
 use release::Release;
 use report::Report;
@@ -30,6 +32,7 @@ enum Screen {
     /// With the lots of that moment, so a change while filling it in moves nothing.
     Release(ReleaseStop, Vec<FieldLot>),
     Report,
+    Fuel,
     EndWorkday,
 }
 
@@ -43,6 +46,7 @@ enum View {
     Visit { stop: Stop, working: bool },
     Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
     Report,
+    Fuel,
     EndWorkday { left: usize },
 }
 
@@ -102,7 +106,9 @@ impl Shared {
     }
 
     /// After saving, unless the person already left with the back button of the phone.
-    fn finish(self) {
+    /// The list is ready before it is seen, because a touch while it changes would be lost.
+    async fn finish(self) {
+        self.reload().await;
         if !matches!(self.screen.get_untracked(), Screen::Home) {
             self.back();
         }
@@ -150,6 +156,7 @@ pub fn Field() -> impl IntoView {
             View::Release { stop, lots, working: today.workday_started_at.is_some() }
         }
         (Some(Phone::Ready(_)), Screen::Report) => View::Report,
+        (Some(Phone::Ready(_)), Screen::Fuel) => View::Fuel,
         (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
             left: today.stops.iter().filter(|s| s.done.is_none()).count()
                 + today.releases.iter().filter(|s| s.done.is_none()).count(),
@@ -169,6 +176,7 @@ pub fn Field() -> impl IntoView {
         View::Visit { stop, working } => view! { <Visit stop working /> }.into_any(),
         View::Release { stop, lots, working } => view! { <Release stop lots working /> }.into_any(),
         View::Report => view! { <Report /> }.into_any(),
+        View::Fuel => view! { <Refuel /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }
 }
@@ -212,7 +220,7 @@ fn EndWorkday(left: usize) -> impl IntoView {
     let end = move |_| {
         shared.run(async move {
             call::<()>("end_workday", &()).await?;
-            shared.finish();
+            shared.finish().await;
             Ok(())
         });
     };

@@ -278,12 +278,15 @@ pub fn TextField(
     #[prop(optional)] complete: &'static str,
     #[prop(optional)] disabled: bool,
     #[prop(optional)] optional: bool,
+    /// The smallest part of a number that can be written.
+    #[prop(default = "1")]
+    step: &'static str,
 ) -> impl IntoView {
     let id = format!("field-{}", label.to_lowercase().replace(' ', "-"));
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
-            <input id=id type=kind autocomplete=complete required=!optional disabled=disabled bind:value=value />
+            <input id=id type=kind autocomplete=complete required=!optional disabled=disabled step=step bind:value=value />
         </div>
     }
 }
