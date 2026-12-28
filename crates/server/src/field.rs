@@ -324,9 +324,9 @@ async fn save_release(
         ReleaseOutcome::Skipped { reason } => (None, None, Some(reason.as_str())),
     };
     if let Some(lot) = lot {
-        // The mosquitoes are already out, so a closed or finished lot is still the truth.
+        // The capsules are already out, so a closed or finished lot is still the truth.
         let known: bool =
-            sqlx::query_scalar("select exists (select 1 from mosquito_lot where id = $1 and center_id = $2)")
+            sqlx::query_scalar("select exists (select 1 from capsule_lot where id = $1 and center_id = $2)")
                 .bind(lot)
                 .bind(center)
                 .fetch_one(&mut *conn)

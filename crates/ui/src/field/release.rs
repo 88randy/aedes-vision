@@ -1,4 +1,4 @@
-//! One release: how many mosquitoes and from which lot, or why it was not possible.
+//! One release: how many capsules and from which lot, or why it was not possible.
 
 use aedes_domain::{
     field::FieldLot,
@@ -12,15 +12,11 @@ use uuid::Uuid;
 use super::{
     Problem,
     bridge::{call, explain},
-    home::{Directions, mosquitoes, released},
+    home::{Directions, capsules, released},
     pieces::{Choice, Place},
     shared,
 };
-use crate::{
-    dates,
-    parts::number,
-    releases::{sex_name, skip_name},
-};
+use crate::{dates, parts::number, releases::skip_name};
 
 #[component]
 pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl IntoView {
@@ -35,7 +31,7 @@ pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl In
         }
         .into_any(),
         None if !working => view! {
-            <p>{format!("Planeado: {}", mosquitoes(planned))}</p>
+            <p>{format!("Planeadas: {}", capsules(planned))}</p>
             <footer>
                 <Problem />
                 <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>"Iniciar jornada"</button>
@@ -94,8 +90,6 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             Ok(())
         });
     };
-    let kinds: Vec<_> = lots.iter().map(|l| (l.id, l.sex)).collect();
-    let kind = move || kinds.iter().find(|(id, _)| Some(*id) == lot.get()).map(|(_, sex)| sex_name(*sex));
     let options = lots
         .into_iter()
         .map(|l| {
@@ -117,28 +111,27 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
     view! {
         {reason.map(|text| view! { <p class="problem">{text}</p> })}
         <div class="choices" role="group" aria-label="Qué pasó">
-            <Choice text="Liberé los mosquitos" chosen=is(true) choose=set(true) />
+            <Choice text="Liberé las cápsulas" chosen=is(true) choose=set(true) />
             <Choice text="No pude liberar" chosen=is(false) choose=set(false) />
         </div>
         <div class="stack" hidden=move || made.get() != Some(true)>
             {if has_lots {
                 view! {
                     <div class="field">
-                        <label for="quantity">"Cuántos"</label>
+                        <label for="quantity">"Cuántas cápsulas"</label>
                         <input id="quantity" type="number" min="1" bind:value=quantity />
-                        <span class="soft">{format!("Planeado: {}", mosquitoes(planned))}</span>
+                        <span class="soft">{format!("Planeadas: {}", capsules(planned))}</span>
                     </div>
                     <div class="field">
                         <label for="lot">"Lote"</label>
                         <select id="lot" on:change=move |e| lot.set(event_target_value(&e).parse().ok())>
                             {options}
                         </select>
-                        <span class="soft">{kind}</span>
                     </div>
                 }
                     .into_any()
             } else {
-                view! { <p>"Tu centro no tiene lotes de mosquitos abiertos. Avisa a tu supervisor."</p> }.into_any()
+                view! { <p>"Tu centro no tiene lotes de cápsulas abiertos. Avisa a tu supervisor."</p> }.into_any()
             }}
         </div>
         <Show when=move || made.get() == Some(false)>

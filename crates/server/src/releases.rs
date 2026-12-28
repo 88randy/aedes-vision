@@ -1,12 +1,12 @@
-//! Lots of mosquitoes, where they will be released, and what was released.
+//! Lots of capsules, where they will be released, and what was released.
 
 use aedes_domain::{
     access::Role,
     field::{FieldLot, FieldPoint, PlannedRelease},
     points::{AssignmentsSaved, MAX_IMPORT_ROWS, MAX_WEEKS},
     releases::{
-        Closed, MAX_LOT, MAX_RELEASE, MosquitoLot, NewMosquitoLot, NewReleasePlans, ReleasePlace, ReleaseRow,
-        ReleaseState, ReleaseWeek, Sex, Skip,
+        CapsuleLot, Closed, EggsPerCapsule, MAX_EGGS, MAX_LOT, MAX_RELEASE, NewCapsuleLot, NewReleasePlans,
+        ReleasePlace, ReleaseRow, ReleaseState, ReleaseWeek, Skip,
     },
     results::Reason,
     text, week,
@@ -38,8 +38,9 @@ pub fn routes() -> Router<App> {
         .route("/releases/{id}/void", post(void))
         .route("/release-plans", post(plan))
         .route("/release-plans/{id}/cancel", post(cancel))
-        .route("/mosquito-lots", get(lots).post(add_lot))
-        .route("/mosquito-lots/{id}/close", post(close_lot))
+        .route("/capsule-lots", get(lots).post(add_lot))
+        .route("/capsule-lots/{id}/eggs", post(set_eggs))
+        .route("/capsule-lots/{id}/close", post(close_lot))
 }
 
 #[derive(Deserialize)]
@@ -64,6 +65,7 @@ struct Row {
     is_late: bool,
     quantity: Option<i32>,
     lot_code: Option<String>,
+    eggs: Option<i64>,
     skipped: Option<String>,
     meters: Option<f64>,
     void_reason: Option<String>,
@@ -72,7 +74,7 @@ struct Row {
 impl Row {
     fn into_release(self) -> ReleaseRow {
         let state = match (self.quantity.zip(self.lot_code), self.skipped.as_deref().and_then(Skip::parse)) {
-            (Some((quantity, lot_code)), _) => ReleaseState::Released { quantity, lot_code },
+            (Some((quantity, lot_code)), _) => ReleaseState::Released { quantity, lot_code, eggs: self.eggs },
             (None, Some(reason)) => ReleaseState::Skipped { reason },
             (None, None) if self.is_late => ReleaseState::Missed,
             (None, None) => ReleaseState::Planned,
@@ -104,7 +106,8 @@ async fn one_week(
     let start = week::start(on);
     let rows: Vec<Row> = sqlx::query_as(
         "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day,
-                p.quantity as planned, false as is_late, r.quantity, l.code as lot_code, r.skipped::text as skipped,
+                p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
+                r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
                 r.distance_m as meters, r.void_reason
          from organization o
          join release r on r.organization_id = o.organization_id
@@ -112,10 +115,10 @@ async fn one_week(
           and r.happened_at < ($2::date + 7)::timestamp at time zone o.time_zone
          join person on person.id = r.membership_id
          left join release_plan p on p.id = r.plan_id
-         left join mosquito_lot l on l.id = r.lot_id
+         left join capsule_lot l on l.id = r.lot_id
          where r.center_id = $1
          union all
-         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today(), null, null, null, null, null
+         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today(), null, null, null, null, null, null
          from release_plan p join person on person.id = p.membership_id
          where p.center_id = $1 and p.due_on between $2 and $2 + 6 and p.cancelled_at is null
            and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)
@@ -280,9 +283,9 @@ async fn void(
 struct LotRow {
     id: Uuid,
     code: String,
-    sex: String,
     strain: Option<String>,
-    emerged_on: Date,
+    made_on: Date,
+    eggs_per_capsule: Option<i32>,
     quantity: i32,
     released: i64,
     closed_at: Option<OffsetDateTime>,
@@ -290,7 +293,7 @@ struct LotRow {
     close_reason: Option<String>,
 }
 
-impl From<LotRow> for MosquitoLot {
+impl From<LotRow> for CapsuleLot {
     fn from(row: LotRow) -> Self {
         let closed = match (row.closed_at, row.closed_by, row.close_reason) {
             (Some(at), Some(person_name), Some(reason)) => Some(Closed { at, person_name, reason }),
@@ -299,9 +302,9 @@ impl From<LotRow> for MosquitoLot {
         Self {
             id: row.id,
             code: row.code,
-            sex: Sex::parse(&row.sex).unwrap_or(Sex::Both),
             strain: row.strain,
-            emerged_on: row.emerged_on,
+            made_on: row.made_on,
+            eggs_per_capsule: row.eggs_per_capsule,
             quantity: row.quantity.into(),
             released: row.released,
             closed,
@@ -309,76 +312,109 @@ impl From<LotRow> for MosquitoLot {
     }
 }
 
-async fn read_lots(conn: &mut PgConnection, center: Uuid) -> Result<Vec<MosquitoLot>> {
+async fn read_lots(conn: &mut PgConnection, center: Uuid) -> Result<Vec<CapsuleLot>> {
     let rows: Vec<LotRow> = sqlx::query_as(
-        "select l.id, l.code, l.sex::text as sex, l.strain, l.emerged_on, l.quantity,
+        "select l.id, l.code, l.strain, l.made_on, l.eggs_per_capsule, l.quantity,
                 (select coalesce(sum(r.quantity), 0)::bigint from release r
                  where r.lot_id = l.id and r.voided_at is null) as released,
                 l.closed_at, closer.name as closed_by, l.close_reason
-         from mosquito_lot l left join person closer on closer.id = l.closed_by
+         from capsule_lot l left join person closer on closer.id = l.closed_by
          where l.center_id = $1 order by l.closed_at is not null, l.created_at desc limit 1000",
     )
     .bind(center)
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(MosquitoLot::from).collect())
+    Ok(rows.into_iter().map(CapsuleLot::from).collect())
 }
 
 async fn lots(
     State(app): State<App>,
     member: Member,
     Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Vec<MosquitoLot>>> {
+) -> Result<Json<Vec<CapsuleLot>>> {
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
     Ok(Json(read_lots(&mut tx, center_id).await?))
 }
 
-async fn add_lot(State(app): State<App>, member: Member, Json(new): Json<NewMosquitoLot>) -> Result<Json<String>> {
+async fn add_lot(State(app): State<App>, member: Member, Json(new): Json<NewCapsuleLot>) -> Result<Json<String>> {
     member.require(PLANNERS)?;
     if !(1..=MAX_LOT).contains(&new.quantity) {
         return Err(ApiError::Invalid("invalid_lot_quantity"));
     }
+    check_eggs(new.eggs_per_capsule)?;
     let strain = new.strain.trim();
     if strain.chars().count() > 60 || strain.chars().any(char::is_control) {
         return Err(ApiError::Invalid("invalid_strain"));
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, new.center_id).await?;
-    let is_recent: bool = sqlx::query_scalar("select $1 between app_today() - 60 and app_today() + 1")
-        .bind(new.emerged_on)
+    let is_recent: bool = sqlx::query_scalar("select $1 between app_today() - 730 and app_today() + 1")
+        .bind(new.made_on)
         .fetch_one(&mut *tx)
         .await?;
     if !is_recent {
-        return Err(ApiError::Invalid("invalid_emergence"));
+        return Err(ApiError::Invalid("invalid_made_on"));
     }
     let number: i32 = sqlx::query_scalar(
-        "update organization set next_mosquito_lot = next_mosquito_lot + 1 where organization_id = $1
-         returning next_mosquito_lot - 1",
+        "update organization set next_capsule_lot = next_capsule_lot + 1 where organization_id = $1
+         returning next_capsule_lot - 1",
     )
     .bind(member.organization)
     .fetch_one(&mut *tx)
     .await?;
     let code = format!("M-{number:06}");
     sqlx::query(
-        "insert into mosquito_lot (id, organization_id, center_id, code, sex, strain, emerged_on, quantity, created_by)
-         values ($1, $2, $3, $4, $5::mosquito_sex, nullif($6, ''), $7, $8, $9)",
+        "insert into capsule_lot (id, organization_id, center_id, code, eggs_per_capsule, strain, made_on, quantity, created_by)
+         values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9)",
     )
     .bind(Uuid::now_v7())
     .bind(member.organization)
     .bind(new.center_id)
     .bind(&code)
-    .bind(new.sex.as_str())
+    .bind(new.eggs_per_capsule)
     .bind(strain)
-    .bind(new.emerged_on)
+    .bind(new.made_on)
     .bind(new.quantity)
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "mosquito_lot_added").await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_added").await?;
     tx.commit().await?;
     Ok(Json(code))
+}
+
+fn check_eggs(eggs: Option<i32>) -> Result<()> {
+    match eggs {
+        Some(eggs) if !(1..=MAX_EGGS).contains(&eggs) => Err(ApiError::Invalid("invalid_eggs_per_capsule")),
+        _ => Ok(()),
+    }
+}
+
+/// The number can arrive after the lot, and then the past releases also know their eggs.
+async fn set_eggs(
+    State(app): State<App>,
+    member: Member,
+    Path(id): Path<Uuid>,
+    Json(EggsPerCapsule { eggs_per_capsule }): Json<EggsPerCapsule>,
+) -> Result<Json<()>> {
+    member.require(PLANNERS)?;
+    check_eggs(eggs_per_capsule)?;
+    let mut tx = member.begin(&app).await?;
+    let center: Option<Uuid> = sqlx::query_scalar("select center_id from capsule_lot where id = $1 for update")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    member.require_center(&mut tx, center.ok_or(ApiError::NotFound)?).await?;
+    sqlx::query("update capsule_lot set eggs_per_capsule = $2 where id = $1")
+        .bind(id)
+        .bind(eggs_per_capsule)
+        .execute(&mut *tx)
+        .await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_eggs_set").await?;
+    tx.commit().await?;
+    Ok(Json(()))
 }
 
 async fn close_lot(
@@ -391,7 +427,7 @@ async fn close_lot(
     let reason = text::reason(&reason).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
     let found: Option<(Uuid, bool)> =
-        sqlx::query_as("select center_id, closed_at is not null from mosquito_lot where id = $1 for update")
+        sqlx::query_as("select center_id, closed_at is not null from capsule_lot where id = $1 for update")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -400,13 +436,13 @@ async fn close_lot(
     if is_closed {
         return Err(ApiError::Conflict("already_resolved"));
     }
-    sqlx::query("update mosquito_lot set closed_at = now(), closed_by = $2, close_reason = $3 where id = $1")
+    sqlx::query("update capsule_lot set closed_at = now(), closed_by = $2, close_reason = $3 where id = $1")
         .bind(id)
         .bind(member.membership)
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "mosquito_lot_closed").await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_closed").await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -441,18 +477,14 @@ pub async fn planned_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Pl
 }
 
 pub async fn lots_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<FieldLot>> {
-    let rows: Vec<(Uuid, String, String, i64)> = sqlx::query_as(
-        "select l.id, l.code, l.sex::text, l.quantity - coalesce(
+    let rows: Vec<(Uuid, String, i64)> = sqlx::query_as(
+        "select l.id, l.code, l.quantity - coalesce(
                 (select sum(r.quantity) from release r where r.lot_id = l.id and r.voided_at is null), 0)
-         from mosquito_lot l join membership_center mc on mc.center_id = l.center_id and mc.membership_id = $1
+         from capsule_lot l join membership_center mc on mc.center_id = l.center_id and mc.membership_id = $1
          where l.closed_at is null order by l.created_at desc limit 200",
     )
     .bind(person)
     .fetch_all(conn)
     .await?;
-    let lots = rows.into_iter().filter_map(|(id, code, sex, left)| {
-        let sex = Sex::parse(&sex)?;
-        Some(FieldLot { id, code, sex, left })
-    });
-    Ok(lots.collect())
+    Ok(rows.into_iter().map(|(id, code, left)| FieldLot { id, code, left }).collect())
 }

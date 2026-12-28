@@ -42,11 +42,13 @@ A code is read with a scanner that types, with the camera of the device, or by h
 
 ### Releases
 
-- A **lot of mosquitoes** (`M-000001`) says how many there are, their sex, when they emerged and, if wanted, the strain. Closing it needs a reason, which says what happened to the ones left.
-- A supervisor **plans** releases like visits: points, person, date, weeks, and mosquitoes for each point. A point has at most one plan per day.
-- On the phone, without signal, the person confirms how many and from which lot, or says why it was not possible: no access, weather, dead mosquitoes or an unsafe place. The planned quantity and the lot used last are already filled in. A plan of yesterday can still be made.
-- A release already happened, so one that leaves its lot below zero, or comes from a closed lot, is saved, and the lot says that it does not add up. A void needs a reason, returns the mosquitoes to the lot and opens the plan again.
-- The **week** shows mosquitoes released, plans to do and not made, a map, the last twelve weeks and the total of each quadrant.
+- What is released are capsules with mosquito eggs, so every quantity counts capsules.
+- A **lot of capsules** (`M-000001`) says how many arrived, when they were made and, if wanted, the strain. Closing it needs a reason, which says what happened to the ones left.
+- How many eggs a capsule has is optional and can be added later. It also applies to what was already released from that lot. The week shows a total of eggs only when every release knows its own, and never an estimate.
+- A supervisor **plans** releases like visits: points, person, date, weeks, and capsules for each point. A point has at most one plan per day.
+- On the phone, without signal, the person confirms how many and from which lot, or says why it was not possible: no access, weather, damaged capsules or an unsafe place. The planned quantity and the lot used last are already filled in. A plan of yesterday can still be made.
+- A release already happened, so one that leaves its lot below zero, or comes from a closed lot, is saved, and the lot says that it does not add up. A void needs a reason, returns the capsules to the lot and opens the plan again.
+- The **week** shows capsules released, plans to do and not made, a map, the last twelve weeks and the total of each quadrant.
 
 ### Wolbachia
 
@@ -90,7 +92,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `mosquito_lot`, `release_plan`, `release`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.

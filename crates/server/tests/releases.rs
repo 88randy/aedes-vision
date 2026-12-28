@@ -1,4 +1,4 @@
-//! Mosquitoes: lots, plans and what the phones release.
+//! Capsules: lots, plans and what the phones release.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -7,7 +7,7 @@ use aedes_domain::{
     access::Center,
     field::{BatchReport, Snapshot},
     points::AssignmentsSaved,
-    releases::{MosquitoLot, ReleaseState, ReleaseTotals, ReleaseWeek, Skip},
+    releases::{CapsuleLot, ReleaseState, ReleaseTotals, ReleaseWeek, Skip},
     territory::SaveReport,
 };
 use axum::http::StatusCode;
@@ -64,16 +64,16 @@ impl Setup {
     }
 
     fn new_lot(&self, quantity: i32) -> Value {
-        json!({ "center_id": self.center, "sex": "both", "strain": " wAlbB ", "emerged_on": self.today, "quantity": quantity })
+        json!({ "center_id": self.center, "strain": " wAlbB ", "made_on": self.today, "quantity": quantity })
     }
 
-    async fn lot(&mut self, quantity: i32) -> MosquitoLot {
-        let code: String = self.boss.post("/api/mosquito-lots", self.new_lot(quantity)).await.read();
+    async fn lot(&mut self, quantity: i32) -> CapsuleLot {
+        let code: String = self.boss.post("/api/capsule-lots", self.new_lot(quantity)).await.read();
         self.lots().await.into_iter().find(|l| l.code == code).unwrap()
     }
 
-    async fn lots(&mut self) -> Vec<MosquitoLot> {
-        self.boss.get(&format!("/api/mosquito-lots?center_id={}", self.center)).await.read()
+    async fn lots(&mut self) -> Vec<CapsuleLot> {
+        self.boss.get(&format!("/api/capsule-lots?center_id={}", self.center)).await.read()
     }
 
     fn plan(&self, weeks: u8) -> Value {
@@ -115,9 +115,15 @@ async fn a_planned_release_is_made_counted_and_voided(pool: PgPool) {
         assert!(s.send(json!([]), json!([made, skipped])).await.is_empty());
     }
     let week = s.week().await;
-    let expected = ReleaseTotals { mosquitoes: 180, made: 1, skipped: 1, waiting: 0, missed: 0 };
+    let expected = ReleaseTotals { capsules: 180, eggs: None, made: 1, skipped: 1, waiting: 0, missed: 0 };
     assert_eq!(ReleaseTotals::of(&week.rows), expected);
     assert_eq!(week.trend.last().unwrap().1, 180);
+    // Nobody had said how many eggs a capsule has. Once it is known, what was released knows it too.
+    let eggs = format!("/api/capsule-lots/{}/eggs", lot.id);
+    let zero = s.boss.post(&eggs, json!({ "eggs_per_capsule": 0 })).await;
+    zero.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_eggs_per_capsule");
+    s.boss.post(&eggs, json!({ "eggs_per_capsule": 30 })).await.read::<()>();
+    assert_eq!(ReleaseTotals::of(&s.week().await.rows).eggs, Some(5400));
     assert_eq!(week.trend.len(), 12);
     let far = week.rows.iter().find(|r| r.state == ReleaseState::Skipped { reason: Skip::Weather }).unwrap();
     assert!((far.meters.unwrap() - 111.0).abs() < 1.0);
@@ -126,14 +132,14 @@ async fn a_planned_release_is_made_counted_and_voided(pool: PgPool) {
     let snapshot: Snapshot = s.phone.get("/api/field/snapshot").await.read();
     assert_eq!((snapshot.releases.iter().filter(|r| r.is_done).count(), snapshot.lots[0].left), (2, 820));
 
-    // Voiding keeps it in sight, returns the mosquitoes to the lot and opens the plan again.
+    // Voiding keeps it in sight, returns the capsules to the lot and opens the plan again.
     let void = format!("/api/releases/{}/void", release.id);
     s.boss.post(&void, json!({ "reason": " " })).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_reason");
     s.boss.post(&void, json!({ "reason": "Lote equivocado" })).await.read::<()>();
     s.boss.post(&void, json!({ "reason": "Otra vez" })).await.fails(StatusCode::CONFLICT, "already_resolved");
     let week = s.week().await;
     assert_eq!(week.rows.len(), 3);
-    assert_eq!((ReleaseTotals::of(&week.rows).mosquitoes, ReleaseTotals::of(&week.rows).waiting), (0, 1));
+    assert_eq!((ReleaseTotals::of(&week.rows).capsules, ReleaseTotals::of(&week.rows).waiting), (0, 1));
     assert_eq!((s.lots().await[0].left(), week.trend.last().unwrap().1), (1000, 0));
 }
 
@@ -159,7 +165,7 @@ async fn wrong_releases_are_rejected_one_by_one(pool: PgPool) {
     assert_eq!(s.lots().await[0].left(), -50);
 
     // A closed lot leaves the phones, and what was released from it still arrives.
-    let close = format!("/api/mosquito-lots/{}/close", lot.id);
+    let close = format!("/api/capsule-lots/{}/close", lot.id);
     s.boss.post(&close, json!({ "reason": "Se terminó" })).await.read::<()>();
     assert!(s.phone.get("/api/field/snapshot").await.read::<Snapshot>().lots.is_empty());
     let late = s.released(1, None, lot.id, 5);
@@ -171,10 +177,10 @@ async fn wrong_releases_are_rejected_one_by_one(pool: PgPool) {
 async fn plans_and_lots_are_checked_and_private(pool: PgPool) {
     let mut s = setup(&pool, "norte").await;
     let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
-    s.boss.post("/api/mosquito-lots", s.new_lot(0)).await.fails(unprocessable, "invalid_lot_quantity");
+    s.boss.post("/api/capsule-lots", s.new_lot(0)).await.fails(unprocessable, "invalid_lot_quantity");
     let mut future = s.new_lot(10);
-    future["emerged_on"] = json!(s.today + Duration::days(5));
-    s.boss.post("/api/mosquito-lots", future).await.fails(unprocessable, "invalid_emergence");
+    future["made_on"] = json!(s.today + Duration::days(5));
+    s.boss.post("/api/capsule-lots", future).await.fails(unprocessable, "invalid_made_on");
     for (field, value, code) in [
         ("quantity", json!(0), "invalid_release_quantity"),
         ("due_on", json!(s.today - Duration::days(1)), "invalid_date"),
@@ -190,9 +196,11 @@ async fn plans_and_lots_are_checked_and_private(pool: PgPool) {
     let plan = s.week().await.rows[0].id;
 
     let mut other = setup(&pool, "sur").await;
-    let (cancel, close) = (format!("/api/release-plans/{plan}/cancel"), format!("/api/mosquito-lots/{}/close", lot.id));
+    let (cancel, close) = (format!("/api/release-plans/{plan}/cancel"), format!("/api/capsule-lots/{}/close", lot.id));
     other.boss.post(&cancel, json!({})).await.fails(StatusCode::NOT_FOUND, "not_found");
     other.boss.post(&close, json!({ "reason": "Ajeno" })).await.fails(StatusCode::NOT_FOUND, "not_found");
+    let eggs = format!("/api/capsule-lots/{}/eggs", lot.id);
+    other.boss.post(&eggs, json!({ "eggs_per_capsule": 5 })).await.fails(StatusCode::NOT_FOUND, "not_found");
     let organization = sqlx::query_scalar("select organization_id from organization where name = 'norte'");
     join(&pool, organization.fetch_one(&pool).await.unwrap(), "lab@norte.test", "lab").await;
     let mut lab = Client::new(&pool).await;

@@ -5,7 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 use aedes_domain::{
     field::{Batch, BatchReport, Connected, FieldPoint, PlannedRelease, PlannedVisit, Rejected},
     incidents::IncidentKind,
-    releases::{Sex, Skip},
+    releases::Skip,
 };
 use time::macros::{date, datetime};
 
@@ -411,7 +411,7 @@ fn the_street_map_continues_where_it_stopped() {
 #[test]
 fn a_release_is_made_once_and_its_lot_goes_down() {
     let s = setup();
-    let lot = |code: &str| FieldLot { id: Uuid::now_v7(), code: code.into(), sex: Sex::Both, left: 1000 };
+    let lot = |code: &str| FieldLot { id: Uuid::now_v7(), code: code.into(), left: 1000 };
     let lots = vec![lot("M-000001"), lot("M-000002")];
     let plan = |due_on| PlannedRelease {
         id: Uuid::now_v7(),

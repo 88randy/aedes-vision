@@ -199,7 +199,7 @@ fn PointRow(
     }
 }
 
-/// Stays at the bottom while there are points selected. Releases also need how many mosquitoes.
+/// Stays at the bottom while there are points selected. Releases also need how many capsules.
 #[component]
 pub fn Assign(
     selected: RwSignal<HashSet<Uuid>>,
@@ -283,8 +283,8 @@ pub fn Assign(
                             min="1"
                             max=MAX_RELEASE.to_string()
                             required
-                            aria-label="Mosquitos por punto"
-                            placeholder="Mosquitos por punto"
+                            aria-label="Cápsulas por punto"
+                            placeholder="Cápsulas por punto"
                             bind:value=quantity
                         />
                     }
