@@ -218,6 +218,6 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
 }
 
 /// Spreadsheets run text that starts like a formula.
-fn plain(text: String) -> String {
+pub(crate) fn plain(text: String) -> String {
     if text.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{text}") } else { text }
 }

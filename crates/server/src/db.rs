@@ -39,6 +39,15 @@ pub async fn lock_territory(conn: &mut PgConnection, organization: Uuid) -> sqlx
     Ok(())
 }
 
+/// Goods of an organization move one operation at a time, so nobody takes what someone else just took.
+pub async fn lock_inventory(conn: &mut PgConnection, organization: Uuid) -> sqlx::Result<()> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 2))")
+        .bind(organization.to_string())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Like `audit`, for what someone does to another person's access.
 pub async fn audit_person(
     conn: &mut PgConnection,

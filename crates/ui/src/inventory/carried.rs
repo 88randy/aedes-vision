@@ -1,0 +1,186 @@
+//! What each person took, and closing their day.
+
+use aedes_domain::inventory::{CarriedLot, Carrier, Closing, ClosingLine, Saved};
+use leptos::prelude::*;
+use leptos_router::components::A;
+use uuid::Uuid;
+
+use super::{amount, read_number, unit_name};
+use crate::{
+    api, dates,
+    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, count, number, remote, work},
+};
+
+#[component]
+pub fn Carried() -> impl IntoView {
+    let work = work();
+    let carriers: Remote<Vec<Carrier>> =
+        remote(work.state, move || work.center().map(|id| format!("/api/inventory/carried?center_id={id}")));
+    let closing = RwSignal::new(None::<Carrier>);
+    let close = Callback::new(move |()| closing.set(None));
+    view! {
+        <header class="title">
+            <h1>"Entregas"</h1>
+            <div class="actions">
+                <CenterChoice />
+                <A href="/existencias/registrar/entrega" attr:class="primary">"Entregar insumos"</A>
+            </div>
+        </header>
+        {carriers.show(move |carriers| {
+            if carriers.is_empty() {
+                return view! {
+                    <section class="empty">
+                        <h2>"Todo está en su lugar"</h2>
+                        <p>"Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día."</p>
+                    </section>
+                }
+                .into_any();
+            }
+            let people = carriers
+                .into_iter()
+                .map(|carrier| {
+                    let since = carrier.lots.iter().map(|l| l.since).min().map(dates::day_of);
+                    let late = since.filter(|since| *since < dates::today());
+                    let lots = carrier
+                        .lots
+                        .iter()
+                        .map(|CarriedLot { lot, quantity, since }| {
+                            view! {
+                                <li class="row">
+                                    <span class="two">
+                                        <span>{lot.supply_name.clone()}</span>
+                                        <span class="soft">
+                                            <a class="code" href=format!("/existencias/{}", lot.code)>{lot.code.clone()}</a>
+                                            {format!(", {}", dates::moment(*since))}
+                                        </span>
+                                    </span>
+                                    <strong class="end">{amount(*quantity, lot.unit)}</strong>
+                                </li>
+                            }
+                        })
+                        .collect_view();
+                    let chosen = carrier.clone();
+                    view! {
+                        <section class="card carrier">
+                            <header>
+                                <h2>{carrier.person_name.clone()}</h2>
+                                {late.map(|since| view! { <span class="badge warn">{format!("Sin cerrar desde el {}", dates::day(since))}</span> })}
+                                <button class="secondary" on:click=move |_| closing.set(Some(chosen.clone()))>"Cerrar su día"</button>
+                            </header>
+                            <ul>{lots}</ul>
+                        </section>
+                    }
+                })
+                .collect_view();
+            view! { <div class="stack">{people}</div> }.into_any()
+        })}
+        {move || closing.get().map(|carrier| view! { <CloseDay carrier close done=Callback::new(move |()| carriers.reload()) /> })}
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Answers {
+    lot: Uuid,
+    had: i64,
+    returned: RwSignal<String>,
+    used: RwSignal<String>,
+    lost: RwSignal<String>,
+}
+
+impl Answers {
+    /// What nobody has explained yet. Negative when the answers add up to more than the person had.
+    fn missing(self) -> i64 {
+        let read = |value: RwSignal<String>| value.get().trim().parse::<i64>().unwrap_or(0);
+        self.had - read(self.returned) - read(self.used) - read(self.lost)
+    }
+}
+
+#[component]
+fn CloseDay(carrier: Carrier, done: Callback<()>, close: Callback<()>) -> impl IntoView {
+    let work = work();
+    let sending = Sending::new(work.state);
+    let id = Uuid::now_v7();
+    let person_id = carrier.person_id;
+    let reason = RwSignal::new(String::new());
+    let lots: Vec<_> = carrier
+        .lots
+        .into_iter()
+        .map(|CarriedLot { lot, quantity, .. }| {
+            let empty = || RwSignal::new(String::new());
+            (Answers { lot: lot.id, had: quantity, returned: empty(), used: empty(), lost: empty() }, lot)
+        })
+        .collect();
+    let answers = StoredValue::new(lots.iter().map(|(answers, _)| *answers).collect::<Vec<_>>());
+    let submit = move || {
+        let Some(center_id) = work.center() else { return };
+        let lines = answers
+            .get_value()
+            .into_iter()
+            .map(|a| ClosingLine {
+                lot_id: a.lot,
+                returned: read_number(a.returned),
+                used: read_number(a.used),
+                lost: read_number(a.lost),
+            })
+            .collect();
+        let body = Closing { id, center_id, person_id, lines, reason: Some(reason.get_untracked()) };
+        sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |_| {
+            done.run(());
+            close.run(());
+        });
+    };
+    let lost = move || answers.get_value().iter().any(|a| !matches!(a.lost.get().trim(), "" | "0"));
+    let rows = lots
+        .into_iter()
+        .map(|(answers, lot)| {
+            let unit = lot.unit;
+            let field = |text: &'static str, value: RwSignal<String>| {
+                let id = format!("{text}-{}", lot.code);
+                view! {
+                    <div class="field">
+                        <label for=id.clone()>{text}</label>
+                        <input id=id type="number" min="0" max=answers.had.to_string() placeholder="0" bind:value=value />
+                    </div>
+                }
+            };
+            let balance = move || match answers.missing() {
+                0 => view! { <span class="badge good">"Cuadra"</span> }.into_any(),
+                missing if missing > 0 => {
+                    let text = format!("{} {} sin explicar", if missing == 1 { "Falta" } else { "Faltan" }, amount(missing, unit));
+                    view! { <span class="badge warn">{text}</span> }.into_any()
+                }
+                extra => {
+                    let text = format!("Sobran {}. Revisa las cantidades", amount(-extra, unit));
+                    view! { <span class="badge bad">{text}</span> }.into_any()
+                }
+            };
+            view! {
+                <fieldset class="closing">
+                    <legend>
+                        <strong>{lot.supply_name.clone()}</strong>
+                        <span class="soft">
+                            <span class="code">{lot.code.clone()}</span>
+                            {format!(", se llevó {} {}", number(answers.had as usize), unit_name(unit, answers.had != 1))}
+                        </span>
+                    </legend>
+                    <div class="three">{field("Usó", answers.used)}{field("Regresó", answers.returned)}{field("Perdió", answers.lost)}</div>
+                    <p aria-live="polite">{balance}</p>
+                </fieldset>
+            }
+        })
+        .collect_view();
+    let pending = move || answers.get_value().iter().filter(|a| a.missing() > 0).count();
+    view! {
+        <Panel title=format!("Cerrar el día de {}", carrier.person_name) close>
+            <Form sending action="Cerrar día" submit>
+                {rows}
+                <Show when=lost><TextField label="¿Qué pasó con lo perdido?" value=reason /></Show>
+                <Show when=move || { pending() > 0 }>
+                    <p class="hint">
+                        {move || format!("Lo que no expliques en {} seguirá a su nombre.", count(pending(), "insumo", "insumos"))}
+                    </p>
+                </Show>
+            </Form>
+        </Panel>
+    }
+}

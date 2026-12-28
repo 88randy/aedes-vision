@@ -4,16 +4,16 @@
 
 Let a vector control program know what happened to every ovitrap paddle: who collected it, when, where, and how many eggs it had. Five steps: assign, visit, receive, count, see results.
 
-Out of scope for the first version: recording mosquito releases (their points are planned on the map), PCR, vehicles, fuel, inventory, community work, public portal, and automatic egg counting.
+Out of scope for the first version: recording mosquito releases (their points are planned on the map), PCR, vehicles, fuel, storage temperatures of supplies, community work, public portal, and automatic egg counting.
 
 ## Roles
 
-| Role       | Can do                                                           |
-| ---------- | ---------------------------------------------------------------- |
-| Field      | See own visits, record visits, start and end the workday         |
-| Lab        | Receive bags, upload paddle photos, mark eggs, save counts       |
-| Supervisor | Assign visits, follow progress, resolve exceptions, void records |
-| Admin      | Manage centers, users, devices, settings and imports             |
+| Role       | Can do                                                                               |
+| ---------- | ------------------------------------------------------------------------------------ |
+| Field      | See own visits, record visits, start and end the workday                             |
+| Lab        | Receive bags, upload paddle photos, mark eggs, save counts                           |
+| Supervisor | Assign visits, follow progress, resolve exceptions, void records, keep the inventory |
+| Admin      | Manage centers, users, devices, settings and imports                                 |
 
 Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
 
@@ -25,6 +25,20 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and marks each egg with a box or a point. The total is the number of marks. Marks not saved yet stay in that browser for three days. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
 5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. An ovitrap counts once a week, however many visits it had. Every number filters the visits behind it, and each visit opens its history. A visit belongs to the day it was made, corrected with the error of the phone clock. The definitions are ours: they were not checked against an official guideline.
+
+### Inventory
+
+Supervisors and admins keep it. Field staff do not record anything: whoever hands goods out and closes the day does.
+
+- A **supply** is something the organization uses, with its unit and, if wanted, the quantity below which each center is warned. Its unit and whether it expires never change.
+- A **lot** is what arrived together. It gets a code (`L-000001`) printed as a QR for its boxes, and an expiry date when the supply has one. The last day still counts. Thirty days before, it is marked as about to expire; after it, it can only leave as a loss or be corrected by a count.
+- A **movement** takes goods from one holder to another: an entry, a transfer to another center, a hand-out to a person, a return, a use, a loss, or the difference found by counting the shelf. Losses and counts need a reason. Nothing is edited or erased: undoing adds the opposite movement, once, and both stay.
+- What there is, is always the sum of the movements. Goods move one operation at a time in an organization, so nobody takes what someone else just took. An operation with several lots is saved whole or not at all, and sending it twice changes nothing.
+- Every operation has a **folio** (`F-000001`), without gaps, and a voucher that prints with room for two signatures.
+- **Closing the day** says what a person used, returned and lost. What is not explained stays in their name, and the screen says since when.
+- The ledger of a center shows what was left of the supply after each movement. It filters by date, kind and supply, and downloads as CSV.
+
+A code is read with a scanner that types, with the camera of the device, or by hand. Browsers offer the camera only on secure pages.
 
 ### Exceptions
 
@@ -52,7 +66,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `track_point`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.

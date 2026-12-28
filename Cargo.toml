@@ -33,5 +33,9 @@ debug = "line-tables-only"
 [profile.dev.package.argon2]
 opt-level = 3
 
+# Reads every frame of the camera.
+[profile.dev.package.rqrr]
+opt-level = 3
+
 [profile.dev.package.blake2]
 opt-level = 3

@@ -7,11 +7,12 @@ mod marks;
 mod upload;
 
 use aedes_domain::lab::{Bag, PendingBag};
-use leptos::{ev::SubmitEvent, html, prelude::*};
+use leptos::prelude::*;
 
 use crate::{
     api, dates,
     parts::{CenterChoice, Remote, Sending, count, remote, work},
+    scan::Scan,
 };
 use counting::Counting;
 
@@ -34,36 +35,29 @@ fn Bags(open: RwSignal<Option<Bag>>, notice: RwSignal<String>) -> impl IntoView 
     let work = work();
     let sending = Sending::new(work.state);
     let code = RwSignal::new(String::new());
-    let input = NodeRef::<html::Input>::new();
-    // Barcode readers type into the field that has the focus.
-    Effect::new(move |_| {
-        if let Some(input) = input.get() {
-            let _ = input.focus();
-        }
-    });
     let receive = move |code: String| {
         notice.set(String::new());
         let path = format!("/api/lab/bags/{}/receive", js_sys::encode_uri_component(code.trim()));
         sending.run(async move { api::post::<Bag>(&path, &()).await }, move |bag| open.set(Some(bag)));
     };
-    let submit = move |event: SubmitEvent| {
-        event.prevent_default();
-        receive(code.get_untracked());
+    let found = Callback::new(move |typed: String| {
+        receive(typed);
         code.set(String::new());
-    };
+    });
     let bags: Remote<Vec<PendingBag>> =
         remote(work.state, move || work.center().map(|id| format!("/api/lab/bags?center_id={id}")));
     view! {
         <header class="title"><h1>"Laboratorio"</h1><div class="actions"><CenterChoice /></div></header>
-        <form class="scan" on:submit=submit>
-            <label for="bag">"Escanea la bolsa o escribe su código"</label>
-            <div>
-                <input id="bag" node_ref=input class="code" required autocomplete="off" bind:value=code />
-                <button class="primary" disabled=sending.busy>"Abrir"</button>
-            </div>
-            <p role="status">{notice}</p>
-            <p class="message" role="alert">{sending.message}</p>
-        </form>
+        <Scan
+            label="Escanea la bolsa o escribe su código"
+            action="Abrir"
+            value=code
+            found
+            message=sending.message
+            busy=sending.busy
+            focus=true
+        />
+        <p role="status">{notice}</p>
         {bags.show(move |bags| {
             let (received, on_the_way): (Vec<_>, Vec<_>) = bags.into_iter().partition(|b| b.is_received);
             view! {

@@ -11,6 +11,7 @@ mod devices;
 pub mod error;
 mod field;
 mod history;
+mod inventory;
 mod lab;
 mod links;
 mod people;
@@ -69,6 +70,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(territory::routes())
+        .merge(inventory::routes())
         .merge(field::routes())
         // Room for the marks of the fullest paddle, or for assigning every point of a large center.
         .layer(RequestBodyLimitLayer::new(256 * 1024))

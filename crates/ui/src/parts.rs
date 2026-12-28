@@ -245,12 +245,13 @@ pub fn TextField(
     #[prop(default = "text")] kind: &'static str,
     #[prop(optional)] complete: &'static str,
     #[prop(optional)] disabled: bool,
+    #[prop(optional)] optional: bool,
 ) -> impl IntoView {
     let id = format!("field-{}", label.to_lowercase().replace(' ', "-"));
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
-            <input id=id type=kind autocomplete=complete required disabled=disabled bind:value=value />
+            <input id=id type=kind autocomplete=complete required=!optional disabled=disabled bind:value=value />
         </div>
     }
 }
