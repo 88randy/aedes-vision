@@ -81,6 +81,8 @@ The phone saves locally first and the interface never waits for the network. An 
 
 The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a visit, and the server deletes anything recorded after the end of the workday. A supervisor sees the route only when every visit of the workday is in their centers. Route data has a retention period set by the organization.
 
+The live map shows everyone in the field like a delivery app: where each person is, how many of the day's points are done, and how old the last position is. Choosing a person shows the route, the visits and the pending points in order, and the workday can be replayed. The page asks for news every 15 seconds, but the phone sends about once a minute, so a position can be a minute or two old. After ten minutes without one, the person is drawn as out of date instead of live. Distances to a pending point are straight lines, and there is no arrival time, because nothing here knows the streets a person will take. Long silences in the route are drawn as gaps.
+
 ## Milestones
 
 1. Access, organizations and isolation

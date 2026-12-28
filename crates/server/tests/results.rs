@@ -5,6 +5,7 @@ mod common;
 
 use aedes_domain::{
     access::Center,
+    field::Outcome,
     results::{
         Counted, Problem, ProblemKind, Problems, Reading, VisitHistory, WeekResults, What, WorkdayRoute, WorkdaySummary,
     },
@@ -292,7 +293,7 @@ async fn a_route_through_two_centers_shows_only_the_own_visits(pool: PgPool) {
     .unwrap();
     sqlx::raw_sql(
         "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
-         select organization_id, workday_id, now(), 19, -99 from visit limit 1;
+         select organization_id, workday_id, now(), 19.5, -99.5 from visit limit 1;
          -- Leaving the center does not erase the past.
          delete from membership_center mc using visit v where mc.membership_id = v.membership_id;",
     )
@@ -308,8 +309,46 @@ async fn a_route_through_two_centers_shows_only_the_own_visits(pool: PgPool) {
     client.login("sup2@norte.test", PASSWORD).await.read::<serde_json::Value>();
     let days: Vec<WorkdaySummary> = client.get(&format!("/api/workdays?center_id={center}&on={today}")).await.read();
     assert_eq!(days.iter().map(|d| (d.id, d.visits)).collect::<Vec<_>>(), [(day, 1)]);
+    assert_ne!(days[0].last.map(|seen| seen.place), Some((19.5, -99.5)), "the track is of both centers");
     let route: WorkdayRoute = client.get(&format!("/api/workdays/{day}")).await.read();
     assert_eq!((route.is_whole, route.track.len(), route.stops.len()), (false, 0, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_live_route_says_what_is_left(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    let visit = Seed { bag: Some("B-1"), ..Seed::default() }.save(&pool, organization).await;
+    let extra = Seed { point: "P-2", at: "now() - interval '3 days'", ..Seed::default() };
+    extra.save(&pool, organization).await;
+    let assign = "with plan as (
+            insert into assignment (id, organization_id, center_id, point_id, membership_id, due_on, created_by)
+            select gen_random_uuid(), v.organization_id, v.center_id, p.id, v.membership_id,
+                   (now() at time zone 'America/Mexico_City')::date, m.user_id
+            from visit v join sampling_point p on p.center_id = v.center_id join membership m on m.id = v.membership_id
+            where v.id = $1 returning id, point_id)
+         update visit v set assignment_id = plan.id from plan where v.id = $1 and v.point_id = plan.point_id";
+    sqlx::query(assign).bind(visit).execute(&pool).await.unwrap();
+    let day: Uuid = sqlx::query_scalar(
+        "insert into track_point (organization_id, workday_id, recorded_at, latitude, longitude)
+         select organization_id, workday_id, now() + n * interval '1 minute', 19.5, -99.5 - n
+         from visit, generate_series(1, 2) n where id = $1 returning workday_id",
+    )
+    .bind(visit)
+    .fetch_all(&pool)
+    .await
+    .unwrap()[0];
+    let today: String = sqlx::query_scalar("select ((now() at time zone 'America/Mexico_City')::date)::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let days: Vec<WorkdaySummary> = client.get(&format!("/api/workdays?center_id={center}&on={today}")).await.read();
+    let found = days.iter().find(|d| d.id == day).unwrap();
+    assert_eq!((found.planned, found.pending, found.last.unwrap().place), (2, 1, (19.5, -101.5)));
+    let route: WorkdayRoute = client.get(&format!("/api/workdays/{day}")).await.read();
+    assert!(route.is_whole && route.track.len() == 2 && route.track[0].at < route.track[1].at);
+    assert!(matches!(&route.stops[0].outcome, Outcome::Collected { bag_code, .. } if bag_code == "B-1"));
+    assert_eq!(route.pending.iter().map(|p| p.point_code.as_str()).collect::<Vec<_>>(), ["P-2"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

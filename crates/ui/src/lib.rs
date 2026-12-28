@@ -10,6 +10,7 @@ mod lab;
 mod labels;
 mod leave;
 mod link;
+mod live;
 mod map;
 mod parts;
 mod people;
@@ -22,7 +23,6 @@ mod shell;
 mod spreadsheet;
 mod territory;
 mod visits;
-mod workdays;
 
 use aedes_domain::access::{Me, SecondFactor};
 use leptos::{prelude::*, task::spawn_local};

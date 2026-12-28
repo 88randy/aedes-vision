@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::field::Outcome;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reading {
@@ -195,7 +197,7 @@ pub enum What {
     Voided { reason: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkdaySummary {
     pub id: Uuid,
     pub person_name: String,
@@ -206,15 +208,33 @@ pub struct WorkdaySummary {
     /// Started recently and has not ended.
     pub is_open: bool,
     pub visits: i64,
+    /// Points assigned to the person for this day, and those still without a visit.
+    pub planned: i64,
+    pub pending: i64,
+    /// The newest place that the reader can see.
+    pub last: Option<Seen>,
+    /// When the phone last spoke with the server, while the workday is open.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub connected_at: Option<OffsetDateTime>,
+}
+
+/// A place, as latitude and longitude, and when someone was there.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Seen {
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub place: (f64, f64),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkdayRoute {
     /// False when the person also worked in a center that the reader cannot see. Then there is no track.
     pub is_whole: bool,
-    /// Latitude and longitude, in order. Empty when the phone only records visits.
-    pub track: Vec<(f64, f64)>,
+    /// In order. Empty when the phone only records visits.
+    pub track: Vec<Seen>,
     pub stops: Vec<Stop>,
+    /// Points assigned for this day that have no visit yet.
+    pub pending: Vec<PendingStop>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,7 +244,16 @@ pub struct Stop {
     pub point_name: String,
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
+    pub outcome: Outcome,
     pub place: Option<(f64, f64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingStop {
+    pub assignment_id: Uuid,
+    pub point_code: String,
+    pub point_name: String,
+    pub place: (f64, f64),
 }
 
 #[cfg(test)]
