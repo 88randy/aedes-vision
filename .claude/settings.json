@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(**/.env)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force)",
+      "Bash(git push * -f)",
+      "Bash(git push --delete *)",
+      "Bash(git push * --delete *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh api -X DELETE *)",
+      "Bash(sqlx database drop *)",
+      "Bash(sqlx database reset *)",
+      "Bash(dropdb *)",
+      "Bash(docker compose down -v *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune *)",
+      "Bash(doctl * delete *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {
+      "allowWrite": [
+        "~/.cargo",
+        "~/.rustup",
+        "~/.bun",
+        "~/.gradle",
+        "~/.android"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "crates.io",
+        "index.crates.io",
+        "static.crates.io",
+        "static.rust-lang.org",
+        "registry.npmjs.org",
+        "dl.google.com",
+        "maven.google.com",
+        "repo.maven.apache.org",
+        "plugins.gradle.org",
+        "services.gradle.org"
+      ]
+    }
+  }
+}

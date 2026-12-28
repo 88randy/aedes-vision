@@ -1,0 +1,303 @@
+@font-face {
+  font-family: "Atkinson";
+  src: url("/assets/atkinson-next.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Mono";
+  src: url("/assets/atkinson-mono.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --ink: #12201c;
+  --ink-soft: #50605a;
+  --page: #f2f5f4;
+  --surface: #ffffff;
+  --hover: #e6edea;
+  --line: #81908a;
+  --action: #0c5a49;
+  --action-hover: #084436;
+  --on-action: #ffffff;
+  --danger: #a3261b;
+  --notice: #f5b700;
+
+  --small: 0.875rem;
+  --body: 1rem;
+  --title: 1.625rem;
+  --radius: 10px;
+
+  color-scheme: light dark;
+  font:
+    400 var(--body) / 1.5 "Atkinson",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #eaf1ee;
+    --ink-soft: #a6b5af;
+    --page: #0f1614;
+    --surface: #18211e;
+    --hover: #22302b;
+    --line: #71827b;
+    --action: #6fd0b3;
+    --action-hover: #93e0c9;
+    --on-action: #06241c;
+    --danger: #ff9d92;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1 {
+  font-size: var(--title);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--body);
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.soft {
+  color: var(--ink-soft);
+  font-size: var(--small);
+}
+
+.code {
+  font-family: "Atkinson Mono", ui-monospace, monospace;
+  font-size: var(--small);
+}
+
+/* The banded leg of Aedes aegypti: the line that joins the steps of a trace. */
+.band {
+  width: 6px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    var(--ink) 0 14px,
+    var(--surface) 14px 20px
+  );
+}
+
+/* Forms */
+
+.stack {
+  display: grid;
+  gap: 20px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+input[inputmode="numeric"] {
+  font-family: "Atkinson Mono", ui-monospace, monospace;
+  letter-spacing: 0.2em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  min-height: 48px;
+  padding: 0 20px;
+  font-weight: 700;
+  color: var(--on-action);
+  background: var(--action);
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.primary:hover {
+  background: var(--action-hover);
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.quiet {
+  min-height: 40px;
+  padding: 0 12px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.quiet:hover {
+  background: var(--hover);
+}
+
+/* Reserves its line, so the form does not jump when a message appears. */
+.message {
+  min-height: 1.5rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Before entering */
+
+.entry {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 360px);
+  gap: 32px;
+  align-content: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+
+.qr {
+  width: 208px;
+  padding: 12px;
+  background: #ffffff;
+  border-radius: var(--radius);
+}
+
+.qr path {
+  fill: #12201c;
+}
+
+.secret {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Inside */
+
+.bar {
+  background: var(--surface);
+}
+
+.bar > div,
+main.page {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.bar > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+}
+
+.bar .actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bar .quiet:last-child {
+  margin-right: -12px;
+}
+
+main.page {
+  display: grid;
+  gap: 24px;
+  padding-block: 40px;
+}
+
+.rows {
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 20px;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+button.row:hover {
+  background: var(--hover);
+}
+
+button.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.empty {
+  padding: 20px;
+}
+
+.waiting {
+  height: 1rem;
+  width: 40%;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+@media (max-width: 480px) {
+  .entry {
+    gap: 20px;
+    padding: 20px;
+  }
+
+  .bar > div,
+  main.page {
+    padding-inline: 20px;
+  }
+}
