@@ -50,6 +50,7 @@ enum View {
     Loading,
     Connect(u32),
     Empty,
+    Outdated,
     Home(Box<Today>),
     Visit { stop: Stop, working: bool },
     Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
@@ -67,6 +68,8 @@ struct Shared {
     problem: RwSignal<&'static str>,
     busy: RwSignal<bool>,
     on_map: RwSignal<bool>,
+    /// The next version travels, and the work goes on.
+    downloading: RwSignal<bool>,
     /// Where the person is and when it was known, to put the closest point first.
     here: RwSignal<Option<(Location, f64)>>,
 }
@@ -143,6 +146,22 @@ impl Shared {
         }
     }
 
+    /// Apart from `run`, because it takes minutes and nobody has to wait for it.
+    fn download_app(self) {
+        if self.downloading.get_untracked() {
+            return;
+        }
+        self.downloading.set(true);
+        self.problem.set("");
+        spawn_local(async move {
+            if let Err(code) = call::<()>("download_app", &json!(null)).await {
+                self.problem.set(explain(&code));
+            }
+            self.reload().await;
+            self.downloading.set(false);
+        });
+    }
+
     fn start_workday(self) {
         self.run(async { call("start_workday", &json!({ "today": dates::today() })).await });
     }
@@ -156,6 +175,7 @@ pub fn Field() -> impl IntoView {
         problem: RwSignal::new(""),
         busy: RwSignal::new(false),
         on_map: RwSignal::new(false),
+        downloading: RwSignal::new(false),
         here: RwSignal::new(None),
     };
     provide_context(shared);
@@ -180,6 +200,7 @@ pub fn Field() -> impl IntoView {
         (None, _) => View::Loading,
         (Some(Phone::Disconnected { waiting }), _) => View::Connect(waiting),
         (Some(Phone::Empty), _) => View::Empty,
+        (Some(Phone::Outdated), _) => View::Outdated,
         (Some(Phone::Ready(today)), Screen::Home) => View::Home(today),
         (Some(Phone::Ready(today)), Screen::Visit(stop)) => {
             View::Visit { stop, working: today.workday_started_at.is_some() }
@@ -195,13 +216,21 @@ pub fn Field() -> impl IntoView {
                 + today.releases.iter().filter(|s| s.done.is_none()).count(),
         },
     });
-    move || match shown.get() {
+    move || {
+        match shown.get() {
         View::Loading => view! { <main class="phone"><Problem /></main> }.into_any(),
         View::Connect(waiting) => view! { <Connect waiting /> }.into_any(),
         View::Empty => view! {
             <main class="phone">
                 <h1>{t!("Descargando tus visitas")}</h1>
                 <p>{t!("Necesita internet solo esta vez.")}</p>
+            </main>
+        }
+        .into_any(),
+        View::Outdated => view! {
+            <main class="phone">
+                <h1>{t!("Esta app es muy antigua")}</h1>
+                <p>{t!("No entiende tu plan. Pide a quien administra tu organización que instale la versión nueva.")}</p>
             </main>
         }
         .into_any(),
@@ -212,6 +241,7 @@ pub fn Field() -> impl IntoView {
         View::Fuel => view! { <Refuel /> }.into_any(),
         View::Sign(paper) => view! { <Sign paper /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
+    }
     }
 }
 

@@ -1797,3 +1797,6 @@ Elegir archivo APK = Choose APK file
 Son demasiados renglones para un archivo. Elige menos días. = Too many rows for one file. Choose fewer days.
 lote = lot
 Se asignaron {}. = {} assigned.
+Esta app es muy antigua = This app is too old
+No entiende tu plan. Pide a quien administra tu organización que instale la versión nueva. = It does not understand your plan. Ask whoever manages your organization to install the new version.
+Tu plan no se actualiza porque esta app es antigua. Instala la versión nueva. = Your plan is not updating because this app is old. Install the new version.

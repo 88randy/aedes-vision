@@ -84,7 +84,7 @@ impl<R: Remote> Field<R> {
         let store = self.store();
         let Some(session) = store.session().map_err(Problem::from)? else { return Ok(None) };
         let Some(versions) = store.versions().map_err(Problem::from)? else { return Ok(None) };
-        let is_waiting = store.unsent().map_err(Problem::from)? > 0;
+        let is_waiting = store.count(session.owner, "waiting").map_err(Problem::from)? > 0;
         if open_workday(&store, session.owner, now)?.is_some()
             || (by_itself && (is_waiting || versions.has.problem.is_some()))
         {

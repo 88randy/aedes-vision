@@ -58,6 +58,8 @@ pub struct Field<R> {
     news: (Mutex<bool>, Condvar),
     /// Whether the phone is really recording the route.
     recording: AtomicBool,
+    /// The last plan was written for a newer app.
+    outdated: AtomicBool,
 }
 
 impl From<StoreError> for Problem {
@@ -125,6 +127,7 @@ impl<R: Remote> Field<R> {
             sending: Mutex::new(()),
             news: Default::default(),
             recording: AtomicBool::new(false),
+            outdated: AtomicBool::new(false),
         })
     }
 
@@ -225,7 +228,9 @@ impl<R: Remote> Field<R> {
         let Some(session) = store.session().map_err(Problem::from)? else {
             return Ok(Phone::Disconnected { waiting: store.unsent().map_err(Problem::from)? });
         };
-        let Some(snapshot) = store.snapshot().map_err(Problem::from)? else { return Ok(Phone::Empty) };
+        let Some(snapshot) = store.snapshot().map_err(Problem::from)? else {
+            return Ok(if self.outdated.load(Ordering::SeqCst) { Phone::Outdated } else { Phone::Empty });
+        };
         let workday = open_workday(&store, session.owner, now)?;
         let route = route_workday(&store, now)?.map(|_| match self.recording.load(Ordering::SeqCst) {
             true => Route::Recording,
@@ -245,6 +250,7 @@ impl<R: Remote> Field<R> {
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
             route,
             update: self.next_app(&store)?,
+            is_outdated: self.outdated.load(Ordering::SeqCst),
             workday_started_at: workday.map(|w| w.started_at),
             organization: snapshot.organization,
             region: snapshot.region,
@@ -462,10 +468,26 @@ impl<R: Remote> Field<R> {
             let report = self.remote.sync(&session, &outgoing.batch).map_err(|e| self.failed(&session, e))?;
             self.store().answered(&outgoing, &report.rejected).map_err(Problem::from)?;
         }
-        let snapshot = self.remote.snapshot(&session).map_err(|e| self.failed(&session, e))?;
+        let known = self.store().plan_hash().map_err(Problem::from)?;
+        let text = self.remote.snapshot(&session, known.as_deref()).map_err(|e| self.failed(&session, e))?;
+        let new: Option<(Snapshot, &str)> = match &text {
+            Some(text) => {
+                let new = serde_json::from_str(text);
+                self.outdated.store(new.is_err(), Ordering::SeqCst);
+                Some((new.map_err(|_| "outdated")?, text))
+            }
+            None => {
+                self.outdated.store(false, Ordering::SeqCst);
+                None
+            }
+        };
         let store = self.store();
         if store.session().map_err(Problem::from)?.as_ref() == Some(&session) {
-            store.save_snapshot(&snapshot).map_err(Problem::from)?;
+            if let Some((snapshot, text)) = &new {
+                store.save_snapshot(text).map_err(Problem::from)?;
+                store.forget_voided(&snapshot.voided).map_err(Problem::from)?;
+            }
+            let Some(snapshot) = store.snapshot().map_err(Problem::from)? else { return Ok(()) };
             if let Some(workday) = &snapshot.open_workday
                 && open_workday(&store, session.owner, OffsetDateTime::now_utc())?.is_none()
             {

@@ -3,10 +3,7 @@
 use aedes_domain::phone::NextApp;
 use leptos::prelude::*;
 
-use super::{
-    bridge::{self, call},
-    shared,
-};
+use super::{bridge, shared};
 use crate::{measures::megabytes, words::t};
 
 /// Whether it goes before the next workday. After a problem it does not, because the work comes first.
@@ -19,7 +16,6 @@ pub fn NextVersion(next: NextApp) -> impl IntoView {
     let shared = shared();
     let first = is_first(Some(&next));
     let install = move |_| shared.run(bridge::install());
-    let download = move |_| shared.run(async { call("download_app", &()).await });
     let (title, about) = match (next.is_ready, first) {
         (true, true) => (t!("Actualiza para empezar"), t!("Tarda un minuto. Tus registros se conservan.")),
         (true, false) => (t!("Hay una versión nueva lista"), t!("Tarda un minuto. Tus registros se conservan.")),
@@ -38,8 +34,8 @@ pub fn NextVersion(next: NextApp) -> impl IntoView {
                     view! { <button class="secondary" disabled=shared.busy on:click=install>{t!("Actualizar")}</button> }.into_any()
                 }
                 _ => view! {
-                    <button class="secondary" disabled=shared.busy on:click=download>
-                        {move || if shared.busy.get() { t!("Descargando…").to_owned() } else { t!("Descargar ahora, {size}") }}
+                    <button class="secondary" disabled=shared.downloading on:click=move |_| shared.download_app()>
+                        {move || if shared.downloading.get() { t!("Descargando…").to_owned() } else { t!("Descargar ahora, {size}") }}
                     </button>
                 }
                 .into_any(),

@@ -8,7 +8,10 @@ use aedes_domain::{
     field::{BatchReport, Device, LocationMode, NewDeviceCode, Snapshot},
     points::AssignmentsSaved,
 };
-use axum::http::StatusCode;
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
 use common::{Client, admin, blocked, connect, field_person};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -284,4 +287,22 @@ async fn two_equal_requests_at_once_save_once(pool: PgPool) {
         assert_eq!(reply.read::<BatchReport>().rejected.len(), 0);
     }
     assert_eq!(total(&pool, "visit").await, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_plan_is_sent_again_only_when_it_changed(pool: PgPool) {
+    let mut s = setup(&pool, "norte", "visits").await;
+    let tag = s.phone.get("/api/field/snapshot").await.tag.unwrap();
+    let ask = |tag: &str| Request::get("/api/field/snapshot").header("if-none-match", tag);
+    assert_eq!(s.phone.send(ask(&tag), Body::empty()).await.status, StatusCode::NOT_MODIFIED);
+    let day = Uuid::now_v7();
+    let visit = s.visit(day, "B-1");
+    let id: Uuid = serde_json::from_value(visit["id"].clone()).unwrap();
+    assert!(s.sync(batch(vec![workday(day)], vec![visit], vec![])).await.is_empty());
+    let changed = s.phone.send(ask(&tag), Body::empty()).await;
+    assert_ne!(changed.tag.as_ref(), Some(&tag));
+    assert!(changed.read::<Snapshot>().voided.is_empty());
+
+    s.boss.post(&format!("/api/visits/{id}/void"), json!({ "reason": "Otra casa" })).await.read::<()>();
+    assert_eq!(s.phone.get("/api/field/snapshot").await.read::<Snapshot>().voided, [id]);
 }

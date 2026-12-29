@@ -151,6 +151,9 @@ pub struct Snapshot {
     pub supplies: Vec<FieldSupply>,
     #[serde(default)]
     pub region: Region,
+    /// Recent visits, releases and fuel of this person that no longer count.
+    #[serde(default)]
+    pub voided: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

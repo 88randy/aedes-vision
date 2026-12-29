@@ -15,6 +15,7 @@ use aedes_domain::{
     releases::Skip,
     signatures::{Drawing, Paper, PaperContent, Side},
 };
+use sha2::{Digest, Sha256};
 use time::macros::{date, datetime};
 
 use super::*;
@@ -42,6 +43,11 @@ struct Fake {
     lots: Mutex<Vec<FieldLot>>,
     next_app: Mutex<Option<AppUpdate>>,
     reports: Mutex<Vec<AppReport>>,
+    voided: Mutex<Vec<Uuid>>,
+    /// One that this version of the app does not know.
+    new_language: Mutex<Option<Value>>,
+    /// Whether each plan was sent whole.
+    answered: Mutex<Vec<bool>>,
     /// Runs while the batch travels.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -63,8 +69,9 @@ impl Remote for Arc<Fake> {
         self.answer(Connected { token: "t".into(), person_id: *self.person.lock().unwrap() })
     }
 
-    fn snapshot(&self, _: &Session) -> std::result::Result<Snapshot, RemoteError> {
-        self.answer(Snapshot {
+    fn snapshot(&self, _: &Session, known: Option<&str>) -> std::result::Result<Option<String>, RemoteError> {
+        let plan = Snapshot {
+            voided: self.voided.lock().unwrap().clone(),
             organization: "Norte".into(),
             region: Region::default(),
             person_name: "Leo".into(),
@@ -78,7 +85,15 @@ impl Remote for Arc<Fake> {
             motorcycles: self.motorcycles.clone(),
             papers: self.papers.lock().unwrap().clone(),
             supplies: self.supplies.clone(),
-        })
+        };
+        let mut plan = serde_json::to_value(plan).unwrap();
+        if let Some(language) = self.new_language.lock().unwrap().as_ref() {
+            plan["region"]["language"] = language.clone();
+        }
+        let text = plan.to_string();
+        let is_known = known == Some(remote::hex(&Sha256::digest(&text)).as_str());
+        self.answered.lock().unwrap().push(!is_known);
+        self.answer((!is_known).then_some(text))
     }
 
     fn sync(&self, _: &Session, batch: &Batch) -> std::result::Result<BatchReport, RemoteError> {
@@ -730,4 +745,104 @@ fn only_the_announced_file_is_kept() {
     remote.app(&session, &next, &to).unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), b"app");
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn what_was_voided_on_the_web_can_be_done_again() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    let id = s.today().stops.iter().find_map(|stop| stop.done.as_ref()?.visit).unwrap();
+    *s.server.voided.lock().unwrap() = vec![id];
+    *s.server.offline.lock().unwrap() = true;
+    let _ = s.field.sync();
+    assert_eq!(s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW), Err("bag_used".into()));
+    *s.server.offline.lock().unwrap() = false;
+    s.field.sync().unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+}
+
+#[test]
+fn a_clock_moved_back_does_not_stop_the_next_workday() {
+    let s = setup();
+    // Ids carry the clock, so the earlier workday looks like the last one.
+    let ahead = WorkdayRecord {
+        id: Uuid::from_u128(u128::MAX),
+        started_at: NOW - Duration::hours(20),
+        ended_at: Some(NOW - Duration::hours(12)),
+    };
+    let owner = *s.server.person.lock().unwrap();
+    s.field.store().save_workday(owner, TODAY, &ahead).unwrap();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    assert_eq!(s.today().workday_started_at, Some(NOW));
+    let again = Field::open(&s.path, &[7; 32], s.server.clone()).unwrap();
+    let Phone::Ready(today) = again.phone(TODAY, NOW).unwrap() else { panic!("not ready") };
+    assert_eq!(today.workday_started_at, Some(NOW), "also after opening the app again");
+}
+
+#[test]
+fn a_plan_for_a_newer_app_is_told_and_the_old_one_stays() {
+    let s = setup();
+    let before = s.today();
+    assert!(!before.is_outdated);
+    *s.server.new_language.lock().unwrap() = Some("quechua".into());
+    assert_eq!(s.field.sync(), Err("outdated".into()));
+    let now = s.today();
+    assert!(now.is_outdated);
+    assert_eq!(now.stops, before.stops);
+    *s.server.new_language.lock().unwrap() = None;
+    s.field.sync().unwrap();
+    assert!(!s.today().is_outdated);
+}
+
+#[test]
+fn the_same_plan_is_downloaded_once() {
+    let s = setup();
+    s.server.answered.lock().unwrap().clear();
+    s.field.sync().unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(*s.server.answered.lock().unwrap(), [false, false]);
+    s.server.voided.lock().unwrap().push(Uuid::now_v7());
+    s.field.sync().unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(*s.server.answered.lock().unwrap(), [false, false, true, false]);
+}
+
+#[test]
+fn what_someone_else_left_unsent_does_not_stop_the_new_version() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.end_workday(NOW).unwrap();
+    *s.server.person.lock().unwrap() = Uuid::now_v7();
+    s.field.connect(&pairing()).unwrap();
+    s.field.sync().unwrap();
+    *s.server.next_app.lock().unwrap() = Some(version(2));
+    s.field.check_app("1.0.0", 1).unwrap();
+    s.field.download_app(true).unwrap();
+    assert!(s.field.app_to_install(true, NOW).unwrap().is_some());
+}
+
+#[test]
+fn the_plan_travels_with_its_hash() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let plan = r#"{"organization":"Norte"}"#;
+    let tag = format!("\"{}\"", remote::hex(&Sha256::digest(plan)));
+    let answer = move |headers: axum::http::HeaderMap| async move {
+        match headers.get("if-none-match").is_some_and(|known| known.as_bytes() == tag.as_bytes()) {
+            true => (axum::http::StatusCode::NOT_MODIFIED, ""),
+            false => (axum::http::StatusCode::OK, plan),
+        }
+    };
+    let app = axum::Router::new()
+        .route("/api/field/snapshot", axum::routing::get(answer))
+        .route("/wifi/api/field/snapshot", axum::routing::get(async || "<html>"));
+    runtime.spawn(async move { axum::serve(listener, app).await });
+    let (remote, session) = (Http::default(), Session { server, token: String::new(), owner: Uuid::nil() });
+    let hash = remote::hex(&Sha256::digest(plan));
+    assert_eq!(remote.snapshot(&session, None), Ok(Some(plan.to_owned())));
+    assert_eq!(remote.snapshot(&session, Some(&hash)), Ok(None));
+    let wifi = Session { server: format!("{}/wifi", session.server), ..session };
+    assert_eq!(remote.snapshot(&wifi, None), Err(RemoteError::Offline), "a page of a public network is not a plan");
 }

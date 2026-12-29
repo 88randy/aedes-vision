@@ -114,6 +114,15 @@ pub fn Home(today: Today) -> impl IntoView {
                 </span>
             </header>
             {route}
+            {today
+                .is_outdated
+                .then(|| {
+                    view! {
+                        <p class="problem">
+                            {t!("Tu plan no se actualiza porque esta app es antigua. Instala la versión nueva.")}
+                        </p>
+                    }
+                })}
             {next.map(|next| view! { <NextVersion next /> })}
             <ToSign papers=today.papers />
             <section class="day">

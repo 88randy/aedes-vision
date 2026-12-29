@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -112,12 +113,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             cancel.cancel()
         }, LOCATE_LIMIT_MS)
         try {
-            LocationManagerCompat.getCurrentLocation(
-                manager,
-                provider,
-                cancel,
-                ContextCompat.getMainExecutor(activity),
-            ) { answer(it) }
+            val executor = ContextCompat.getMainExecutor(activity)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // The usual quality may be off by a street, and the visit would look far from its point.
+                val best = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+                manager.getCurrentLocation(provider, best, cancel, executor) { answer(it) }
+            } else {
+                LocationManagerCompat.getCurrentLocation(manager, provider, cancel, executor) { answer(it) }
+            }
         } catch (_: SecurityException) {
             answer(null)
         }
@@ -198,7 +201,16 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         untilLeft = invoke
     }
 
+    /** Whether the person is looking at the app. */
+    @Volatile
+    private var isSeen = true
+
+    override fun onRestart(activity: AppCompatActivity) {
+        isSeen = true
+    }
+
     override fun onStop(activity: AppCompatActivity) {
+        isSeen = false
         untilLeft?.resolve()
         untilLeft = null
     }
@@ -207,7 +219,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun install(invoke: Invoke) {
         val args = invoke.parseArgs(InstallArgs::class.java)
-        Thread { Installer(activity).install(File(args.path), args.ask) { invoke.resolve(JSObject().put("problem", it)) } }.start()
+        Thread { Installer(activity) { isSeen }.install(File(args.path), args.ask) { invoke.resolve(JSObject().put("problem", it)) } }.start()
     }
 }
 
@@ -241,10 +253,15 @@ private object Secret {
 
     fun read(context: Context): String {
         val saved = context.getSharedPreferences("secret", Context.MODE_PRIVATE)
-        val sealed = saved.getString(NAME, null) ?: return create(context)
+        val sealed = saved.getString(NAME, null)
+        if (sealed == null) {
+            // A new key would leave the records of the old one closed for good.
+            check(!File(context.dataDir, "field.db").exists()) { "the key is gone" }
+            return create(context)
+        }
         val bytes = Base64.decode(sealed, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, master(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
+        cipher.init(Cipher.DECRYPT_MODE, checkNotNull(existing()) { "the key is gone" }, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
         return encode(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES))
     }
 
@@ -258,9 +275,10 @@ private object Secret {
         return encode(key)
     }
 
+    private fun existing() = KeyStore.getInstance(STORE).apply { load(null) }.getKey(NAME, null) as? SecretKey
+
     private fun master(): SecretKey {
-        val store = KeyStore.getInstance(STORE).apply { load(null) }
-        (store.getKey(NAME, null) as? SecretKey)?.let { return it }
+        existing()?.let { return it }
         val purposes = KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         val spec = KeyGenParameterSpec.Builder(NAME, purposes)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
