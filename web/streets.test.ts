@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { orNotFound, WholeSource } from "./streets";
+import { streets } from "../e2e/streets";
+import { covers, orNotFound, WholeSource } from "./streets";
 
 const fetched = spyOn(globalThis, "fetch");
 afterEach(() => fetched.mockReset());
@@ -39,4 +40,19 @@ test("a place without streets is not found, so the map shows it from farther awa
     orNotFound(async () => ({ data: new Uint8Array(size) }))(...asked);
   expect(load(0)).rejects.toMatchObject({ status: 404 });
   expect((await load(3)).data).toHaveLength(3);
+});
+
+test("a phone notices that its streets do not reach all its points", async () => {
+  const file = streets(4.65, -74.08);
+  const map = async (offset: number, length: number) =>
+    file.slice(offset, offset + length).buffer;
+  Object.assign(globalThis, { window: { aedes: { map } } });
+  expect(await covers([[-74.08, 4.65]])).toBe(true);
+  expect(
+    await covers([
+      [-74.08, 4.65],
+      [-99.17, 19.41],
+    ]),
+  ).toBe(false);
+  Reflect.deleteProperty(globalThis, "window");
 });

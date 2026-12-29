@@ -95,6 +95,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewPoint
     let ids = insert(&mut tx, &member, new.center_id, &[point]).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "point_created").await?;
     tx.commit().await?;
+    app.look_at_streets();
     ids.first().copied().map(Json).ok_or(ApiError::Internal("point not created"))
 }
 
@@ -187,6 +188,7 @@ async fn import(
         insert(&mut tx, &member, request.center_id, &points).await?;
         db::audit(&mut tx, Some(member.organization), member.user, "points_imported").await?;
         tx.commit().await?;
+        app.look_at_streets();
     }
     Ok(Json(ImportReport { problems, saved }))
 }

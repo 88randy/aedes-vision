@@ -29,6 +29,8 @@ use draft::{Drafting, new_item, saved_item};
 use panel::Side;
 use toolbar::{Shortcuts, Status, Toolbar};
 
+use crate::streets::StreetsNotice;
+
 pub use import::ImportQuadrants;
 pub use quadrants::Quadrants;
 
@@ -398,6 +400,7 @@ pub fn MapEditor() -> impl IntoView {
             </div>
         </header>
         {move || remote.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
+        <StreetsNotice after=Signal::derive(move || drop(remote.value())) />
         <div class="editor">
             <Side />
             <section class="stage" aria-label=t!("Mapa del editor")>

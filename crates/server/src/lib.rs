@@ -20,7 +20,6 @@ mod inventory;
 mod lab;
 mod labels;
 mod links;
-pub mod map_areas;
 mod motorcycles;
 mod organizations;
 mod people;
@@ -33,13 +32,14 @@ mod results;
 mod reviews;
 mod sheet;
 mod signatures;
+pub mod streets;
 mod territory;
 mod traps;
 pub mod weather;
 pub mod web;
 mod wolbachia;
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use axum::{
     Router,
@@ -55,6 +55,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
 use photos::Photos;
+use streets::Streets;
 use weather::Service;
 use web::Web;
 
@@ -66,6 +67,7 @@ pub struct App {
     behind_proxy: bool,
     photos: Photos,
     weather: Option<Service>,
+    streets: Option<Arc<Streets>>,
 }
 
 impl App {
@@ -77,11 +79,23 @@ impl App {
             behind_proxy,
             photos,
             weather: None,
+            streets: None,
         }
     }
 
     pub fn with_weather(self, weather: Option<Service>) -> Self {
         Self { weather, ..self }
+    }
+
+    pub fn with_streets(self, streets: Option<Streets>) -> Self {
+        Self { streets: streets.map(Arc::new), ..self }
+    }
+
+    /// After saving a place, because it can be where there are no streets yet.
+    fn look_at_streets(&self) {
+        if let Some(streets) = &self.streets {
+            streets.look();
+        }
     }
 }
 
@@ -110,6 +124,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(signatures::routes())
         .merge(wolbachia::routes())
         .merge(weather::routes())
+        .merge(streets::routes())
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(territory::routes())

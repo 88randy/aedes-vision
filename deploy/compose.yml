@@ -7,7 +7,8 @@ services:
     image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
     restart: unless-stopped
     env_file: [{ path: server.env, format: raw }]
-    volumes: ["./files:/files:ro"]
+    # The streets around each center, which it downloads by itself.
+    volumes: ["map:/files"]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -24,15 +25,6 @@ services:
     command: migrate
     read_only: true
     cap_drop: [ALL]
-
-  map-areas:
-    extends: { file: map.yml, service: map-areas }
-    image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
-    env_file: [{ path: owner.env, format: raw }]
-
-  map:
-    extends: { file: map.yml, service: map }
-    depends_on: { map-areas: { condition: service_completed_successfully } }
 
   # Our own copy of Open-Meteo: free for any use, and it reads the public weather files. Only the server sees it.
   weather:
@@ -65,5 +57,6 @@ networks:
     enable_ipv6: ${IPV6:-true}
 
 volumes:
+  map:
   certificates:
   weather:

@@ -37,15 +37,15 @@ pub fn load(directory: &Path) -> io::Result<Web> {
     Ok(Web { router, script_hashes })
 }
 
-/// What the person who operates the server leaves for everyone: the street map and the phone application.
-/// Both are optional, so a missing file is an answer and not an error.
+/// The street map, for everyone. It is optional, so a missing file is an answer and not an error.
+/// The rest of the directory is how the server makes it.
 pub fn files(directory: &Path) -> Router {
     let missing = || async { StatusCode::NO_CONTENT };
     let files = ServeDir::new(directory)
         .append_index_html_on_directories(false)
         .fallback(axum::handler::HandlerWithoutStateExt::into_service(missing));
     Router::new()
-        .fallback_service(files)
+        .route_service("/map.pmtiles", files)
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")))
 }
 

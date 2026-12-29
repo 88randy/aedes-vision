@@ -20,6 +20,9 @@ pub fn PointMap(
     #[prop(into)] marks: Signal<Vec<Mark>>,
     pick: Callback<String>,
     #[prop(optional)] place: bool,
+    /// Some mark has no streets in the file of the phone.
+    #[prop(optional, into)]
+    uncovered: Option<Callback<()>>,
 ) -> impl IntoView {
     let json = Memo::new(move |_| serde_json::to_string(&marks.get()).unwrap_or_else(|_| "[]".to_owned()));
     let heard = move |event: web_sys::Event| {
@@ -34,6 +37,11 @@ pub fn PointMap(
             place=place
             prop:points=move || json.get()
             on:pick=heard
+            on:uncovered=move |_: web_sys::Event| {
+                if let Some(uncovered) = uncovered {
+                    uncovered.run(());
+                }
+            }
         ></point-map>
     }
 }

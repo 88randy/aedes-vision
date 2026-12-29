@@ -310,6 +310,8 @@ fn Tasks(
 fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
     let has_streets = RwSignal::new(None::<bool>);
     let downloading = RwSignal::new(false);
+    // After downloading, what is missing is missing on the server too.
+    let is_new = StoredValue::new(false);
     let problem = RwSignal::new("");
     spawn_local(async move {
         has_streets.try_set(Some(call("has_map", &json!(null)).await.unwrap_or(false)));
@@ -322,18 +324,26 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
             // The person may have left this screen; the download still counts.
             downloading.try_set(false);
             match result {
-                Ok(()) => drop(has_streets.try_set(Some(true))),
+                Ok(()) => {
+                    is_new.try_set_value(true);
+                    has_streets.try_set(Some(true));
+                }
                 Err(code) => drop(problem.try_set(explain(&code))),
             }
         });
     };
+    let uncovered = Callback::new(move |()| {
+        if !is_new.get_value() {
+            has_streets.set(Some(false));
+        }
+    });
     let marks = Signal::stored(marks);
     move || {
         has_streets
             .get()
             .map(|has_streets| {
                 view! {
-                    <PointMap marks pick />
+                    <PointMap marks pick uncovered />
                     {(!has_streets)
                         .then(|| {
                             view! {

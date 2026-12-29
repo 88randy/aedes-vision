@@ -12,6 +12,7 @@ use crate::{
     organization::ZoneOptions,
     parts::{Check, DaysChoice, Form, Nothing, Panel, Sending, TextField, work},
     region::zone_name,
+    streets::StreetsNotice,
 };
 
 #[component]
@@ -24,6 +25,7 @@ pub fn Centers() -> impl IntoView {
             <h1>{t!("Centros")}</h1>
             <button class="primary" on:click=move |_| open.set(Some(None))>{t!("Agregar centro")}</button>
         </header>
+        <StreetsNotice after=Signal::derive(move || drop(work.centers.value())) />
         {work.centers.show(move |centers| {
             if centers.is_empty() {
                 return view! { <Nothing text=t!("Agrega el primer centro para empezar.") /> }.into_any();

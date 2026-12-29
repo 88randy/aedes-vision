@@ -4,6 +4,7 @@ import type {
   LayerSpecification,
   Map as MapLibre,
   SourceSpecification,
+  VectorTileSource,
 } from "maplibre-gl";
 import { layers, streets } from "./streets";
 import { say } from "./words";
@@ -29,6 +30,15 @@ export async function open(
   if (!host.isConnected) return;
   const color: Color = (name) =>
     getComputedStyle(host).getPropertyValue(name).trim();
+  const below = () =>
+    layers({
+      street: color("--surface"),
+      water: color("--water"),
+      park: color("--park"),
+      building: color("--building"),
+      text: color("--ink-soft"),
+      page: color("--hover"),
+    });
   let map: MapLibre;
   try {
     map = new library.Map({
@@ -59,16 +69,7 @@ export async function open(
             type: "background",
             paint: { "background-color": color("--hover") },
           },
-          ...(base
-            ? layers({
-                street: color("--surface"),
-                water: color("--water"),
-                park: color("--park"),
-                building: color("--building"),
-                text: color("--ink-soft"),
-                page: color("--hover"),
-              })
-            : []),
+          ...(base ? below() : []),
           ...own(color),
         ],
       },
@@ -80,6 +81,19 @@ export async function open(
     return;
   }
   map.touchZoomRotate.disableRotation();
+  // The server has other streets now.
+  const again = async () => {
+    const found = await streets(library.addProtocol);
+    if (!found?.tiles || !host.isConnected) return;
+    const known = map.getSource<VectorTileSource>("streets");
+    if (known) return known.setTiles(found.tiles);
+    map.addSource("streets", found);
+    const above = map.getStyle().layers[1]?.id;
+    for (const layer of below()) map.addLayer(layer, above);
+    map.addControl(new library.AttributionControl({ compact: false }));
+  };
+  window.addEventListener("streets", again);
+  map.on("remove", () => window.removeEventListener("streets", again));
   map.addControl(
     new library.NavigationControl({ showCompass: false }),
     "top-right",

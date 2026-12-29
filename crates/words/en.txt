@@ -1800,3 +1800,6 @@ Se asignaron {}. = {} assigned.
 Esta app es muy antigua = This app is too old
 No entiende tu plan. Pide a quien administra tu organización que instale la versión nueva. = It does not understand your plan. Ask whoever manages your organization to install the new version.
 Tu plan no se actualiza porque esta app es antigua. Instala la versión nueva. = Your plan is not updating because this app is old. Install the new version.
+Descargando las calles de tu zona. Puedes seguir trabajando. = Downloading the streets of your area. You can keep working.
+No se pudieron descargar las calles de tu zona. = The streets of your area could not be downloaded.
+Las calles ya están en el mapa = The streets are on the map

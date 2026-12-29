@@ -12,6 +12,7 @@ use crate::{
     measures::{count, number},
     parts::{CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, TextField, matches, remote, work},
     spreadsheet::{self, Row},
+    streets::StreetsNotice,
 };
 
 /// Rows on screen. Searching is faster than scrolling through more.
@@ -46,6 +47,7 @@ pub fn Points() -> impl IntoView {
             <h1>{t!("Puntos")}</h1>
             <div class="actions"><CenterChoice />{actions}</div>
         </header>
+        <StreetsNotice after=Signal::derive(move || drop(points.value())) />
         <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") bind:value=search />
         {points.show(move |points| {
             if points.is_empty() {
