@@ -127,6 +127,12 @@ impl<T: Clone + Send + Sync> Remote<T> {
         self.data.get().and_then(Result::ok)
     }
 
+    /// The data for a form that opens over it. It waits for the first answer and follows no other,
+    /// because the form would start again and lose what the person already wrote.
+    pub fn for_form(self) -> Option<T> {
+        self.data.get_untracked().and_then(Result::ok).or_else(|| self.value())
+    }
+
     /// Whether there is an answer, good or bad.
     pub fn is_known(self) -> bool {
         self.data.with(Option::is_some)

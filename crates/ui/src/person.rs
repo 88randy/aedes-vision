@@ -60,7 +60,7 @@ pub fn PersonPage() -> impl IntoView {
             })}
         {move || {
             open.get()?;
-            record.value().map(|record| view! { <Edit person=record.person done close /> })
+            record.for_form().map(|record| view! { <Edit person=record.person done close /> })
         }}
     }
 }

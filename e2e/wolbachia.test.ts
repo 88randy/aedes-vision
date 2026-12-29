@@ -61,8 +61,24 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
     await panel.getByRole("button", { name: "Agregar muestra" }).click();
     await panel.waitFor({ state: "detached" });
   };
+  // The list can arrive while someone already fills in the next one, and it takes nothing away.
+  await page.getByText("Agrega la primera muestra").waitFor();
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/api/pcr/samples?*", async (route) => {
+    await late;
+    await route.continue();
+  });
   await add("C-1", "40");
-  await add("C-2", "30");
+  await page.getByRole("button", { name: "Agregar muestra" }).click();
+  await panel.getByLabel("Cuadrante", { exact: true }).selectOption("C-2");
+  await panel.getByLabel("Cuántos mosquitos").fill("30");
+  arrive();
+  await page.getByText("W-000001").waitFor();
+  expect(await panel.getByLabel("Cuántos mosquitos").inputValue()).toBe("30");
+  await panel.getByRole("button", { name: "Agregar muestra" }).click();
+  await panel.waitFor({ state: "detached" });
+  await page.unrouteAll({ behavior: "wait" });
   await add("C-3", "10");
 
   await page.getByLabel("Elegir W-000001").check();
