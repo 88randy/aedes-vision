@@ -40,6 +40,9 @@ pub fn explain(code: &str) -> &'static str {
         "belongs_elsewhere" => {
             t!("Esta persona también trabaja en otra organización. Cada quien recupera su propia cuenta.")
         }
+        "developer_account" => t!("Es una cuenta del equipo de desarrollo. Solo se recupera desde el servidor."),
+        "already_developer" => t!("Esta persona ya está en el equipo."),
+        "last_developer" => t!("No puedes quitarte a ti. Pídelo a otra persona del equipo."),
         "last_admin" => t!("Es la única persona que administra. Primero da ese permiso a alguien más."),
         "already_member" => t!("Esta persona ya está en tu organización."),
         "center_required" => t!("Elige al menos un centro."),

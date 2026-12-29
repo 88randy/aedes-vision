@@ -214,7 +214,7 @@ async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<Organi
         "select o.organization_id as id, o.name, m.role::text, o.country, o.time_zone, o.language, o.units, o.currency,
                 o.week_start
          from membership m join organization o using (organization_id)
-         where m.user_id = $1 and m.is_active order by o.name",
+         where m.user_id = $1 and m.is_active and o.suspended_at is null order by o.name",
     )
     .bind(user)
     .fetch_all(conn)
@@ -229,8 +229,8 @@ async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<Organi
 
 /// Describes the person, entering the organization when there is only one.
 pub(crate) async fn describe(conn: &mut PgConnection, session: &Session) -> Result<Me> {
-    let (email, display_name, can_create_organizations): (String, String, bool) =
-        sqlx::query_as("select email, display_name, can_create_organizations from app_user where id = $1")
+    let (email, display_name): (String, String) =
+        sqlx::query_as("select email, display_name from app_user where id = $1")
             .bind(session.user)
             .fetch_one(&mut *conn)
             .await?;
@@ -241,11 +241,19 @@ pub(crate) async fn describe(conn: &mut PgConnection, session: &Session) -> Resu
         second_factor: session.second_factor,
         organizations: Vec::new(),
         active_organization: None,
-        can_create_organizations: false,
+        suspended_organizations: Vec::new(),
+        is_developer: false,
     };
     if session.second_factor == SecondFactor::Done {
-        me.can_create_organizations = can_create_organizations;
-        me.organizations = organizations(conn, session.user).await?;
+        me.is_developer = session.is_developer;
+        me.organizations = organizations(&mut *conn, session.user).await?;
+        me.suspended_organizations = sqlx::query_scalar(
+            "select o.name from membership m join organization o using (organization_id)
+             where m.user_id = $1 and m.is_active and o.suspended_at is not null order by o.name",
+        )
+        .bind(session.user)
+        .fetch_all(&mut *conn)
+        .await?;
         me.active_organization = session.organization.filter(|id| me.organizations.iter().any(|o| o.id == *id));
         if let (None, [only]) = (me.active_organization, me.organizations.as_slice()) {
             activate(conn, session, only.id).await?;

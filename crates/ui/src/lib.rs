@@ -4,6 +4,7 @@ mod api;
 mod board;
 mod centers;
 mod dates;
+mod developer;
 mod entry;
 mod feedback;
 mod field;
@@ -46,6 +47,7 @@ use crate::words::t;
 use aedes_domain::access::{Me, SecondFactor};
 use leptos::{prelude::*, task::spawn_local};
 
+use developer::DeveloperPanel;
 use entry::{ChooseOrganization, SecondStep, SignIn};
 use link::OpenLink;
 use shell::Shell;
@@ -103,6 +105,7 @@ fn Root() -> impl IntoView {
         }
         (_, Some(token)) => view! { <OpenLink state link token /> }.into_any(),
         (State::Out, None) => view! { <SignIn state /> }.into_any(),
+        (State::In(me), None) if developer::is_here(&me) => view! { <DeveloperPanel state me /> }.into_any(),
         (State::In(me), None) if me.active_organization.is_none() => {
             view! { <ChooseOrganization state me /> }.into_any()
         }

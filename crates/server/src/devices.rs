@@ -150,6 +150,7 @@ async fn connect(State(app): State<App>, Json(request): Json<Connect>) -> Result
             .fetch_optional(&app.pool)
             .await?;
     let (device, organization, person_id, user) = found.ok_or(ApiError::InvalidLink)?;
+    check_open(&app, organization).await?;
     let (token, token_hash) = secrets::new_token();
     let mut tx = db::begin(&app.pool, user, Some(organization)).await?;
     let updated = sqlx::query(
@@ -166,6 +167,14 @@ async fn connect(State(app): State<App>, Json(request): Json<Connect>) -> Result
     db::audit(&mut tx, Some(organization), user, "device_connected").await?;
     tx.commit().await?;
     Ok(Json(Connected { token, person_id }))
+}
+
+/// A suspended organization is not a disconnected phone, which would forget its session. It keeps what it has and
+/// sends it when the organization opens again.
+async fn check_open(app: &App, organization: Uuid) -> Result<()> {
+    let is_open: bool =
+        sqlx::query_scalar("select is_organization_open($1)").bind(organization).fetch_one(&app.pool).await?;
+    if is_open { Ok(()) } else { Err(ApiError::Conflict("organization_suspended")) }
 }
 
 /// A connected phone. Everything it sends belongs to its person.
@@ -200,6 +209,7 @@ impl FromRequestParts<App> for FieldDevice {
         .fetch_optional(&app.pool)
         .await?;
         let (id, organization, membership, user, mode) = row.ok_or(ApiError::Unauthenticated)?;
+        check_open(app, organization).await?;
         Ok(Self { id, organization, membership, user, location_mode: location_mode(&mode)? })
     }
 }

@@ -7,6 +7,7 @@ mod board;
 mod centers;
 pub mod cleaning;
 pub mod db;
+pub mod developer;
 mod devices;
 pub mod error;
 mod field;
@@ -84,6 +85,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(auth::routes())
         .merge(centers::routes())
         .merge(organizations::routes())
+        .merge(developer::routes())
         .merge(people::routes())
         .merge(records::routes())
         .merge(links::routes())

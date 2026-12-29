@@ -148,11 +148,14 @@ pub struct NewLink {
 pub enum LinkKind {
     Invitation,
     Recovery,
+    /// Joining the development team, which is no organization.
+    Developer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkDetails {
     pub kind: LinkKind,
+    /// Empty when it is for the development team.
     pub organization: String,
     pub email: String,
     pub display_name: String,

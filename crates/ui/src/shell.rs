@@ -16,6 +16,7 @@ use crate::{
     State, api,
     board::Assignments,
     centers::Centers,
+    developer,
     history::History,
     incidents::{IncidentDetail, Incidents},
     inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage, Warehouses},
@@ -52,18 +53,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     untrack(|| shared.settle());
     let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization);
     let name = active.map(|o| o.name.clone()).unwrap_or_default();
-    let person = me.display_name.clone();
-    let email = me.email.clone();
-    let several = me.organizations.len() > 1 || me.can_create_organizations;
-    let switch = move |_| state.set(State::In(Me { active_organization: None, ..me.clone() }));
-    let leave = move |_| {
-        spawn_local(async move {
-            // Staying signed in after pressing the button would be worse than an extra try.
-            if api::post::<()>("/api/auth/logout", &()).await.is_ok() {
-                state.set(State::Out);
-            }
-        });
-    };
+    let other = me.is_developer.then(|| (developer::HOME, t!("Panel de desarrollo")));
     watch_back();
     // The first page already needs to know what day it is there.
     let is_ready = Memo::new(move |_| shared.centers.is_known());
@@ -76,17 +66,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <strong class="brand"><Logo />{name}</strong>
                     <Palette />
                     <Sections />
-                    <button class="account" popovertarget="account">
-                        <span class="avatar" aria-hidden="true">{initials(&person)}</span>
-                        <span class="two"><span>{person}</span><span class="soft">{role_name(shared.role)}</span></span>
-                    </button>
-                    <div class="account-menu" id="account" popover="auto" on:click=|_| close_menus()>
-                        <p class="soft">{email}</p>
-                        <a href="/cuenta"><Icon path=PERSON />{t!("Mi cuenta")}</a>
-                        {several
-                            .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
-                        <button on:click=leave><Icon path=LEAVE />{t!("Salir")}</button>
-                    </div>
+                    <Account state me role=role_name(shared.role) other />
                 </div>
             </header>
             <main class="page">
@@ -99,6 +79,49 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                 }}
             </main>
         </Router>
+    }
+}
+
+pub fn leave(state: RwSignal<State>) {
+    spawn_local(async move {
+        // Staying signed in after pressing the button would be worse than an extra try.
+        if api::post::<()>("/api/auth/logout", &()).await.is_ok() {
+            state.set(State::Out);
+        }
+    });
+}
+
+/// The name of the person, with what belongs to them behind it.
+#[component]
+pub fn Account(
+    state: RwSignal<State>,
+    me: Me,
+    role: &'static str,
+    /// The way to the other place where the person works. It starts again there.
+    other: Option<(&'static str, &'static str)>,
+) -> impl IntoView {
+    let (person, email) = (me.display_name.clone(), me.email.clone());
+    let several = me.organizations.len() > 1;
+    let has_page = !me.organizations.is_empty();
+    let switch = move |_| state.set(State::In(Me { active_organization: None, ..me.clone() }));
+    let is_away = is_open(&window().location().pathname().unwrap_or_default(), developer::HOME);
+    view! {
+        <button class="account" popovertarget="account">
+            <span class="avatar" aria-hidden="true">{initials(&person)}</span>
+            <span class="two"><span>{person}</span><span class="soft">{role}</span></span>
+        </button>
+        <div class="account-menu" id="account" popover="auto" on:click=|_| close_menus()>
+            <p class="soft">{email}</p>
+            {has_page
+                .then(|| {
+                    let rel = is_away.then_some("external");
+                    view! { <a href="/cuenta" rel=rel><Icon path=PERSON />{t!("Mi cuenta")}</a> }
+                })}
+            {other.map(|(href, name)| view! { <a href=href rel="external"><Icon path=CHANGE />{name}</a> })}
+            {(several && !is_away)
+                .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
+            <button on:click=move |_| leave(state)><Icon path=LEAVE />{t!("Salir")}</button>
+        </div>
     }
 }
 
@@ -118,7 +141,7 @@ fn Screens() -> impl IntoView {
     catch_up();
     view! {
                 <Pages />
-                <Routes fallback=|| view! { <Redirect path="/" /> }>
+                <Routes fallback=|| ()>
                     <Route path=path!("/") view=Start />
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
@@ -176,6 +199,8 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/cuenta") view=AccountPage />
                     <Route path=path!("/organizacion") view=|| view! { <Only roles=ADMINS><OrganizationPage /></Only> } />
                     <Route path=path!("/centros") view=|| view! { <Only roles=ADMINS><Centers /></Only> } />
+                    // Not in the fallback, where the router is still reading what this changes.
+                    <Route path=path!("/*any") view=|| view! { <Redirect path="/" /> } />
                 </Routes>
     }
 }
@@ -306,7 +331,7 @@ pub fn places(role: Role) -> Vec<(&'static str, &'static str, &'static str, &'st
     all
 }
 
-fn is_open(path: &str, page: &str) -> bool {
+pub fn is_open(path: &str, page: &str) -> bool {
     path == page || path.strip_prefix(page).is_some_and(|rest| rest.starts_with('/'))
 }
 
@@ -336,7 +361,7 @@ fn Sections() -> impl IntoView {
 }
 
 /// A menu that opens over the page is done once something in it was chosen.
-fn close_menus() {
+pub fn close_menus() {
     for menu in ["#sections:popover-open", "#account:popover-open"] {
         let menu = document().query_selector(menu).ok().flatten();
         if let Some(menu) = menu.and_then(|menu| menu.dyn_into::<HtmlElement>().ok()) {

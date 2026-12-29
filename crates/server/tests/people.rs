@@ -348,13 +348,23 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let count = json!({ "visit_id": id, "photo_id": id, "marks": [] });
     let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
     let organization_change = json!({ "name": "Norte", "region": Region::default() });
+    let contact = json!({ "email": "x@example.test", "display_name": "X" });
+    let new_client = json!({ "organization": organization_change, "admin": contact });
     let routes = [
         ("POST", "/api/problems/accept".to_owned(), json!({ "visit_id": id, "kind": "far" }), planners),
         ("POST", format!("/api/visits/{id}/void"), json!({ "reason": "Prueba" }), planners),
         ("PUT", "/api/settings".to_owned(), settings, admins),
         ("PUT", "/api/organization".to_owned(), organization_change, admins),
         ("PUT", "/api/organization/logo".to_owned(), json!({}), admins),
-        ("POST", "/api/organizations".to_owned(), json!({ "name": "X", "region": Region::default() }), &[]),
+        ("POST", "/api/developer/organizations".to_owned(), new_client, &[]),
+        ("POST", format!("/api/developer/organizations/{organization}/suspend"), json!({}), &[]),
+        ("POST", format!("/api/developer/organizations/{organization}/resume"), json!({}), &[]),
+        ("POST", format!("/api/developer/organizations/{organization}/admins"), contact.clone(), &[]),
+        ("POST", format!("/api/developer/organizations/{organization}/admins/{id}/recovery"), json!({}), &[]),
+        ("POST", format!("/api/developer/organizations/{organization}/invitations/{id}/cancel"), json!({}), &[]),
+        ("POST", "/api/developer/team".to_owned(), contact, &[]),
+        ("POST", format!("/api/developer/team/{id}/remove"), json!({}), &[]),
+        ("POST", format!("/api/developer/team/invitations/{id}/cancel"), json!({}), &[]),
         ("POST", "/api/lab/bags/B-1/receive".to_owned(), json!({}), counters),
         ("POST", format!("/api/lab/visits/{id}/photos"), json!({}), counters),
         ("POST", format!("/api/lab/visits/{id}/return"), json!({}), counters),

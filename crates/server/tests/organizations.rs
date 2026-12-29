@@ -4,15 +4,14 @@
 mod common;
 
 use aedes_domain::{
-    access::{Center, CenterPlace, Home, Me, Role},
+    access::{Center, CenterPlace, Home, Me},
     board::Board,
     field::Snapshot,
     inventory::Stock,
-    region::{Language, Organization, Progress, Region, Units},
+    region::{Language, Organization, Region, Units},
     results::Settings,
     week::WeekStart,
 };
-use aedes_server::admin;
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -32,37 +31,6 @@ fn colombia() -> Region {
         currency: "COP".into(),
         week_start: WeekStart::Monday,
     }
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn who_operates_the_server_creates_organizations(pool: PgPool) {
-    let (mut first, _) = admin(&pool, "Norte", "jefa@norte.test").await;
-    let (mut second, _) = admin(&pool, "Sur", "jefe@sur.test").await;
-    let new = |name: &str| json!({ "name": name, "region": colombia() });
-    assert!(!second.get("/api/me").await.read::<Me>().can_create_organizations);
-    second.post("/api/organizations", new("Este")).await.fails(StatusCode::FORBIDDEN, "forbidden");
-
-    let me: Me = first.post("/api/organizations", new(" Este ")).await.read();
-    assert!(me.can_create_organizations);
-    let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization).unwrap();
-    assert_eq!((&*active.name, active.role, &active.region), ("Este", Role::Admin, &colombia()));
-    // It starts empty, and the other one keeps its own country.
-    assert!(first.get("/api/centers").await.read::<Vec<Center>>().is_empty());
-    assert_eq!(first.get("/api/organization/progress").await.read::<Progress>(), Progress::default());
-    assert_eq!(me.organizations.iter().find(|o| o.name == "Norte").unwrap().region, Region::default());
-
-    let mut wrong = new("Oeste");
-    wrong["region"]["time_zone"] = json!("America/Narnia");
-    first.post("/api/organizations", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_time_zone");
-    let names: Vec<String> =
-        sqlx::query_scalar("select name from organization order by name").fetch_all(&pool).await.unwrap();
-    assert_eq!(names, ["Este", "Norte", "Sur"], "nothing is left of the wrong one");
-
-    admin::set_operator(&pool, "Jefe@Sur.test", true).await.unwrap();
-    second.post("/api/organizations", new("Oeste")).await.read::<Me>();
-    admin::set_operator(&pool, "jefe@sur.test", false).await.unwrap();
-    second.post("/api/organizations", new("Otra")).await.fails(StatusCode::FORBIDDEN, "forbidden");
-    assert!(admin::set_operator(&pool, "nadie@sur.test", true).await.is_err());
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -193,7 +193,7 @@ fn Invite(everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-fn Link(token: String, text: String) -> impl IntoView {
+pub fn Link(token: String, text: String) -> impl IntoView {
     let copied = RwSignal::new(false);
     // After the # so that it never reaches server logs.
     let url = format!("{}/enlace#{token}", window().location().origin().unwrap_or_default());

@@ -26,7 +26,8 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 - **Quantities** are stored in metric units and hundredths of the currency, and converted when they are shown or written. Changing the units or the country changes no record.
 - **Weeks** start on Sunday in the Americas and on Monday elsewhere until the organization says otherwise. This is an assumption to confirm with each program.
 - **Maps** open where the points are. Without points, at the place of the center, and without one, at the country.
-- Only accounts with that permission create organizations. Who creates one is its first admin. A list of first steps guides admins until there are visits to do.
+- Only the **development team** creates organizations, in its own panel (`/desarrollo`), with an invitation for the first admin. Creating one gives no access to it. The team sees names, counts and admins, never the work inside. It can invite another admin, recover the account of one, and pause an organization: nobody enters and its phones keep what they record until it is resumed. What it does in an organization is in the audit of that organization. Its accounts always use the second factor, and no organization can recover them.
+- A list of first steps guides admins until there are visits to do.
 
 ## Flows
 
@@ -161,7 +162,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`, `developer_invitation`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has at most one ovitrap at a time. The point and the ovitrap have their own QR, and either opens the visit.

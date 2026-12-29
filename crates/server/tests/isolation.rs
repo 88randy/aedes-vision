@@ -223,7 +223,8 @@ async fn organization_tables(pool: &PgPool) -> Vec<String> {
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_table_is_protected_or_known_to_be_global(pool: PgPool) {
     // Adding a table without organization_id has to be a decision, so it is listed here.
-    let global = ["_sqlx_migrations", "app_user", "login_attempt", "session", "user_credential"];
+    let global =
+        ["_sqlx_migrations", "app_user", "developer_invitation", "login_attempt", "session", "user_credential"];
     let unprotected: Vec<String> = sqlx::query_scalar(
         "select relname::text from pg_class c
          where relkind in ('r', 'p') and relnamespace = 'public'::regnamespace
@@ -392,9 +393,14 @@ async fn credentials_and_sessions_belong_to_one_person(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn attempts_of_other_people_are_out_of_reach(pool: PgPool) {
+async fn what_belongs_to_no_organization_is_out_of_reach(pool: PgPool) {
     let mut conn = app(&pool).await;
-    for statement in ["select 1 from login_attempt", "update login_attempt set outcome = 'succeeded'"] {
+    for statement in [
+        "select 1 from login_attempt",
+        "update login_attempt set outcome = 'succeeded'",
+        "select 1 from developer_invitation",
+        "update app_user set can_create_organizations = true",
+    ] {
         let error = sqlx::query(statement).execute(&mut conn).await.unwrap_err();
         assert_eq!(error.as_database_error().unwrap().code().as_deref(), Some("42501"), "{statement}");
     }
