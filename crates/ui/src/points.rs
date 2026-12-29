@@ -86,11 +86,11 @@ pub fn Points() -> impl IntoView {
 #[component]
 pub fn More(total: usize) -> impl IntoView {
     let text = match total {
-        0 => t!("Ningún punto coincide.").to_owned(),
+        0 => return view! { <Nothing text=t!("Ningún punto coincide.") /> }.into_any(),
         n if n > SHOWN => t!("Se muestran {SHOWN} de {}. Busca para encontrar los demás.", number(n)),
         n => count(n, t!("punto"), t!("puntos")),
     };
-    view! { <p class="soft">{text}</p> }
+    view! { <p class="soft">{text}</p> }.into_any()
 }
 
 /// The same for what is not a point, only when something was left out.

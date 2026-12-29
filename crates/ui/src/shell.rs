@@ -40,6 +40,7 @@ use crate::{
     results::Results,
     reviews::{ReviewPage, Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
+    trail::{Step, Trail, watch_names},
     traps::{PaddlesPage, TrapsPage},
     visits::{NextStep, Visits},
     weather::Weather,
@@ -144,7 +145,10 @@ fn catch_up() {
 #[component]
 fn Screens() -> impl IntoView {
     catch_up();
+    watch_names();
+    let role = work().role;
     view! {
+                <Trail home="/" steps=move |path| steps(role, path) />
                 <Pages />
                 <Routes fallback=|| ()>
                     <Route path=path!("/") view=Start />
@@ -335,6 +339,26 @@ pub fn places(role: Role) -> Vec<(&'static str, &'static str, &'static str, &'st
         .collect();
     all.push((PERSON, t!("Mi cuenta"), t!("Mi cuenta"), "/cuenta"));
     all
+}
+
+/// The section and the page of an address. One is enough when both say the same.
+fn steps(role: Role, path: &str) -> Vec<Step> {
+    if path == "/cuenta" {
+        return vec![(t!("Mi cuenta").to_owned(), "/cuenta")];
+    }
+    let mut open = sections().into_iter().filter(|(_, _, roles, _)| roles.contains(&role));
+    let found = open.find_map(|(title, _, _, pages)| {
+        let page = pages.iter().copied().find(|(href, _)| is_open(path, href))?;
+        Some((title, pages[0].0, page))
+    });
+    let Some((title, first, (href, name))) = found else { return Vec::new() };
+    let mut steps = vec![(title.to_owned(), first)];
+    if title == name {
+        steps[0].1 = href;
+    } else {
+        steps.push((name.to_owned(), href));
+    }
+    steps
 }
 
 pub fn is_open(path: &str, page: &str) -> bool {

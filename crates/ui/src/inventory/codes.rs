@@ -8,6 +8,7 @@ use leptos_router::hooks::use_query_map;
 use uuid::Uuid;
 
 use super::{Expires, load, lot_name};
+use crate::parts::Nothing;
 use crate::words::t;
 use crate::{
     dates,
@@ -44,7 +45,7 @@ pub fn QrCodes() -> impl IntoView {
         {stock
             .show(move |stock| {
                 if stock.lots.is_empty() {
-                    return view! { <p>{t!("Registra una entrada en Existencias y aquí podrás imprimir su código.")}</p> }
+                    return view! { <Nothing text=t!("Registra una entrada en Existencias y aquí podrás imprimir su código.") /> }
                         .into_any();
                 }
                 let today = stock.today;

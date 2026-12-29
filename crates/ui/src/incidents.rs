@@ -7,6 +7,8 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
+use crate::parts::Nothing;
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -69,7 +71,7 @@ pub fn Incidents() -> impl IntoView {
             let shown: Vec<Incident> = list.with_value(|list| list.iter().filter(|i| has(i)).cloned().collect());
             if shown.is_empty() {
                 let text = if search.is_empty() { empty } else { t!("Ninguna incidencia coincide.") };
-                return view! { <p class="soft">{text}</p> }.into_any();
+                return view! { <Nothing text /> }.into_any();
             }
             view! { <Table shown /> }.into_any()
         }
@@ -302,6 +304,7 @@ fn Detail(
     let has_place = !marks.is_empty();
     let marks = Signal::stored(marks);
     let is_urgent = incident.is_urgent;
+    name_page(incident.code.clone());
     let first = view! {
         <li>
             <strong>{t!("Reportó la incidencia")}</strong>

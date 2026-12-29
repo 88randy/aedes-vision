@@ -39,6 +39,7 @@ mod signatures;
 mod spreadsheet;
 mod streets;
 mod territory;
+mod trail;
 mod traps;
 mod visits;
 mod weather;

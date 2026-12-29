@@ -9,6 +9,8 @@ use super::{
     Expires, amount, load, lot_name, moves::Undo, read_number, table::MovementTable, unit_name,
     warehouses::WarehouseChoice,
 };
+use crate::parts::Nothing;
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api,
@@ -29,12 +31,12 @@ pub fn LotPage() -> impl IntoView {
     let undoing = RwSignal::new(None::<Uuid>);
     let reload = Callback::new(move |()| detail.reload());
     view! {
-        <nav><a href="/existencias">{t!("Volver a existencias")}</a></nav>
         {detail
             .show_after(Shape::Text, move |detail| {
                 let LotDetail { lot, today, held, movements } = detail.clone();
                 let unit = lot.unit;
                 let code = lot.code.clone();
+                name_page(code.clone());
                 let expired = expiry(lot.expires_on, today) == Expiry::Expired;
                 let shelves: Vec<_> =
                     held.iter().filter(|h| h.holder.person_name.is_none()).map(|h| h.center_id).collect();
@@ -87,7 +89,7 @@ pub fn LotPage() -> impl IntoView {
                     <div class="filters lot-actions"><CenterChoice />{actions}</div>
                     <h2>{t!("Dónde está")}</h2>
                     {if places.is_empty() {
-                        view! { <p class="soft">{t!("Ya no queda nada de este lote.")}</p> }.into_any()
+                        view! { <Nothing text=t!("Ya no queda nada de este lote.") /> }.into_any()
                     } else {
                         view! { <ul class="rows">{places}</ul> }.into_any()
                     }}

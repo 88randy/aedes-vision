@@ -530,17 +530,24 @@ fn Effect(
         let (outcome, lag) = (outcome.get(), lag.get());
         let found = Factor::ALL.map(|f| (f, report.with_value(|r| pairs(&r.weeks, f, outcome, lag))));
         let weeks = found[0].1.len();
+        let mut unknown = t!("Fue casi igual todas las semanas");
+        let mut note = t!("Compara {weeks} semanas. Que cambien juntos no prueba que el clima sea la causa.");
         if weeks < MIN_WEEKS {
-            return view! {
-                <p>{t!("Todavía no se puede comparar: hay {} con los dos datos y se necesitan {MIN_WEEKS}.", count(weeks, t!("semana"), t!("semanas")))}</p>
-            }
-            .into_any();
+            unknown = t!("Faltan semanas");
+            note = t!(
+                "Todavía no se puede comparar: hay {} con los dos datos y se necesitan {MIN_WEEKS}.",
+                count(weeks, t!("semana"), t!("semanas"))
+            );
         }
-        let rows =
-            found.map(|(factor, pairs)| view! { <Compared factor outcome found=compare(&pairs) /> }).collect_view();
+        let rows = found
+            .map(|(factor, pairs)| {
+                let found = (weeks >= MIN_WEEKS).then(|| compare(&pairs)).flatten();
+                view! { <Compared factor outcome found unknown /> }
+            })
+            .collect_view();
         view! {
             <div class="table-box">
-                <table class="ledger">
+                <table class="ledger even">
                     <thead>
                         <tr>
                             <th scope="col">{t!("Clima")}</th>
@@ -552,11 +559,8 @@ fn Effect(
                     <tbody>{rows}</tbody>
                 </table>
             </div>
-            <p class="soft">
-                {t!("Compara {weeks} semanas. Que cambien juntos no prueba que el clima sea la causa.")}
-            </p>
+            <p class="soft">{note}</p>
         }
-        .into_any()
     };
     view! {
         <section class="stack">
@@ -575,14 +579,20 @@ fn Effect(
 }
 
 #[component]
-fn Compared(factor: Factor, outcome: Outcome, found: Option<Comparison>) -> impl IntoView {
+fn Compared(
+    factor: Factor,
+    outcome: Outcome,
+    found: Option<Comparison>,
+    /// What to say when there is nothing to compare.
+    unknown: &'static str,
+) -> impl IntoView {
     let Words { name, unit, more, .. } = words(factor);
     let (_, of, what) = outcome_words(outcome);
     let Some(found) = found else {
         return view! {
             <tr>
                 <td data-label=t!("Clima")>{name}</td>
-                <td data-label=t!("Qué se ve") colspan="3" class="soft">{t!("Fue casi igual todas las semanas")}</td>
+                <td data-label=t!("Qué se ve") colspan="3" class="soft">{unknown}</td>
             </tr>
         }
         .into_any();

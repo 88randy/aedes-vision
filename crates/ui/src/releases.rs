@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use time::Date;
 use uuid::Uuid;
 
+use crate::visits::NextStep;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -41,7 +42,7 @@ fn load(start: RwSignal<Date>) -> Remote<ReleaseWeek> {
 /// What is missing before anything can be released.
 fn missing(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
     (week.places.is_empty() && week.rows.is_empty()).then(|| {
-        view! { <p>{t!("Este centro todavía no tiene puntos de liberación. ")}<a href="/mapa">{t!("Dibújalos en el mapa")}</a></p> }
+        view! { <NextStep text=t!("Este centro todavía no tiene puntos de liberación.") href="/mapa" link=t!("Dibujar en el mapa") /> }
     })
 }
 
@@ -171,7 +172,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         });
         let total = shown.len();
         if total == 0 {
-            return view! { <p class="soft">{t!("Ninguna liberación coincide.")}</p> }.into_any();
+            return view! { <Nothing text=t!("Ninguna liberación coincide.") /> }.into_any();
         }
         let rows =
             shown.into_iter().take(SHOWN).map(|(row, place)| view! { <Row row place limit voiding /> }).collect_view();
@@ -221,7 +222,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
             }
                 .into_any()
         } else {
-            view! { {trend}<p>{t!("No hay liberaciones en esta semana. ")}<a href="/plan-liberaciones">{t!("Planear")}</a></p> }.into_any()
+            view! { {trend}<NextStep text=t!("No hay liberaciones en esta semana.") href="/plan-liberaciones" link=t!("Planear liberaciones") /> }.into_any()
         }}
     }
 }
@@ -308,7 +309,7 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
     };
     view! {
         <tr class:undone=is_void>
-            <td data-label=t!("Día")>{dates::day(row.on)}</td>
+            <td data-label=t!("Fecha")>{dates::made(row.on, row.at)}</td>
             <td data-label=t!("Punto")>
                 <span class="two">
                     <span class="code">{place.code}</span>

@@ -41,6 +41,9 @@ pub struct ResultRow {
     pub longitude: f64,
     pub person_name: String,
     pub on: Date,
+    /// Nothing while it is only a plan.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub at: Option<OffsetDateTime>,
     pub bag_code: Option<String>,
     pub reading: Reading,
 }

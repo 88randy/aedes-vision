@@ -241,8 +241,8 @@ fn Change(organization: Organization) -> impl IntoView {
         });
     };
     view! {
-        <div class="narrow">
-            <ChangeLogo has_logo=organization.has_logo />
+        <ChangeLogo has_logo=organization.has_logo />
+        <div class="form-page">
             <Form sending action=t!("Guardar datos") submit>
                 <RegionFields fields />
                 <p class="soft">{t!("Lo que ya se registró no cambia, solo cómo se muestra. Cada centro puede tener su propia zona horaria.")}</p>

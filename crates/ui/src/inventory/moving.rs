@@ -12,6 +12,8 @@ use super::{
     Expires, amount, load, unit_name,
     warehouses::{WarehouseChoice, active},
 };
+use crate::parts::Nothing;
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api,
@@ -236,6 +238,7 @@ pub fn Move() -> impl IntoView {
             .into_any(),
         )
     };
+    name_page(t!("Registrar salida"));
     view! {
         <header class="title">
             <h1>{t!("Registrar salida")}</h1>
@@ -245,7 +248,7 @@ pub fn Move() -> impl IntoView {
             <legend>{t!("¿Qué pasa con el insumo?")}</legend>
             {choices}
         </fieldset>
-        <section class="narrow">
+        <section class="form-page">
             <WarehouseChoice stock=full chosen=warehouse label=t!("¿De qué almacén sale?") />
             <Scan label=t!("Escanea cada caja") action=t!("Agregar") value=typed found message focus=true />
             {full.show(move |_| {
@@ -286,7 +289,7 @@ fn Pick(stock: Stock, lines: RwSignal<Vec<Line>>, add: Callback<(StockLot, time:
     let today = stock.today;
     let lots: Vec<_> = stock.lots.into_iter().filter(|l| l.here > 0).collect();
     if lots.is_empty() {
-        return view! { <p>{t!("Aquí no hay existencias. Primero registra una entrada.")}</p> }.into_any();
+        return view! { <Nothing text=t!("Aquí no hay existencias. Primero registra una entrada.") /> }.into_any();
     }
     let options = {
         let lots = lots.clone();

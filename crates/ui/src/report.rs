@@ -113,7 +113,7 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
                 <dl>
                     <div><dt>{t!("Centro")}</dt><dd>{report.center_name}</dd></div>
                     <div><dt>{t!("Periodo")}</dt><dd>{period}</dd></div>
-                    <div><dt>{t!("Consultado")}</dt><dd>{dates::full(dates::today())}</dd></div>
+                    <div><dt>{t!("Consultado")}</dt><dd>{dates::moment(dates::now())}</dd></div>
                 </dl>
             </header>
             {(!report.is_over).then(|| view! { <p class="notice">{t!("Este periodo no ha terminado. Las cifras pueden cambiar.")}</p> })}

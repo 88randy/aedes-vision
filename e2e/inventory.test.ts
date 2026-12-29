@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SQL } from "bun";
 import { type Browser, chromium, type Page } from "playwright";
-import { draw, enterAsAdmin, open, shot } from "./browser";
+import { draw, enterAsAdmin, open, shot, menu } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -72,8 +72,8 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
     viewport: { width: 1440, height: 900 },
   });
   await enterAsAdmin(page, "ana@example.test");
-  await page.getByRole("link", { name: "Inventario" }).click();
-  await page.getByText("Empieza con tu lista de insumos").waitFor();
+  await menu(page, "Inventario").click();
+  await page.getByText("Agrega lo que usa el centro").waitFor();
   await shot(page, "i1-empty");
   await page.getByRole("link", { name: "Agregar insumos" }).click();
   await addSupply(page, "Bolsas");
@@ -81,7 +81,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await addSupply(page, "Papeletas");
   await shot(page, "i2-supplies");
 
-  await page.getByRole("link", { name: "Existencias" }).click();
+  await menu(page, "Existencias").click();
   await page.getByRole("button", { name: "Registrar entrada" }).click();
   await enter(page, "Bolsas", 200);
   await shot(page, "i3-created");
@@ -116,8 +116,8 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await shot(page, "i4-lots");
 
   // A code reader types and presses Enter, without touching anything else.
-  await page.getByRole("link", { name: "Entregas" }).click();
-  await page.getByText("Todo está en su lugar").waitFor();
+  await menu(page, "Entregas").click();
+  await page.getByText("Nadie tiene insumos pendientes").waitFor();
   await page.getByRole("link", { name: "Entregar insumos" }).click();
   await page.getByText("Aquí aparecen los lotes").waitFor();
   const scan = async (code: string) => {
@@ -138,13 +138,13 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByLabel("¿A quién?").selectOption({ label: "Luis Mora" });
   await shot(page, "i5-hand-out");
   await page.getByRole("button", { name: "Entregar: 2 lotes" }).click();
-  await page.getByText("F-000004").waitFor();
+  await page.getByRole("article").getByText("F-000004").waitFor();
   await shot(page, "i6-voucher");
   await page.emulateMedia({ media: "print" });
   await page.getByText("Recibió: Luis Mora").waitFor();
   await shot(page, "i6-voucher-print");
   await page.emulateMedia({ media: "screen" });
-  await page.getByRole("link", { name: "Entregas" }).click();
+  await menu(page, "Entregas").click();
   await page.getByRole("heading", { name: "Por firmar" }).waitFor();
   await shot(page, "s1-to-sign");
   await page.getByRole("link", { name: /Luis Mora F-/ }).click();
@@ -162,7 +162,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.emulateMedia({ media: "print" });
   await shot(page, "s3-signed-print");
   await page.emulateMedia({ media: "screen" });
-  await page.getByRole("link", { name: "Entregas" }).click();
+  await menu(page, "Entregas").click();
   expect(await page.getByRole("heading", { name: "Por firmar" }).count()).toBe(
     0,
   );
@@ -184,10 +184,10 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await day.getByRole("button", { name: "Cerrar día" }).click();
   await page.getByRole("heading", { name: "Cierre del día" }).waitFor();
   await page.getByText("Entregó: Luis Mora").waitFor();
-  await page.getByRole("link", { name: "Entregas" }).click();
+  await menu(page, "Entregas").click();
   await page.getByText("3 piezas").waitFor();
 
-  await page.getByRole("link", { name: "Movimientos" }).click();
+  await menu(page, "Movimientos").click();
   await page.getByText("Motivo: Se rompió").waitFor();
   await shot(page, "i8-movements");
   await page.getByLabel("Tipo").selectOption({ label: "Pérdida" });
@@ -206,6 +206,17 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
 
   await page.getByRole("link", { name: "L-000002" }).click();
   await page.getByText("Lo lleva, de Centro Norte").waitFor();
+  // Above every page: its section, its list and what is open.
+  const trail = page.getByRole("navigation", { name: "Dónde estás" });
+  expect(await trail.getByRole("listitem").allInnerTexts()).toEqual([
+    "",
+    "Inventario",
+    "Existencias",
+    "L-000002",
+  ]);
+  await trail.getByRole("link", { name: "Existencias" }).click();
+  await page.getByRole("heading", { name: "Existencias" }).waitFor();
+  await page.goBack();
   await page.getByRole("link", { name: "Larvicida" }).click();
   await page.getByRole("heading", { name: "Kárdex" }).waitFor();
   await page.getByText("+100 piezas").waitFor();
@@ -220,14 +231,14 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByRole("cell", { name: "Centro Sur" }).first().waitFor();
 
   // With a second warehouse, people say where things are.
-  await page.getByRole("link", { name: "Almacenes" }).click();
+  await menu(page, "Almacenes").click();
   await page.getByRole("button", { name: "Agregar almacén" }).click();
   const place = page.getByRole("dialog");
   await place.getByLabel("Nombre").fill("Cuarto frío");
   await place.getByRole("button", { name: "Agregar almacén" }).click();
   await place.waitFor({ state: "detached" });
   await shot(page, "i15-warehouses");
-  await page.getByRole("link", { name: "Existencias" }).click();
+  await menu(page, "Existencias").click();
   await page.getByRole("link", { name: "Registrar salida" }).click();
   // Who receives stays when the shelf changes.
   await page.getByText("Entregar a una persona").click();
@@ -255,14 +266,14 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByRole("button", { name: "Trasladar: 1 lote" }).click();
   await page.getByText("Centro Norte, Cuarto frío").first().waitFor();
   await shot(page, "i17-transfer-voucher");
-  await page.getByRole("link", { name: "Existencias", exact: true }).click();
+  await menu(page, "Existencias").click();
   await page
     .getByLabel("Almacén", { exact: true })
     .selectOption({ label: "Cuarto frío" });
   await page.getByRole("cell", { name: "30 piezas" }).waitFor();
   await shot(page, "i18-one-warehouse");
 
-  await page.getByRole("link", { name: "Códigos QR" }).click();
+  await menu(page, "Códigos QR").click();
   await page.getByRole("button", { name: "Uno de cada lote" }).click();
   await page.getByLabel("Códigos de Bolsas L-000001").fill("4");
   await page.keyboard.press("Tab");
@@ -271,12 +282,12 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.emulateMedia({ media: "print" });
   await shot(page, "i11-print");
   await page.emulateMedia({ media: "screen", colorScheme: "dark" });
-  await page.getByRole("link", { name: "Existencias" }).click();
+  await menu(page, "Existencias").click();
   await page.getByRole("link", { name: "Larvicida" }).waitFor();
   await shot(page, "i12-dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "i13-narrow", { fullPage: true });
-  await page.getByRole("link", { name: "Movimientos" }).click();
+  await menu(page, "Movimientos").click();
   await page.getByText("Motivo: Se rompió").first().waitFor();
   await shot(page, "i14-narrow", { fullPage: true });
   const width = await page
@@ -307,10 +318,10 @@ test("the camera reads the code that the app draws", async () => {
   await team(server.db, organization);
   const first = await open(browser, server.url);
   await enterAsAdmin(first.page, "eva@example.test");
-  await first.page.getByRole("link", { name: "Inventario" }).click();
+  await menu(first.page, "Inventario").click();
   await first.page.getByRole("link", { name: "Agregar insumos" }).click();
   await addSupply(first.page, "Bolsas");
-  await first.page.getByRole("link", { name: "Existencias" }).click();
+  await menu(first.page, "Existencias").click();
   await first.page.getByRole("button", { name: "Registrar entrada" }).click();
   await enter(first.page, "Bolsas", 60);
   const drawn = await first.page

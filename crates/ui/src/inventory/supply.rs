@@ -1,6 +1,8 @@
 //! One supply in one center: what there is, in which lots, and its ledger.
 
 use crate::measures::number;
+use crate::parts::Nothing;
+use crate::trail::name_page;
 use crate::words::t;
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
@@ -20,13 +22,13 @@ pub fn SupplyPage() -> impl IntoView {
     let params = use_params_map();
     let id = Memo::new(move |_| params.with(|p| p.get("id")).and_then(|id| id.parse::<Uuid>().ok()));
     view! {
-        <nav><a href="/existencias">{t!("Volver a existencias")}</a></nav>
         {stock
             .show_after(Shape::Figures, move |stock| {
                 let Some(shelf) = Shelf::read(&stock, None).into_iter().find(|s| Some(s.supply.id) == id.get()) else {
                     return view! { <p class="message">{t!("No encontramos ese insumo.")}</p> }.into_any();
                 };
                 let unit = shelf.supply.unit;
+                name_page(shelf.supply.name.clone());
                 let tile = |text: &'static str, value: Option<i64>| {
                     view! {
                         <div class="tile">
@@ -50,7 +52,7 @@ pub fn SupplyPage() -> impl IntoView {
                     </div>
                     <h2>{t!("Lotes con existencia")}</h2>
                     {if shelf.lots.is_empty() {
-                        view! { <p class="soft">{t!("No queda ningún lote en este centro.")}</p> }.into_any()
+                        view! { <Nothing text=t!("No queda ningún lote en este centro.") /> }.into_any()
                     } else {
                         view! { <LotTable lots=shelf.lots today=stock.today /> }.into_any()
                     }}

@@ -63,6 +63,7 @@ struct Row {
     point_id: Uuid,
     person_name: String,
     day: Date,
+    at: Option<OffsetDateTime>,
     planned: Option<i32>,
     is_late: bool,
     quantity: Option<i32>,
@@ -86,6 +87,7 @@ impl Row {
             point_id: self.point_id,
             person_name: self.person_name,
             on: self.day,
+            at: self.at,
             planned: self.planned,
             state,
             meters: self.meters,
@@ -478,7 +480,7 @@ pub async fn lots_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Field
 /// Each release belongs to the day it was made, and the plan of one that nobody made to the day it was due.
 pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ReleaseRow>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day,
+        "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day, r.happened_at as at,
                 p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
                 r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
                 r.distance_m as meters, r.void_reason
@@ -491,7 +493,7 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
          left join capsule_lot l on l.id = r.lot_id
          where o.center_id = $1
          union all
-         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today($1), null, null, null, null, null, null
+         select p.id, p.point_id, person.name, p.due_on, null, p.quantity, p.due_on < app_today($1), null, null, null, null, null, null
          from release_plan p join person on person.id = p.membership_id
          where p.center_id = $1 and p.due_on between $2 and $3 and p.cancelled_at is null
            and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)

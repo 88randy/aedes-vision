@@ -50,7 +50,7 @@ pub fn Quadrants() -> impl IntoView {
                         return if wanted.is_empty() {
                             view! { <Nothing text=t!("Todavía no hay cuadrantes en este centro.") /> }.into_any()
                         } else {
-                            view! { <p>{t!("Ningún cuadrante coincide.")}</p> }.into_any()
+                            view! { <Nothing text=t!("Ningún cuadrante coincide.") /> }.into_any()
                         };
                     }
                     let rows: Vec<_> = found.into_iter().take(SHOWN).map(|area| row(&contents, area, open)).collect();

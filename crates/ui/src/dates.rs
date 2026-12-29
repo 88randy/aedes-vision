@@ -67,9 +67,15 @@ fn days(start: Date) -> String {
     }
 }
 
-/// `mar 29 dic, 14:05`
+/// `mar 29 dic 2026, 14:05`
 pub fn moment(at: OffsetDateTime) -> String {
-    format!("{}, {}", day(here(at).date()), hour(at))
+    let on = here(at).date();
+    format!("{} {}, {}", day(on), on.year(), hour(at))
+}
+
+/// The moment it was made, or only the day of what is still a plan.
+pub fn made(on: Date, at: Option<OffsetDateTime>) -> String {
+    at.map_or_else(|| format!("{} {}", day(on), on.year()), moment)
 }
 
 /// `14:05`, or `2:05 PM` where people say it like that.
@@ -91,9 +97,13 @@ pub fn parse(value: &str) -> Option<Date> {
     Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()
 }
 
-pub fn today() -> Date {
+pub fn now() -> OffsetDateTime {
     let now = js_sys::Date::now() as i64 / 1000;
-    OffsetDateTime::from_unix_timestamp(now).map_or(Date::MIN, |now| here(now).date())
+    OffsetDateTime::from_unix_timestamp(now).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
+pub fn today() -> Date {
+    day_of(now())
 }
 
 /// The first day of a week.

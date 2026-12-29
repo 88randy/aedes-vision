@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -154,6 +155,7 @@ fn OneReview(review: Review) -> impl IntoView {
         lon,
         look,
     };
+    name_page(visit.point_code.clone());
     let mut marks = vec![mark("point", &visit.point_code, point, "assigned")];
     marks.extend(saved.map(|saved| mark("saved", t!("Donde se guardó"), saved, "alert")));
     let marks = Signal::stored(marks);
@@ -276,37 +278,31 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                value: RwSignal<String>,
                limits: (&'static str, &'static str)| {
         view! {
-            <div class="row">
+            <div class="field">
                 <label for=id>{text}</label>
-                <span class="end">
+                <span class="measured">
                     <input id=id type="number" min=limits.0 max=limits.1 required bind:value=value />
-                    <span class="unit">{unit}</span>
+                    <span class="soft">{unit}</span>
                 </span>
             </div>
         }
     };
     view! {
-        <div class="narrow">
-        <h2>{t!("Pedir revisión cuando")}</h2>
+        <div class="form-page">
         <Form sending action=t!("Guardar ajustes") submit>
-            <div class="rows">
+            <h2>{t!("Pedir revisión cuando")}</h2>
                 {row("distance", t!("La visita se guarda lejos del punto, a más de"), length_unit(), far, if is_imperial() { ("40", "16400") } else { ("10", "5000") })}
                 {row("clock", t!("El reloj del teléfono está mal por más de"), t!("minutos"), clock, ("1", "1440"))}
                 {row("bag", t!("La bolsa no llega al laboratorio en"), t!("horas"), bag, ("1", "720"))}
-            </div>
             <h2>{t!("Asignación")}</h2>
-            <div class="rows">
-                <fieldset class="row">
-                    <legend>{t!("Días de trabajo")}</legend>
-                    <DaysChoice days=work_days />
-                </fieldset>
-            </div>
+            <fieldset class="stack">
+                <legend>{t!("Días de trabajo")}</legend>
+                <DaysChoice days=work_days />
+            </fieldset>
             <h2>{t!("Recorridos")}</h2>
-            <div class="rows">
                 {row("routes", t!("Borrar la ruta de cada jornada después de"), t!("días"), routes, ("1", "3650"))}
-            </div>
             <h2>{t!("Motos")}</h2>
-            <div class="field">
+            <div class="field whole">
                 <label for="loan-terms">{t!("Texto de la carta responsiva")}</label>
                 <textarea id="loan-terms" rows="8" minlength="10" maxlength="5000" required bind:value=terms></textarea>
                 <p class="soft">{t!("Se usa en las cartas nuevas. Las que ya se hicieron conservan su texto.")}</p>

@@ -90,7 +90,7 @@ fn NewCodes(kind: LabelKind, question: &'static str) -> impl IntoView {
         let codes = labels.get();
         if codes.is_empty() {
             return view! {
-                <div class="narrow">
+                <div class="form-page">
                     <Form sending action=t!("Crear etiquetas") submit>
                         <TextField label=question value=count kind="number" />
                     </Form>
