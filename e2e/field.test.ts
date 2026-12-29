@@ -122,8 +122,24 @@ test("a workday without signal reaches the server once", async () => {
   // The streets are downloaded at the office.
   await tap("Ver mapa");
   await mobile.locator("point-map[data-ready]").waitFor();
-  await tap("Descargar calles (usa Wi-Fi)");
+  const offer = mobile.getByRole("button", { name: "Descargar calles" });
+  const map = `${server.files}/map.pmtiles`;
+  await Bun.write(map, streets(4.65, -74.08));
+  await offer.click();
   await mobile.getByText("© OpenStreetMap").waitFor();
+  await offer.waitFor({ state: "hidden" });
+  // The points are not where those streets are, so there is something newer to bring.
+  await tap("Ver lista");
+  await tap("Ver mapa");
+  await offer.waitFor();
+  await Bun.write(map, streets(19.4326, -99.1332));
+  await offer.click();
+  await offer.waitFor({ state: "hidden" });
+  await tap("Ver lista");
+  await tap("Ver mapa");
+  await mobile.locator("point-map[data-ready]").waitFor();
+  await mobile.waitForTimeout(500);
+  expect(await offer.count()).toBe(0);
   await tap("Ver lista");
   await panel.getByText("El teléfono ya está conectado.").waitFor();
   await panel.getByRole("button", { name: "Listo" }).click();

@@ -308,13 +308,16 @@ fn Tasks(
 /// The points over the streets, which are downloaded once because the field has no signal.
 #[component]
 fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
-    let has_streets = RwSignal::new(None::<bool>);
+    // Changes when the map has to be drawn, and not when there is something to offer under it.
+    let drawn = RwSignal::new(false);
+    let offered = RwSignal::new(false);
     let downloading = RwSignal::new(false);
     // After downloading, what is missing is missing on the server too.
     let is_new = StoredValue::new(false);
     let problem = RwSignal::new("");
     spawn_local(async move {
-        has_streets.try_set(Some(call("has_map", &json!(null)).await.unwrap_or(false)));
+        offered.try_set(!call("has_map", &json!(null)).await.unwrap_or(false));
+        drawn.try_set(true);
     });
     let download = move |_| {
         downloading.set(true);
@@ -326,7 +329,8 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
             match result {
                 Ok(()) => {
                     is_new.try_set_value(true);
-                    has_streets.try_set(Some(true));
+                    offered.try_set(false);
+                    drawn.try_set(true);
                 }
                 Err(code) => drop(problem.try_set(explain(&code))),
             }
@@ -334,27 +338,18 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
     };
     let uncovered = Callback::new(move |()| {
         if !is_new.get_value() {
-            has_streets.set(Some(false));
+            offered.set(true);
         }
     });
     let marks = Signal::stored(marks);
-    move || {
-        has_streets
-            .get()
-            .map(|has_streets| {
-                view! {
-                    <PointMap marks pick uncovered />
-                    {(!has_streets)
-                        .then(|| {
-                            view! {
-                                <button class="quiet" disabled=downloading on:click=download>
-                                    {move || if downloading.get() { t!("Descargando calles…") } else { t!("Descargar calles (usa Wi-Fi)") }}
-                                </button>
-                                <p class="problem">{problem}</p>
-                            }
-                        })}
-                }
-            })
+    view! {
+        {move || drawn.get().then(|| view! { <PointMap marks pick uncovered /> })}
+        <Show when=move || drawn.get() && offered.get()>
+            <button class="quiet" disabled=downloading on:click=download>
+                {move || if downloading.get() { t!("Descargando calles…") } else { t!("Descargar calles (usa Wi-Fi)") }}
+            </button>
+            <p class="problem">{problem}</p>
+        </Show>
     }
 }
 
