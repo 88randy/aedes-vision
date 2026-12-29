@@ -131,7 +131,7 @@ pub fn SamplesPage() -> impl IntoView {
             </div>
         </Show>
         {move || {
-            let data = samples.value()?;
+            let data = samples.for_form()?;
             Some(match open.get()? {
                 Open::New => view! { <NewOne quadrants=data.quadrants saved close /> }.into_any(),
                 Open::Ship(list) => view! { <Ship list laboratories=data.laboratories saved close /> }.into_any(),

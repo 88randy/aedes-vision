@@ -242,7 +242,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
         {page.show_after(Shape::Text, move |page| view! { <Detail page open /> })}
         {move || {
             let asked = open.get()?;
-            let page = page.value()?;
+            let page = page.for_form()?;
             let motorcycle = page.motorcycle;
             let path = format!("/api/motorcycles/{}", motorcycle.id);
             Some(match asked {
