@@ -1,5 +1,6 @@
 //! Calls to the server. Failures arrive as codes and leave as something a person can act on.
 
+use crate::region::is_imperial;
 use aedes_domain::access::ErrorBody;
 use gloo_net::http::{Method, Request, Response};
 use serde::{Serialize, de::DeserializeOwned};
@@ -64,6 +65,10 @@ pub fn explain(code: &str) -> &'static str {
         "already_counted" => "Alguien más ya contó esta bolsa. Ábrela otra vez para ver el resultado.",
         "already_corrected" => "Alguien más ya corrigió este conteo. Abre la bolsa otra vez.",
         "already_resolved" => "Alguien más ya lo revisó. Actualiza la página.",
+        "invalid_time_zone" => "Esa zona horaria no existe. Elige una de la lista.",
+        "invalid_region" => "Revisa el país y la moneda. Elige los dos de la lista.",
+        "invalid_center" => "Revisa la meta por día, los días de trabajo y dónde abre el mapa.",
+        "invalid_logo" => "No se pudo leer la imagen. Usa un archivo PNG, JPG o WebP más sencillo.",
         "invalid_settings" => {
             "Revisa los ajustes. Alguna cantidad es muy chica o muy grande, o faltan los días de trabajo o el texto de la carta."
         }
@@ -121,7 +126,9 @@ pub fn explain(code: &str) -> &'static str {
         "invalid_plate" => "Escribe la placa solo con letras, números y guiones.",
         "invalid_odometer" => "Escribe el kilometraje, entre 0 y 999,999.",
         "odometer_went_back" => "El kilometraje no puede ser menor al de la entrega.",
+        "invalid_service_plan" if is_imperial() => "El servicio va cada 62 a 62,137 millas, o cada 7 a 1,000 días.",
         "invalid_service_plan" => "El servicio va cada 100 a 100,000 km, o cada 7 a 1,000 días.",
+        "invalid_liters" if is_imperial() => "Escribe los galones, hasta 26.",
         "invalid_liters" => "Escribe los litros, hasta 100.",
         "invalid_amount" => "Revisa el importe.",
         "motorcycle_lent" => "Alguien tiene esa moto. Primero recíbela de vuelta.",
@@ -157,6 +164,16 @@ pub async fn post<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Res
 pub async fn upload<T: DeserializeOwned>(path: &str, file: web_sys::File) -> Result<T, Failure> {
     let request = Request::post(path).header("x-aedes", "1").body(file).map_err(|_| unexpected())?;
     read(request.send().await.map_err(|_| Failure::Offline)?).await
+}
+
+/// A picture, or nothing to take away the one there is.
+pub async fn send_logo(png: Option<web_sys::Blob>) -> Result<(), Failure> {
+    const PATH: &str = "/api/organization/logo";
+    let request = match png {
+        Some(png) => Request::put(PATH).header("x-aedes", "1").body(png),
+        None => Request::delete(PATH).header("x-aedes", "1").build(),
+    };
+    read(request.map_err(|_| unexpected())?.send().await.map_err(|_| Failure::Offline)?).await
 }
 
 pub async fn put<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, Failure> {

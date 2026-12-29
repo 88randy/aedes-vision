@@ -53,7 +53,7 @@ test("a week is read, reviewed and traced", async () => {
   expect(await withEggs.innerText()).toMatch(/50 %\s+2 de 4 contadas/);
   const density = page.getByRole("button", { name: /^Promedio de huevos/ });
   expect(await density.innerText()).toMatch(/20\s+40 huevos en 2 ovitrampas/);
-  const rows = page.locator("main .rows li");
+  const rows = page.locator("main ul.rows li");
   expect(await rows.count()).toBe(6);
   await page.locator("point-map[data-ready]").waitFor();
   await page.getByText("© OpenStreetMap").waitFor();
@@ -71,9 +71,7 @@ test("a week is read, reviewed and traced", async () => {
 
   // The menu says how many visits need attention.
   await page.getByRole("link", { name: "Por revisar 2" }).click();
-  const far = page
-    .getByRole("listitem")
-    .filter({ hasText: "metros del punto" });
+  const far = page.getByRole("listitem").filter({ hasText: " m del punto" });
   await far.waitFor();
   await shot(page, "m5-reviews");
   await far.getByRole("button", { name: "Está bien" }).click();

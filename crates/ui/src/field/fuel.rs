@@ -14,7 +14,8 @@ use super::{
 use crate::{
     dates,
     feedback::tell,
-    motorcycles::{FuelFields, km, liters, money},
+    measures::{fuel, money, road},
+    motorcycles::FuelFields,
 };
 
 #[component]
@@ -88,9 +89,9 @@ fn Own(load: OwnFuel) -> impl IntoView {
         <li class="row">
             <span class="two">
                 <span>
-                    {format!("{}, {}", liters(load.fuel.milliliters.into()), money(load.fuel.cost_cents.into()))}
+                    {format!("{}, {}", fuel(load.fuel.milliliters.into()), money(load.fuel.cost_cents.into()))}
                 </span>
-                <span class="soft">{format!("{}, {}", dates::moment(load.at), km(load.fuel.odometer))}</span>
+                <span class="soft">{format!("{}, {}", dates::moment(load.at), road(load.fuel.odometer))}</span>
                 {load.problem.map(|code| view! { <span class="problem">{explain(&code)}</span> })}
             </span>
         </li>

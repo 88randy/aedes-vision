@@ -217,7 +217,7 @@ async fn closing_a_center_cancels_its_visits(pool: PgPool) {
     s.import(vec![row("P-1")], true).await;
     let ids = [s.points().await[0].id];
     s.boss.post("/api/assignments", s.plan(&ids, 1, 1)).await.read::<AssignmentsSaved>();
-    let close = json!({ "name": "N", "is_active": false });
+    let close = json!({ "name": "N", "is_active": false, "place": {} });
     s.boss.put(&format!("/api/centers/{}", s.center), close).await.read::<Value>();
     let left: i64 = sqlx::query_scalar("select count(*) from assignment where cancelled_at is null")
         .fetch_one(&pool)

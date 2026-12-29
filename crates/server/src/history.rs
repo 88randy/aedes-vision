@@ -264,8 +264,8 @@ async fn workdays(
                 (select count(*) from visit v
                  where v.workday_id = w.id and v.center_id = $1 and v.voided_at is null) as visits,
                 plan.planned, plan.pending, seen.at as seen_at, seen.latitude, seen.longitude, d.last_seen_at
-         from organization o
-         join workday w on w.organization_id = o.organization_id
+         from center_calendar o
+         join workday w on w.organization_id = o.organization_id and o.center_id = $1
           and w.started_at >= $2::date::timestamp at time zone o.time_zone
           and w.started_at < ($2::date + 1)::timestamp at time zone o.time_zone
          join person on person.id = w.membership_id
@@ -416,8 +416,8 @@ async fn route(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> 
     let pending: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
         "select a.id, p.code, p.name, p.latitude, p.longitude
          from workday w
-         join organization o on o.organization_id = w.organization_id
          join assignment a on a.membership_id = w.membership_id and a.cancelled_at is null
+         join center_calendar o on o.center_id = a.center_id
           and a.due_on = (w.started_at at time zone o.time_zone)::date
          join sampling_point p on p.id = a.point_id
          where w.id = $1

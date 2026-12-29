@@ -19,7 +19,7 @@ use aedes_domain::{
 use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
 
-use crate::{dates, feedback::quiet, parts::count};
+use crate::{dates, feedback::quiet, measures::count, region};
 use bridge::{call, explain};
 use fuel::Refuel;
 use home::Home;
@@ -72,7 +72,13 @@ fn shared() -> Shared {
 impl Shared {
     async fn reload(self) {
         match call("phone", &json!({ "today": dates::today() })).await {
-            Ok(phone) => self.phone.set(Some(phone)),
+            Ok(phone) => {
+                // The person is where the points are, so the clock of the phone is the right one.
+                if let Phone::Ready(today) = &phone {
+                    region::enter(&today.region, None, None);
+                }
+                self.phone.set(Some(phone));
+            }
             Err(code) => self.problem.set(explain(&code)),
         }
     }

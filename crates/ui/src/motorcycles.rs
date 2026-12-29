@@ -16,46 +16,19 @@ use crate::{
     State, api, dates,
     feedback::tell,
     incidents::LongText,
-    parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WithReason, count, matches, number,
-        remote, work,
-    },
-    results::{Bars, short},
+    measures::{count, economy, fuel, fuel_amount, fuel_read, fuel_unit, money, road, road_read, road_written},
+    organization::Logo,
+    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
+    region::is_imperial,
+    results::Bars,
     signatures::{Signers, ToSign},
 };
-
-fn whole(value: impl Into<i64>) -> String {
-    let value = value.into();
-    let text = number(usize::try_from(value.unsigned_abs()).unwrap_or(0));
-    if value < 0 { format!("−{text}") } else { text }
-}
-
-pub fn km(value: i32) -> String {
-    format!("{} km", whole(value))
-}
-
-/// `$1,250.50`
-pub fn money(cents: i64) -> String {
-    format!("${}.{:02}", whole(cents / 100), cents % 100)
-}
-
-/// `5.25 L`
-pub fn liters(milliliters: i64) -> String {
-    let part = format!("{:03}", milliliters % 1000);
-    let part = part.trim_end_matches('0');
-    let whole = whole(milliliters / 1000);
-    if part.is_empty() { format!("{whole} L") } else { format!("{whole}.{part} L") }
-}
-
-fn per_liter(value: Option<f64>) -> String {
-    value.map_or("Sin datos".to_owned(), |v| format!("{} km/L", short(v)))
-}
 
 /// What is closest to happen, by distance or by date.
 fn due_text(due: Due) -> String {
     let part = |left: i64, what: String| if left < 0 { format!("hace {what}") } else { format!("en {what}") };
     let days = |d: i64| count(usize::try_from(d.unsigned_abs()).unwrap_or(0), "día", "días");
-    let by_km = due.km.map(|left| part(left.into(), km(left.abs())));
+    let by_km = due.km.map(|left| part(left.into(), road(left.abs())));
     let by_days = due.days.map(|left| if left == 0 { "hoy".to_owned() } else { part(left, days(left)) });
     match (by_km, by_days) {
         (Some(km), Some(_)) if due.km < Some(0) && due.days >= Some(0) => km,
@@ -152,10 +125,10 @@ fn Row(motorcycle: Motorcycle) -> impl IntoView {
                 }}
             </td>
             <td data-label="Próximo servicio"><DueCell due=motorcycle.due /></td>
-            <td data-label="Kilometraje" class="figures">{km(motorcycle.odometer)}</td>
+            <td data-label=odometer_label(false) class="figures">{road(motorcycle.odometer)}</td>
             <td data-label="Rendimiento" class="figures">
                 {match motorcycle.rate {
-                    Some(_) => per_liter(motorcycle.rate).into_any(),
+                    Some(_) => motorcycle.rate.map_or("Sin datos".to_owned(), economy).into_any(),
                     None => view! { <span class="soft">"Sin datos"</span> }.into_any(),
                 }}
             </td>
@@ -170,8 +143,13 @@ fn optional(value: RwSignal<String>) -> Option<i32> {
     (!value.is_empty()).then(|| value.parse().unwrap_or(-1))
 }
 
-fn required(value: RwSignal<String>) -> i32 {
-    optional(value).unwrap_or(-1)
+/// Written in kilometers or miles.
+fn optional_road(value: RwSignal<String>) -> Option<i32> {
+    optional(value).map(road_read)
+}
+
+fn required_road(value: RwSignal<String>) -> i32 {
+    optional_road(value).unwrap_or(-1)
 }
 
 fn written(value: Option<i32>) -> RwSignal<String> {
@@ -192,8 +170,8 @@ fn NewOne(close: Callback<()>) -> impl IntoView {
             center_id,
             plate: plate.get_untracked(),
             name: name.get_untracked(),
-            odometer: required(odometer),
-            service_km: optional(service_km),
+            odometer: required_road(odometer),
+            service_km: optional_road(service_km),
             service_days: optional(service_days),
         };
         let navigate = navigate.clone();
@@ -207,10 +185,19 @@ fn NewOne(close: Callback<()>) -> impl IntoView {
             <Form sending action="Agregar moto" submit>
                 <TextField label="Placa" value=plate />
                 <TextField label="Marca y modelo" value=name />
-                <TextField label="Kilometraje actual" value=odometer kind="number" />
+                <TextField label=odometer_label(true) value=odometer kind="number" />
                 <Plan service_km service_days />
             </Form>
         </Panel>
+    }
+}
+
+fn odometer_label(is_current: bool) -> &'static str {
+    match (is_imperial(), is_current) {
+        (false, false) => "Kilometraje",
+        (false, true) => "Kilometraje actual",
+        (true, false) => "Millaje",
+        (true, true) => "Millaje actual",
     }
 }
 
@@ -220,7 +207,7 @@ fn Plan(service_km: RwSignal<String>, service_days: RwSignal<String>) -> impl In
     view! {
         <p class="soft">"Servicio de mantenimiento, lo que ocurra primero:"</p>
         <div class="pair">
-            <TextField label="Cada cuántos km" value=service_km kind="number" optional=true />
+            <TextField label=if is_imperial() { "Cada cuántas millas" } else { "Cada cuántos km" } value=service_km kind="number" optional=true />
             <TextField label="Cada cuántos días" value=service_days kind="number" optional=true />
         </div>
     }
@@ -321,7 +308,7 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
         </header>
         <dl class="figures">
             <div class="figure"><dt>"La tiene"</dt><dd>{holder}</dd></div>
-            <div class="figure"><dt>"Kilometraje"</dt><dd><strong>{km(motorcycle.odometer)}</strong></dd></div>
+            <div class="figure"><dt>{odometer_label(false)}</dt><dd><strong>{road(motorcycle.odometer)}</strong></dd></div>
             <div class="figure">
                 <dt>"Próximo servicio"</dt>
                 <dd>
@@ -331,7 +318,7 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
                     }}
                 </dd>
             </div>
-            <div class="figure"><dt>"Rendimiento, 90 días"</dt><dd><strong>{per_liter(motorcycle.rate)}</strong></dd></div>
+            <div class="figure"><dt>"Rendimiento, 90 días"</dt><dd><strong>{motorcycle.rate.map_or("Sin datos".to_owned(), economy)}</strong></dd></div>
         </dl>
         <section class="stack">
             <header class="title">
@@ -384,7 +371,7 @@ fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoVi
                             {service.void_reason.map(|why| view! { <span class="soft">{format!("Anulado: {why}")}</span> })}
                         </span>
                     </td>
-                    <td data-label="Kilometraje" class="figures">{km(service.odometer)}</td>
+                    <td data-label=odometer_label(false) class="figures">{road(service.odometer)}</td>
                     <td data-label="Costo" class="figures what">
                         {service.cost_cents.map_or("–".to_owned(), |cents| money(cents.into()))}
                     </td>
@@ -453,17 +440,17 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
                             {load.void_reason.map(|why| view! { <span class="soft">{format!("Anulada: {why}")}</span> })}
                         </span>
                     </td>
-                    <td data-label="Kilometraje" class="figures">{km(load.fuel.odometer)}</td>
-                    <td data-label="Litros" class="figures what">
+                    <td data-label=odometer_label(false) class="figures">{road(load.fuel.odometer)}</td>
+                    <td data-label=fuel_unit() class="figures what">
                         <span class="two">
-                            <span>{liters(load.fuel.milliliters.into())}</span>
+                            <span>{fuel(load.fuel.milliliters.into())}</span>
                             {(!load.fuel.is_full).then(|| view! { <span class="soft">"Tanque sin llenar"</span> })}
                         </span>
                     </td>
                     <td data-label="Importe" class="figures what">{money(load.fuel.cost_cents.into())}</td>
                     <td data-label="Rendimiento" class="figures">
                         <span class="two">
-                            <span>{load.trip.map_or("–".to_owned(), |trip| per_liter(Some(rate(trip))))}</span>
+                            <span>{load.trip.map_or("–".to_owned(), |trip| economy(rate(trip)))}</span>
                             {doubt.map(|text| view! { <span class="badge warn">{text}</span> })}
                         </span>
                     </td>
@@ -513,7 +500,7 @@ fn Loans(loans: Vec<Loan>) -> impl IntoView {
     let rows = loans
         .into_iter()
         .map(|loan| {
-            let used = loan.returned.as_ref().map(|r| km(r.odometer - loan.given_odometer));
+            let used = loan.returned.as_ref().map(|r| road(r.odometer - loan.given_odometer));
             view! {
                 <tr>
                     <td data-label="Carta"><a class="code" href=format!("/motos/carta/{}", loan.folio)>{folio(loan.folio)}</a></td>
@@ -570,12 +557,13 @@ fn send<T: serde::Serialize + 'static>(
 fn Change(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let (plate, name) = (RwSignal::new(motorcycle.plate), RwSignal::new(motorcycle.name));
-    let (service_km, service_days) = (written(motorcycle.service_km), written(motorcycle.service_days));
+    let (service_km, service_days) =
+        (written(motorcycle.service_km.map(road_written)), written(motorcycle.service_days));
     let submit = move || {
         let body = MotorcycleChange {
             plate: plate.get_untracked(),
             name: name.get_untracked(),
-            service_km: optional(service_km),
+            service_km: optional_road(service_km),
             service_days: optional(service_days),
         };
         send(sending, path.clone(), body, done, close, "Cambios guardados");
@@ -595,12 +583,12 @@ fn Change(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callb
 fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let person = RwSignal::new(None::<Uuid>);
-    let odometer = written(Some(motorcycle.odometer));
+    let odometer = written(Some(road_written(motorcycle.odometer)));
     let note = RwSignal::new(String::new());
     let navigate = use_navigate();
     let submit = move || {
         let Some(person_id) = person.get_untracked() else { return };
-        let body = Lend { person_id, odometer: required(odometer), note: note.get_untracked() };
+        let body = Lend { person_id, odometer: required_road(odometer), note: note.get_untracked() };
         let (path, navigate) = (format!("{path}/loan"), navigate.clone());
         // Straight to the paper, which is what comes next.
         sending.run(async move { api::post::<i32>(&path, &body).await }, move |folio| {
@@ -620,7 +608,7 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
                         {options}
                     </select>
                 </div>
-                <TextField label="Kilometraje" value=odometer kind="number" />
+                <TextField label=odometer_label(false) value=odometer kind="number" />
                 <LongText label="Cómo se entrega (opcional)" value=note optional=true />
             </Form>
         </Panel>
@@ -630,12 +618,12 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
 #[component]
 fn ReturnForm(motorcycle: Motorcycle, path: String, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let odometer = written(Some(motorcycle.odometer));
+    let odometer = written(Some(road_written(motorcycle.odometer)));
     let note = RwSignal::new(String::new());
     let navigate = use_navigate();
     let folio = motorcycle.loan_folio;
     let submit = move || {
-        let body = GiveBack { odometer: required(odometer), note: note.get_untracked() };
+        let body = GiveBack { odometer: required_road(odometer), note: note.get_untracked() };
         let (path, navigate) = (format!("{path}/return"), navigate.clone());
         // The person is still there, so signing comes next.
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
@@ -647,7 +635,7 @@ fn ReturnForm(motorcycle: Motorcycle, path: String, close: Callback<()>) -> impl
         <Panel title="Recibir de vuelta" close>
             <Form sending action="Recibir de vuelta" submit>
                 <p>{format!("La devuelve {}.", motorcycle.holder.unwrap_or_default())}</p>
-                <TextField label="Kilometraje" value=odometer kind="number" />
+                <TextField label=odometer_label(false) value=odometer kind="number" />
                 <LongText label="Cómo se recibe (opcional)" value=note optional=true />
             </Form>
         </Panel>
@@ -659,7 +647,7 @@ fn ServiceForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: 
     let sending = Sending::new(work().state);
     let kind = RwSignal::new(ServiceKind::Maintenance);
     let day = RwSignal::new(dates::today().to_string());
-    let odometer = written(Some(motorcycle.odometer));
+    let odometer = written(Some(road_written(motorcycle.odometer)));
     let cost = RwSignal::new(String::new());
     let note = RwSignal::new(String::new());
     let submit = move || {
@@ -668,7 +656,7 @@ fn ServiceForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: 
         let body = NewService {
             kind: kind.get_untracked(),
             done_on,
-            odometer: required(odometer),
+            odometer: required_road(odometer),
             cost_cents: (!cost.trim().is_empty()).then(|| decimal(&cost, 2).unwrap_or(-1)),
             note: note.get_untracked(),
         };
@@ -690,7 +678,7 @@ fn ServiceForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: 
                     </select>
                 </div>
                 <TextField label="Día" value=day kind="date" />
-                <TextField label="Kilometraje" value=odometer kind="number" />
+                <TextField label=odometer_label(false) value=odometer kind="number" />
                 <TextField label="Costo (opcional)" value=cost kind="number" step="0.01" optional=true />
                 <LongText label="Qué se hizo" value=note />
             </Form>
@@ -716,9 +704,9 @@ impl FuelFields {
     /// What cannot be read becomes something the check refuses.
     pub fn read(self) -> Fuel {
         Fuel {
-            milliliters: decimal(&self.liters.get_untracked(), 3).unwrap_or(0),
+            milliliters: fuel_read(decimal(&self.liters.get_untracked(), 3).unwrap_or(0)),
             cost_cents: decimal(&self.cost.get_untracked(), 2).unwrap_or(-1),
-            odometer: required(self.odometer),
+            odometer: required_road(self.odometer),
             is_full: self.is_full.get_untracked(),
         }
     }
@@ -731,12 +719,12 @@ impl FuelFields {
         let is_full = self.is_full;
         view! {
             <div class="pair">
-                <TextField label="Litros" value=self.liters kind="number" step="0.001" />
+                <TextField label=fuel_unit() value=self.liters kind="number" step="0.001" />
                 <TextField label="Importe" value=self.cost kind="number" step="0.01" />
             </div>
             <div class="stack">
-                <TextField label="Kilometraje" value=self.odometer kind="number" />
-                <span class="soft">{move || format!("El último fue {}", km(last_odometer()))}</span>
+                <TextField label=odometer_label(false) value=self.odometer kind="number" />
+                <span class="soft">{move || format!("El último fue {}", road(last_odometer()))}</span>
             </div>
             <Check label="Llené el tanque" checked=is_full change=Callback::new(move |v| is_full.set(v)) />
         }
@@ -813,16 +801,16 @@ fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) 
     };
     let figures = view! {
         <dl class="figures">
-            {figure("Litros", liters(used))} {figure("Gasto", money(spent))}
-            {figure("Rendimiento", per_liter(average(&month.loads)))}
+            {figure(fuel_unit(), fuel(used))} {figure("Gasto", money(spent))}
+            {figure("Rendimiento", average(&month.loads).map_or("Sin datos".to_owned(), economy))}
         </dl>
     };
     let has_history = month.trend.iter().any(|(_, used)| *used > 0);
     let has_loads = !month.loads.is_empty();
-    let values = month.trend.iter().map(|(first, used)| (*first, Some(*used as f64 / 1000.0))).collect();
+    let values = month.trend.iter().map(|(first, used)| (*first, Some(fuel_amount(*used)))).collect();
     view! {
         {has_loads.then_some(figures)}
-        {has_history.then(|| view! { <Bars title="Litros" unit="" top=None values start by_month=true /> })}
+        {has_history.then(|| view! { <Bars title=fuel_unit() unit="" top=None values start by_month=true /> })}
         {if has_loads {
             view! { <FuelTable loads=month.loads open with_plate=true /> }.into_any()
         } else {
@@ -858,7 +846,7 @@ pub fn LoanPaper() -> impl IntoView {
             view! {
                 <section class="stack">
                     <h2>"Devolución"</h2>
-                    <p>{format!("{} la recibió el {} con {}.", r.by, day(r.at), km(r.odometer))}</p>
+                    <p>{format!("{} la recibió el {} con {}.", r.by, day(r.at), road(r.odometer))}</p>
                     {note}
                     <Signers paper=Paper::Return folio=loan.folio />
                 </section>
@@ -868,6 +856,7 @@ pub fn LoanPaper() -> impl IntoView {
             <article class="voucher">
                 <header>
                     <div>
+                        <Logo />
                         <p class="soft">{organization}</p>
                         <h1>"Carta responsiva de moto"</h1>
                     </div>
@@ -880,7 +869,7 @@ pub fn LoanPaper() -> impl IntoView {
                 <dl>
                     <div><dt>"Moto"</dt><dd>{loan.motorcycle_name}</dd></div>
                     <div><dt>"Placa"</dt><dd class="code">{loan.plate}</dd></div>
-                    <div><dt>"Kilometraje"</dt><dd>{km(loan.given_odometer)}</dd></div>
+                    <div><dt>{odometer_label(false)}</dt><dd>{road(loan.given_odometer)}</dd></div>
                     <div><dt>"Responsable"</dt><dd>{loan.person_name.clone()}</dd></div>
                 </dl>
                 {loan.given_note.map(|note| view! { <p class="said">{format!("Cómo se entregó: {note}")}</p> })}
@@ -896,12 +885,6 @@ pub fn LoanPaper() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn amounts_are_written_like_people_do() {
-        assert_eq!((money(125_050).as_str(), money(7).as_str()), ("$1,250.50", "$0.07"));
-        assert_eq!((liters(5250).as_str(), liters(12_000).as_str()), ("5.25 L", "12 L"));
-    }
 
     #[test]
     fn a_late_service_says_only_what_is_late() {

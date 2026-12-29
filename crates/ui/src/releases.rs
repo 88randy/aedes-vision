@@ -2,12 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use aedes_domain::{
-    releases::{
-        CapsuleLot, EggsPerCapsule, NewCapsuleLot, ReleasePlace, ReleaseRow, ReleaseState, ReleaseTotals, ReleaseWeek,
-        Skip,
-    },
-    week,
+use aedes_domain::releases::{
+    CapsuleLot, EggsPerCapsule, NewCapsuleLot, ReleasePlace, ReleaseRow, ReleaseState, ReleaseTotals, ReleaseWeek, Skip,
 };
 use leptos::prelude::*;
 use time::Date;
@@ -17,9 +13,10 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{Mark, PointMap},
+    measures::{count, distance, number},
     parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, count, matches,
-        number, remote, work,
+        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, matches, remote,
+        work,
     },
     points::{More, SHOWN},
     results::Bars,
@@ -71,7 +68,7 @@ impl Only {
 #[component]
 pub fn Releases() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let releases = load(start);
     let voiding = RwSignal::new(None::<Uuid>);
     let reload = Callback::new(move |()| releases.reload());
@@ -304,8 +301,7 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
         _ => String::new(),
     };
     let far = row.meters.filter(|m| *m > limit && is_record).map(|m| {
-        let meters = count(m.round() as usize, "metro", "metros");
-        view! { <span class="badge warn">{format!("A {meters} del punto")}</span> }
+        view! { <span class="badge warn">{format!("A {} del punto", distance(m))}</span> }
     });
     let quantity =
         |value: Option<i32>| value.map_or_else(|| "–".to_owned(), |v| number(usize::try_from(v).unwrap_or(0)));
@@ -340,7 +336,7 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
 #[component]
 pub fn PlanReleases() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let week = load(start);
     let selected = RwSignal::new(HashSet::<Uuid>::new());
     Effect::new(move |_| {

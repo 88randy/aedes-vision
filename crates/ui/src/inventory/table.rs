@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::{amount, folio, holder_name, kind_name, signed};
 use crate::{
     dates,
-    parts::{count, number},
+    measures::{count, number},
 };
 
 /// What a column is sorted by.

@@ -169,17 +169,22 @@ async fn change(
         return Err(ApiError::Conflict("last_admin"));
     }
     replace_centers(&mut tx, member.organization, id, &center_ids).await?;
-    // Visits the person can no longer make become free to assign again.
-    sqlx::query(
+    // Visits and releases the person can no longer make become free to assign again.
+    for statement in [
         "update assignment set cancelled_at = now()
-         where membership_id = $1 and cancelled_at is null and due_on >= app_today()
+         where membership_id = $1 and cancelled_at is null and due_on >= app_today(center_id)
            and not ($2 and center_id = any($3))",
-    )
-    .bind(id)
-    .bind(change.is_active && change.role == Role::Field)
-    .bind(&center_ids)
-    .execute(&mut *tx)
-    .await?;
+        "update release_plan set cancelled_at = now()
+         where membership_id = $1 and cancelled_at is null and due_on >= app_today(center_id)
+           and not ($2 and center_id = any($3))",
+    ] {
+        sqlx::query(statement)
+            .bind(id)
+            .bind(change.is_active && change.role == Role::Field)
+            .bind(&center_ids)
+            .execute(&mut *tx)
+            .await?;
+    }
     // This decision replaces older ones: links for the person, and those they made as an admin.
     cancel_links(&mut tx, LinkKind::Invitation, &email).await?;
     if !change.is_active {

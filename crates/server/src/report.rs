@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
+    db,
     error::{ApiError, Result},
     releases, results, weather,
 };
@@ -53,10 +54,11 @@ async fn report(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let (from, to) = by.around(on);
-    let (first, last) = by.before(on);
+    let first_day = db::week_start(&mut tx).await?;
+    let (from, to) = by.around(on, first_day);
+    let (first, last) = by.before(on, first_day);
     let (center_name, is_over): (String, bool) =
-        sqlx::query_as("select name, $2 < app_today() from center where id = $1")
+        sqlx::query_as("select name, $2 < app_today($1) from center where id = $1")
             .bind(center_id)
             .bind(to)
             .fetch_one(&mut *tx)
@@ -111,7 +113,7 @@ impl Facts {
         .await?;
         let tested: Vec<_> =
             tested.into_iter().map(|(id, positive, negative)| (id, Tested { positive, negative })).collect();
-        let (since, until) = moments(conn, from, to).await?;
+        let (since, until) = moments(conn, center, from, to).await?;
         let (incidents, open_incidents): (i64, i64) = sqlx::query_as(
             "select count(*), count(*) filter (where closed_at is null)
              from incident where center_id = $1 and happened_at >= $2 and happened_at < $3",
@@ -131,9 +133,10 @@ impl Facts {
         .bind(until)
         .fetch_one(&mut *conn)
         .await?;
+        let first_day = db::week_start(conn).await?;
         let totals = Totals {
             visits: Visits::of(&rows),
-            counted: by_week(&rows),
+            counted: by_week(&rows, first_day),
             capsules: made.capsules,
             released_eggs: made.eggs,
             releases_made: made.made as i64,
@@ -148,13 +151,18 @@ impl Facts {
     }
 }
 
-/// When the period starts and ends in the time zone of the organization.
-async fn moments(conn: &mut PgConnection, from: Date, to: Date) -> Result<(OffsetDateTime, OffsetDateTime)> {
+/// When the period starts and ends in the time zone of the center.
+async fn moments(
+    conn: &mut PgConnection,
+    center: Uuid,
+    from: Date,
+    to: Date,
+) -> Result<(OffsetDateTime, OffsetDateTime)> {
     let moments = sqlx::query_as(
         "select $1::date::timestamp at time zone time_zone, ($2::date + 1)::timestamp at time zone time_zone
-         from organization where organization_id = app_organization_id()",
+         from center_calendar where center_id = $3",
     );
-    Ok(moments.bind(from).bind(to).fetch_one(conn).await?)
+    Ok(moments.bind(from).bind(to).bind(center).fetch_one(conn).await?)
 }
 
 async fn quadrants(conn: &mut PgConnection, center: Uuid, facts: Facts) -> Result<Vec<QuadrantLine>> {
@@ -168,10 +176,11 @@ async fn quadrants(conn: &mut PgConnection, center: Uuid, facts: Facts) -> Resul
          select p.id, q.code from release_point p join area q on q.id = p.quadrant_id where p.center_id = $1",
     )
     .bind(center)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let places: HashMap<Uuid, String> = places.into_iter().collect();
     let place = |id: &Uuid| places.get(id).cloned();
+    let first_day = db::week_start(conn).await?;
     let mut lines: BTreeMap<Option<String>, (Vec<&ResultRow>, i64, Tested)> = BTreeMap::new();
     for row in &facts.rows {
         lines.entry(place(&row.point_id)).or_default().0.push(row);
@@ -185,7 +194,12 @@ async fn quadrants(conn: &mut PgConnection, center: Uuid, facts: Facts) -> Resul
     }
     let mut lines: Vec<_> = lines
         .into_iter()
-        .map(|(code, (rows, capsules, tested))| QuadrantLine { code, counted: by_week(rows), capsules, tested })
+        .map(|(code, (rows, capsules, tested))| QuadrantLine {
+            code,
+            counted: by_week(rows, first_day),
+            capsules,
+            tested,
+        })
         .filter(|line| line.counted.traps > 0 || line.capsules > 0 || line.tested.total() > 0)
         .collect();
     // The points outside any quadrant go last.
@@ -194,18 +208,18 @@ async fn quadrants(conn: &mut PgConnection, center: Uuid, facts: Facts) -> Resul
 }
 
 async fn people(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<PersonLine>> {
-    let (since, until) = moments(conn, from, to).await?;
+    let (since, until) = moments(conn, center, from, to).await?;
     let people: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "select p.name, count(distinct (w.at at time zone o.time_zone)::date),
                 count(*) filter (where w.is_visit), count(*) filter (where w.is_release)
-         from organization o
+         from center_calendar o
          cross join (select membership_id, happened_at as at, true as is_visit, false as is_release
                      from visit where center_id = $1 and happened_at >= $2 and happened_at < $3 and voided_at is null
                      union all
                      select membership_id, happened_at, false, skipped is null
                      from release where center_id = $1 and happened_at >= $2 and happened_at < $3 and voided_at is null) w
          join person p on p.id = w.membership_id
-         where o.organization_id = app_organization_id()
+         where o.center_id = $1
          group by p.id, p.name order by p.name, p.id",
     )
     .bind(center)
@@ -218,7 +232,7 @@ async fn people(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> 
 
 /// What was undone does not count.
 async fn supplies(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<SupplyLine>> {
-    let (since, until) = moments(conn, from, to).await?;
+    let (since, until) = moments(conn, center, from, to).await?;
     let lines: Vec<(String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "select * from (
              select s.name, s.unit::text,

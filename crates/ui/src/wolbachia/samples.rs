@@ -11,11 +11,9 @@ use uuid::Uuid;
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{
-        CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, WithReason, count, matches, number, remote, work,
-    },
+    measures::{count, number, short},
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
     points::SHOWN,
-    results::short,
 };
 
 fn stage_name(stage: Stage) -> &'static str {

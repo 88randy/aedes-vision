@@ -18,7 +18,7 @@ use super::{
 use crate::{
     dates,
     inventory::amount,
-    parts::{count, number},
+    measures::{count, number},
 };
 
 #[derive(Clone, Copy, PartialEq)]

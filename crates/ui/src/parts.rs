@@ -3,6 +3,7 @@
 use aedes_domain::{
     access::{Center, Me, Role},
     incidents::Incidents,
+    region::Organization,
     results::{Problems, Reason},
 };
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
@@ -15,6 +16,7 @@ use crate::{
     api::{self, Failure},
     dates,
     feedback::tell,
+    region,
 };
 
 /// What every screen of an organization shares.
@@ -27,6 +29,7 @@ pub struct Work {
     pub problems: Remote<Problems>,
     /// The open ones, also counted in the menu.
     pub incidents: Remote<Incidents>,
+    pub organization: Remote<Organization>,
     chosen: RwSignal<Option<Uuid>>,
 }
 
@@ -40,7 +43,34 @@ impl Work {
             move || center_on_screen(centers, chosen).filter(|_| matches!(role, Role::Supervisor | Role::Admin));
         let problems = remote(state, move || watched().map(|id| format!("/api/problems?center_id={id}")));
         let incidents = remote(state, move || watched().map(|id| format!("/api/incidents?center_id={id}")));
-        Self { state, role, centers, problems, incidents, chosen }
+        let organization = remote(state, || Some("/api/organization".to_owned()));
+        Self { state, role, centers, problems, incidents, organization, chosen }
+    }
+
+    /// Everything is written with the clock and the map of the center on screen.
+    pub fn settle(self) {
+        let center = self.center();
+        let place = self
+            .centers
+            .value()
+            .into_iter()
+            .flatten()
+            .find(|c| Some(c.id) == center)
+            .map(|c| c.place)
+            .unwrap_or_default();
+        self.state.with_untracked(|state| {
+            if let State::In(me) = state
+                && let Some(organization) = me.organizations.iter().find(|o| Some(o.id) == me.active_organization)
+            {
+                let zone = place.time_zone.as_ref().unwrap_or(&organization.region.time_zone);
+                region::enter(&organization.region, Some(zone), place.home);
+            }
+        });
+    }
+
+    fn choose(self, center: Option<Uuid>) {
+        self.chosen.set(center);
+        untrack(|| self.settle());
     }
 
     pub fn is_admin(self) -> bool {
@@ -87,6 +117,11 @@ impl<T: Send + Sync> Copy for Remote<T> {}
 impl<T: Clone + Send + Sync> Remote<T> {
     pub fn value(self) -> Option<T> {
         self.data.get().and_then(Result::ok)
+    }
+
+    /// Whether there is an answer, good or bad.
+    pub fn is_known(self) -> bool {
+        self.data.with(Option::is_some)
     }
 
     pub fn problem(self) -> Option<&'static str> {
@@ -355,6 +390,38 @@ pub fn Check(
     }
 }
 
+/// The days of a week, from the first one of the organization. Sunday is 0.
+#[component]
+pub fn DaysChoice(days: RwSignal<Vec<i16>>) -> impl IntoView {
+    const NAMES: [&str; 7] = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    let first = region::week_start().number();
+    let days = (0..7)
+        .map(|n| (first + n) % 7)
+        .map(|day| {
+            let toggle = move |_| {
+                days.update(|days| {
+                    let before = days.len();
+                    days.retain(|d| *d != day);
+                    if days.len() == before {
+                        days.push(day);
+                    }
+                });
+            };
+            view! {
+                <button
+                    type="button"
+                    class="chip"
+                    aria-pressed=move || days.with(|days| days.contains(&day)).to_string()
+                    on:click=toggle
+                >
+                    {NAMES[usize::from(day.unsigned_abs())]}
+                </button>
+            }
+        })
+        .collect_view();
+    view! { <span class="chips">{days}</span> }
+}
+
 /// Appears only when there is something to choose.
 #[component]
 pub fn CenterChoice() -> impl IntoView {
@@ -368,7 +435,7 @@ pub fn CenterChoice() -> impl IntoView {
                 .map(|c| view! { <option value=c.id.to_string() selected=Some(c.id) == current>{c.name}</option> })
                 .collect_view();
             view! {
-                <select aria-label="Centro" on:change=move |e| work.chosen.set(event_target_value(&e).parse().ok())>
+                <select aria-label="Centro" on:change=move |e| work.choose(event_target_value(&e).parse().ok())>
                     {options}
                 </select>
             }
@@ -396,38 +463,6 @@ pub fn WeekChoice(start: RwSignal<Date>) -> impl IntoView {
 pub fn matches(search: &str, code: &str, name: &str) -> bool {
     let search = search.trim().to_lowercase();
     code.to_lowercase().contains(&search) || name.to_lowercase().contains(&search)
-}
-
-/// `1,250`
-pub fn number(value: usize) -> String {
-    let digits = value.to_string();
-    let mut text = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
-}
-
-/// `1 punto`, `1,250 puntos`
-pub fn count(value: usize, one: &str, many: &str) -> String {
-    format!("{} {}", number(value), if value == 1 { one } else { many })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers_have_thousands_separators() {
-        assert_eq!(
-            ["0", "999", "1,250", "1,000,000"],
-            [0, 999, 1_250, 1_000_000].map(number).each_ref().map(String::as_str)
-        );
-        assert_eq!(count(1, "punto", "puntos"), "1 punto");
-    }
 }
 
 /// Drawn on a grid of 24, like every icon of the application.

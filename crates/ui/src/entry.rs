@@ -4,7 +4,7 @@ use aedes_domain::access::{CodeRequest, Enrollment, LoginRequest, Me, SecondFact
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use serde::Serialize;
 
-use crate::{State, api, parts::Sending, qr::Qr};
+use crate::{State, api, organization::CreateOrganization, parts::Sending, qr::Qr};
 
 /// Every form here answers with who the person is now.
 fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
@@ -121,6 +121,8 @@ pub fn SecondStep(
 pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
     let form = Sending::new(state);
     let none = me.organizations.is_empty();
+    let can_create = me.can_create_organizations;
+    let creating = RwSignal::new(false);
     let rows = me
         .organizations
         .into_iter()
@@ -138,11 +140,16 @@ pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
     view! {
         <Entry>
             <h1>{if none { "Todavía no tienes una organización" } else { "¿En cuál organización vas a trabajar?" }}</h1>
-            <Show when=move || none>
+            <Show when=move || none && !can_create>
                 <p>"Pide acceso a quien administra la tuya."</p>
             </Show>
             <ul class="rows">{rows}</ul>
             <p class="message" role="alert">{form.message}</p>
+            {can_create
+                .then(|| view! { <button class="secondary" on:click=move |_| creating.set(true)>"Crear organización"</button> })}
+            <Show when=move || creating.get()>
+                <CreateOrganization state close=Callback::new(move |()| creating.set(false)) />
+            </Show>
         </Entry>
     }
 }

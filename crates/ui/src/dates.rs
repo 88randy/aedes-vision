@@ -1,7 +1,8 @@
 //! Dates the way people here write them.
 
-use aedes_domain::week::Week;
-use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
+use time::{Date, Duration, Month, OffsetDateTime};
+
+use crate::region::{self, here};
 
 const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DAYS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
@@ -25,14 +26,14 @@ pub fn full(date: Date) -> String {
     format!("{} {} {}", date.day(), month(date), date.year())
 }
 
-/// The day of a moment, in the time zone of this device.
+/// The day of a moment, in the time zone of the center on screen.
 pub fn day_of(at: OffsetDateTime) -> Date {
     here(at).date()
 }
 
 /// `Semana 53, 28 dic 2025 al 3 ene 2026`
 pub fn week(start: Date) -> String {
-    format!("Semana {}, {}", Week::of(start).number, days(start))
+    format!("Semana {}, {}", region::week_start().week(start).number, days(start))
 }
 
 /// `28 dic 2025 al 3 ene 2026`, without repeating what both dates share.
@@ -48,23 +49,20 @@ fn days(start: Date) -> String {
     }
 }
 
-/// In the time zone of this device.
-fn here(at: OffsetDateTime) -> OffsetDateTime {
-    // Asked for that moment, because the clocks may have changed since.
-    let moment = js_sys::Date::new(&(at.unix_timestamp() as f64 * 1000.0).into());
-    let behind = moment.get_timezone_offset() as i32;
-    at.to_offset(UtcOffset::from_whole_seconds(-behind * 60).unwrap_or(UtcOffset::UTC))
-}
-
 /// `mar 29 dic, 14:05`
 pub fn moment(at: OffsetDateTime) -> String {
     format!("{}, {}", day(here(at).date()), hour(at))
 }
 
-/// `14:05`
+/// `14:05`, or `2:05 PM` where people say it like that.
 pub fn hour(at: OffsetDateTime) -> String {
     let at = here(at);
-    format!("{}:{:02}", at.hour(), at.minute())
+    if region::written().has_12_hours {
+        let half = if at.hour() < 12 { "AM" } else { "PM" };
+        format!("{}:{:02} {half}", (at.hour() + 11) % 12 + 1, at.minute())
+    } else {
+        format!("{}:{:02}", at.hour(), at.minute())
+    }
 }
 
 /// Reads the value of a date input.
@@ -76,9 +74,17 @@ pub fn parse(value: &str) -> Option<Date> {
 }
 
 pub fn today() -> Date {
-    let now = js_sys::Date::new_0();
-    let month = Month::try_from(now.get_month() as u8 + 1).unwrap_or(Month::January);
-    Date::from_calendar_date(now.get_full_year() as i32, month, now.get_date() as u8).unwrap_or(Date::MIN)
+    let now = js_sys::Date::now() as i64 / 1000;
+    OffsetDateTime::from_unix_timestamp(now).map_or(Date::MIN, |now| here(now).date())
+}
+
+/// The first day of a week.
+pub fn week_of(date: Date) -> Date {
+    region::week_start().of(date)
+}
+
+pub fn this_week() -> Date {
+    week_of(today())
 }
 
 #[cfg(test)]

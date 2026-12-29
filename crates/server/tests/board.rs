@@ -10,7 +10,7 @@ use aedes_domain::{
     people::NewLink,
     points::FieldPerson,
     territory::SaveReport,
-    week,
+    week::WeekStart,
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, connect, field_person, join};
@@ -69,7 +69,7 @@ async fn setup(pool: &PgPool) -> Setup {
     let (phone, _) = connect(pool, &mut boss, leo, "visits").await;
     let today = sqlx::query_scalar("select (now() at time zone time_zone)::date from organization limit 1");
     let today: Date = today.fetch_one(pool).await.unwrap();
-    let next = week::start(today) + Duration::weeks(1);
+    let next = WeekStart::Sunday.of(today) + Duration::weeks(1);
     let mut s = Setup { boss, phone, leo, ana, center, quadrant, points, today, next, day: Uuid::now_v7() };
     let day = json!({ "id": s.day, "started_at": now(), "ended_at": null });
     s.send(json!({ "workdays": [day], "visits": [] })).await;

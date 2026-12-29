@@ -17,6 +17,7 @@ mod lab;
 mod labels;
 mod links;
 mod motorcycles;
+mod organizations;
 mod people;
 pub mod photos;
 mod points;
@@ -82,6 +83,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
     let api = Router::new()
         .merge(auth::routes())
         .merge(centers::routes())
+        .merge(organizations::routes())
         .merge(people::routes())
         .merge(records::routes())
         .merge(links::routes())

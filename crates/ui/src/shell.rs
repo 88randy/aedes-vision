@@ -19,8 +19,10 @@ use crate::{
     labels::Labels,
     leave::watch_back,
     live::Live,
+    measures::number,
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
-    parts::{Icon, Work, number, work},
+    organization::{Logo, OrganizationPage},
+    parts::{Icon, Shape, Skeleton, Work, work},
     people::People,
     person::{AccountPage, PersonPage},
     phones::Phones,
@@ -43,7 +45,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     provide_context(me.clone());
     let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization);
     let name = active.map(|o| o.name.clone()).unwrap_or_default();
-    let several = me.organizations.len() > 1;
+    let several = me.organizations.len() > 1 || me.can_create_organizations;
     let switch = move |_| state.set(State::In(Me { active_organization: None, ..me.clone() }));
     let leave = move |_| {
         spawn_local(async move {
@@ -54,11 +56,14 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
         });
     };
     watch_back();
+    // The first page already needs to know what day it is there.
+    let is_ready = Memo::new(move |_| shared.centers.is_known());
+    Effect::new(move |_| shared.settle());
     view! {
         <Router>
             <header class="bar">
                 <div>
-                    <strong>{name}</strong>
+                    <strong><Logo /> {name}</strong>
                     <Sections />
                     <div class="actions">
                         {several.then(|| view! { <button class="quiet" on:click=switch>"Cambiar organización"</button> })}
@@ -68,6 +73,21 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                 </div>
             </header>
             <main class="page">
+                {move || {
+                    if !is_ready.get() {
+                        return view! { <Skeleton shape=Shape::Board /> }.into_any();
+                    }
+                    untrack(|| shared.settle());
+                    view! { <Screens /> }.into_any()
+                }}
+            </main>
+        </Router>
+    }
+}
+
+#[component]
+fn Screens() -> impl IntoView {
+    view! {
                 <Pages />
                 <Routes fallback=|| view! { <Redirect path="/" /> }>
                     <Route path=path!("/") view=Start />
@@ -125,10 +145,9 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/personas") view=|| view! { <Only roles=PLANNERS><People /></Only> } />
                     <Route path=path!("/personas/:id") view=|| view! { <Only roles=PLANNERS><PersonPage /></Only> } />
                     <Route path=path!("/cuenta") view=AccountPage />
+                    <Route path=path!("/organizacion") view=|| view! { <Only roles=ADMINS><OrganizationPage /></Only> } />
                     <Route path=path!("/centros") view=|| view! { <Only roles=ADMINS><Centers /></Only> } />
                 </Routes>
-            </main>
-        </Router>
     }
 }
 
@@ -205,7 +224,13 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "Organización",
         "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1",
         ADMINS,
-        &[("/personas", "Personas"), ("/telefonos", "Teléfonos"), ("/centros", "Centros"), ("/ajustes", "Ajustes")],
+        &[
+            ("/personas", "Personas"),
+            ("/telefonos", "Teléfonos"),
+            ("/centros", "Centros"),
+            ("/organizacion", "Datos generales"),
+            ("/ajustes", "Ajustes"),
+        ],
     ),
     (
         "Personas",

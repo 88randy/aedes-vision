@@ -1,9 +1,6 @@
 //! How a week went. Each number filters the visits below, which are the ones it counts.
 
-use aedes_domain::{
-    results::{Counted, Reading, ResultRow, TrendWeek, WeekResults},
-    week,
-};
+use aedes_domain::results::{Counted, Reading, ResultRow, TrendWeek, WeekResults};
 use leptos::prelude::*;
 use leptos_router::components::A;
 use time::Date;
@@ -11,8 +8,11 @@ use time::Date;
 use crate::{
     dates,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Panel, Remote, Shape, WeekChoice, count, matches, number, remote, work},
+    measures::{count, decimals, number, short},
+    organization::FirstSteps,
+    parts::{CenterChoice, Panel, Remote, Shape, WeekChoice, matches, remote, work},
     points::{More, SHOWN},
+    region,
     visits::NextStep,
 };
 
@@ -38,7 +38,7 @@ impl Only {
 #[component]
 pub fn Results() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let results: Remote<WeekResults> =
         remote(work.state, move || work.center().map(|id| format!("/api/results?center_id={id}&on={}", start.get())));
     let downloading = RwSignal::new(false);
@@ -51,9 +51,11 @@ pub fn Results() -> impl IntoView {
                 <button class="quiet" on:click=move |_| downloading.set(true)>"Descargar"</button>
             </div>
         </header>
+        <FirstSteps />
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+                // For an admin, the first steps already say it.
+                return (!work.is_admin()).then(|| view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }).into_any();
             }
             results.show_after(Shape::Board, move |week| view! { <OneWeek week start /> }).into_any()
         }}
@@ -61,12 +63,6 @@ pub fn Results() -> impl IntoView {
             <Download close=Callback::new(move |()| downloading.set(false)) />
         </Show>
     }
-}
-
-/// `12.5`, `40`
-pub fn short(value: f64) -> String {
-    let text = format!("{value:.1}");
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
 }
 
 #[component]
@@ -290,19 +286,20 @@ pub fn Bars(
     #[prop(optional)] by_month: bool,
 ) -> impl IntoView {
     let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
-    let top = top.unwrap_or(highest).max(1.0);
+    let top = top.unwrap_or(if highest > 0.0 { highest } else { 1.0 });
     let current = start.get_untracked();
     let bars = values
         .into_iter()
         .map(|(week_start, value)| {
             let text = value.map_or("Sin datos".to_owned(), |v| match unit {
                 "" if v >= 1000.0 => number(v as usize),
-                _ => format!("{}{unit}", short(v)),
+                "" => short(v),
+                _ => format!("{} {}", decimals(v, if v < 1.0 { 2 } else { 1 }), unit.trim()),
             });
             let (name, whole) = if by_month {
                 (dates::month(week_start).to_owned(), dates::whole_month(week_start))
             } else {
-                (week::Week::of(week_start).number.to_string(), dates::week(week_start))
+                (region::week_start().week(week_start).number.to_string(), dates::week(week_start))
             };
             view! {
                 <button

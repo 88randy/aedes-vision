@@ -7,7 +7,7 @@ use crate::{
     inventory::Unit,
     results::{Counted, Reading, ResultRow},
     weather::Conditions,
-    week,
+    week::WeekStart,
     wolbachia::Tested,
 };
 
@@ -27,9 +27,9 @@ impl Span {
     }
 
     /// The first and the last day of the one that has this day.
-    pub fn around(self, on: Date) -> (Date, Date) {
+    pub fn around(self, on: Date, first: WeekStart) -> (Date, Date) {
         match self {
-            Self::Week => (week::start(on), week::start(on) + Duration::days(6)),
+            Self::Week => (first.of(on), first.of(on) + Duration::days(6)),
             Self::Month => {
                 let first = on - Duration::days(i64::from(on.day()) - 1);
                 (first, first + Duration::days(i64::from(on.month().length(on.year())) - 1))
@@ -37,12 +37,12 @@ impl Span {
         }
     }
 
-    pub fn before(self, on: Date) -> (Date, Date) {
-        self.around(self.around(on).0 - Duration::days(1))
+    pub fn before(self, on: Date, first: WeekStart) -> (Date, Date) {
+        self.around(self.around(on, first).0 - Duration::days(1), first)
     }
 
-    pub fn after(self, on: Date) -> (Date, Date) {
-        self.around(self.around(on).1 + Duration::days(1))
+    pub fn after(self, on: Date, first: WeekStart) -> (Date, Date) {
+        self.around(self.around(on, first).1 + Duration::days(1), first)
     }
 }
 
@@ -78,10 +78,10 @@ impl Visits {
 }
 
 /// An ovitrap counts once in each week, so a month reads like its weeks and not better or worse.
-pub fn by_week<'a>(rows: impl IntoIterator<Item = &'a ResultRow>) -> Counted {
+pub fn by_week<'a>(rows: impl IntoIterator<Item = &'a ResultRow>, first: WeekStart) -> Counted {
     let mut weeks: Vec<(Date, Vec<ResultRow>)> = Vec::new();
     for row in rows {
-        let start = week::start(row.on);
+        let start = first.of(row.on);
         match weeks.iter_mut().find(|week| week.0 == start) {
             Some(week) => week.1.push(row.clone()),
             None => weeks.push((start, vec![row.clone()])),
@@ -160,14 +160,16 @@ mod tests {
     use time::macros::date;
     use uuid::Uuid;
 
+    const FIRST: WeekStart = WeekStart::Sunday;
+
     #[test]
     fn periods_touch_and_do_not_overlap() {
         let leap = date!(2028 - 02 - 10);
-        assert_eq!(Span::Month.around(leap), (date!(2028 - 02 - 01), date!(2028 - 02 - 29)));
-        assert_eq!(Span::Month.before(leap), (date!(2028 - 01 - 01), date!(2028 - 01 - 31)));
-        assert_eq!(Span::Month.after(date!(2026 - 12 - 31)), (date!(2027 - 01 - 01), date!(2027 - 01 - 31)));
-        assert_eq!(Span::Week.around(date!(2026 - 01 - 01)), (date!(2025 - 12 - 28), date!(2026 - 01 - 03)));
-        assert_eq!(Span::Week.before(date!(2026 - 01 - 01)).1, date!(2025 - 12 - 27));
+        assert_eq!(Span::Month.around(leap, FIRST), (date!(2028 - 02 - 01), date!(2028 - 02 - 29)));
+        assert_eq!(Span::Month.before(leap, FIRST), (date!(2028 - 01 - 01), date!(2028 - 01 - 31)));
+        assert_eq!(Span::Month.after(date!(2026 - 12 - 31), FIRST), (date!(2027 - 01 - 01), date!(2027 - 01 - 31)));
+        assert_eq!(Span::Week.around(date!(2026 - 01 - 01), FIRST), (date!(2025 - 12 - 28), date!(2026 - 01 - 03)));
+        assert_eq!(Span::Week.before(date!(2026 - 01 - 01), FIRST).1, date!(2025 - 12 - 27));
     }
 
     #[test]
@@ -191,7 +193,7 @@ mod tests {
             row(2, date!(2026 - 03 - 10), Reading::Missed),
             row(2, date!(2026 - 03 - 11), Reading::Closed),
         ];
-        assert_eq!(by_week(&rows), Counted { traps: 2, positive: 1, eggs: 10 });
+        assert_eq!(by_week(&rows, FIRST), Counted { traps: 2, positive: 1, eggs: 10 });
         let visits =
             Visits { made: 5, missed: 1, waiting: 0, closed: 1, damaged: 0, installed: 0, removed: 0, uncounted: 1 };
         assert_eq!(Visits::of(&rows), visits);

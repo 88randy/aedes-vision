@@ -11,7 +11,8 @@ use super::{Expires, load, lot_name};
 use crate::{
     dates,
     labels::{Label, Sheet},
-    parts::{CenterChoice, count, matches},
+    measures::count,
+    parts::{CenterChoice, matches},
 };
 
 /// Labels in one sheet.

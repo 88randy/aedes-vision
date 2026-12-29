@@ -1,5 +1,6 @@
 //! Every query that touches organization data runs in a transaction opened here.
 
+use aedes_domain::week::WeekStart;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -19,6 +20,11 @@ pub async fn identify(conn: &mut PgConnection, user: Uuid, organization: Option<
         .execute(conn)
         .await?;
     Ok(())
+}
+
+pub async fn week_start(conn: &mut PgConnection) -> sqlx::Result<WeekStart> {
+    let query = "select week_start from organization where organization_id = app_organization_id()";
+    Ok(WeekStart::from_number(sqlx::query_scalar(query).fetch_one(conn).await?))
 }
 
 /// Changes to the people of an organization happen one at a time. Taken before any other lock.

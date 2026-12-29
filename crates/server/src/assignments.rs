@@ -161,7 +161,7 @@ pub(crate) async fn can_plan(
     weeks: u8,
 ) -> Result<()> {
     member.require_center(&mut *conn, center).await?;
-    let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *conn).await?;
+    let today: Date = sqlx::query_scalar("select app_today($1)").bind(center).fetch_one(&mut *conn).await?;
     if due_on < today || due_on > today + Duration::days(366) {
         return Err(ApiError::Invalid("invalid_date"));
     }

@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 pub const MAX_ODOMETER: i32 = 999_999;
 pub const MAX_MILLILITERS: i32 = 100_000;
-pub const MAX_FUEL_CENTS: i32 = 10_000_000;
-pub const MAX_SERVICE_CENTS: i32 = 100_000_000;
+pub const MAX_FUEL_CENTS: i32 = 1_000_000_000;
+pub const MAX_SERVICE_CENTS: i32 = 2_000_000_000;
 
 /// Outside of these kilometers per liter, a number was probably written wrong. Nothing is refused for it.
 const USUAL_RATE: std::ops::RangeInclusive<f64> = 15.0..=60.0;

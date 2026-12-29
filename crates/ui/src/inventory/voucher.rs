@@ -7,6 +7,7 @@ use leptos_router::hooks::use_params_map;
 use super::{amount, folio, holder_name, kind_name};
 use crate::{
     State, dates,
+    organization::Logo,
     parts::{Remote, Shape, remote, work},
     signatures::Signers,
 };
@@ -62,7 +63,8 @@ pub fn VoucherPage() -> impl IntoView {
                         <article class="voucher">
                             <header>
                                 <div>
-                                    <p class="soft">{organization}</p>
+                                    <Logo />
+                        <p class="soft">{organization}</p>
                                     <h1>{title}</h1>
                                 </div>
                                 <dl>

@@ -1,5 +1,6 @@
 //! What is being changed, beside the map.
 
+use crate::measures::number;
 use aedes_domain::{
     shapes::Shape,
     territory::{Decision, Issue, Item, Kind, Outside, Place},
@@ -12,7 +13,7 @@ use super::{
     quadrants::Record,
     toolbar::{LOCATE, REMOVE, UNDO, kind_icon},
 };
-use crate::parts::{Icon, number};
+use crate::parts::Icon;
 
 /// `850 m²`, `12.24 ha`
 pub fn surface(m2: f64) -> String {

@@ -10,7 +10,7 @@ use aedes_domain::{
         ReleasePlace, ReleaseRow, ReleaseState, ReleaseWeek, Skip,
     },
     results::Reason,
-    text, week,
+    text,
 };
 use axum::{
     Json, Router,
@@ -105,7 +105,7 @@ async fn one_week(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let start = week::start(on);
+    let start = db::week_start(&mut tx).await?.of(on);
     let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
     // Retired points are needed while the week still shows them.
     let mut named: Vec<Uuid> = rows.iter().map(|row| row.point_id).collect();
@@ -123,18 +123,17 @@ async fn one_week(
     let first = start - Duration::weeks(TREND_WEEKS - 1);
     let past: Vec<(Date, i64)> = sqlx::query_as(
         "select w.first, coalesce(sum(r.quantity), 0)::bigint
-         from organization o
+         from center_calendar o
          cross join lateral (select $2::date + n * 7 as first from generate_series(0, $3::int - 1) n) w
          left join release r on r.center_id = $1 and r.voided_at is null
           and r.happened_at >= w.first::timestamp at time zone o.time_zone
           and r.happened_at < (w.first + 7)::timestamp at time zone o.time_zone
-         where o.organization_id = $4
+         where o.center_id = $1
          group by 1 order by 1",
     )
     .bind(center_id)
     .bind(first)
     .bind(TREND_WEEKS as i32)
-    .bind(member.organization)
     .fetch_all(&mut *tx)
     .await?;
     let max_distance_m = sqlx::query_scalar("select max_distance_m from organization where organization_id = $1")
@@ -340,8 +339,9 @@ async fn add_lot(State(app): State<App>, member: Member, Json(new): Json<NewCaps
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, new.center_id).await?;
-    let is_recent: bool = sqlx::query_scalar("select $1 between app_today() - 730 and app_today() + 1")
+    let is_recent: bool = sqlx::query_scalar("select $1 between app_today($2) - 730 and app_today($2) + 1")
         .bind(new.made_on)
+        .bind(new.center_id)
         .fetch_one(&mut *tx)
         .await?;
     if !is_recent {
@@ -448,7 +448,7 @@ pub async fn planned_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Pl
          join release_point p on p.id = r.point_id
          join area a on a.id = p.quadrant_id
          where r.membership_id = $1 and r.cancelled_at is null
-           and r.due_on between app_today() - 1 and app_today() + 14
+           and r.due_on between app_today(r.center_id) - 1 and app_today(r.center_id) + 14
          order by r.due_on, a.code, p.code",
     )
     .bind(person)
@@ -494,16 +494,16 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
                 p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
                 r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
                 r.distance_m as meters, r.void_reason
-         from organization o
-         join release r on r.organization_id = o.organization_id
+         from center_calendar o
+         join release r on r.center_id = o.center_id
           and r.happened_at >= $2::date::timestamp at time zone o.time_zone
           and r.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
          join person on person.id = r.membership_id
          left join release_plan p on p.id = r.plan_id
          left join capsule_lot l on l.id = r.lot_id
-         where r.center_id = $1
+         where o.center_id = $1
          union all
-         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today(), null, null, null, null, null, null
+         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today($1), null, null, null, null, null, null
          from release_plan p join person on person.id = p.membership_id
          where p.center_id = $1 and p.due_on between $2 and $3 and p.cancelled_at is null
            and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)

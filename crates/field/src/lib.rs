@@ -244,6 +244,7 @@ impl<R: Remote> Field<R> {
             route,
             workday_started_at: workday.map(|w| w.started_at),
             organization: snapshot.organization,
+            region: snapshot.region,
             person_name: snapshot.person_name,
             location_mode: snapshot.location_mode,
         })))

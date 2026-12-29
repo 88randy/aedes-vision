@@ -11,8 +11,8 @@ use crate::{
     api, dates,
     feedback::tell,
     inventory::amount,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, count, matches, number, remote, work},
-    results::short,
+    measures::{count, number, short},
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, remote, work},
 };
 
 /// Bars that fit without becoming lines.

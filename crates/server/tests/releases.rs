@@ -210,3 +210,16 @@ async fn plans_and_lots_are_checked_and_private(pool: PgPool) {
     s.boss.post(&cancel, json!({})).await.read::<()>();
     assert_eq!(s.week().await.rows.len(), 1);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn closing_a_center_cancels_its_releases(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    s.boss.post("/api/release-plans", s.plan(2)).await.read::<AssignmentsSaved>();
+    let close = json!({ "name": "N", "is_active": false, "place": {} });
+    s.boss.put(&format!("/api/centers/{}", s.center), close).await.read::<Value>();
+    let left: i64 = sqlx::query_scalar("select count(*) from release_plan where cancelled_at is null")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}

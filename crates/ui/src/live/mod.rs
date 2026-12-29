@@ -16,7 +16,8 @@ use wasm_bindgen::JsCast;
 
 use crate::{
     dates,
-    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, count, remote, work},
+    measures::{about, count},
+    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, remote, work},
     points,
 };
 
@@ -44,15 +45,6 @@ fn ago(passed: Duration) -> String {
         ..1 => "hace un momento".to_owned(),
         minutes @ 1..60 => format!("hace {minutes} min"),
         minutes => format!("hace {} h {} min", minutes / 60, minutes % 60),
-    }
-}
-
-/// `320 m`, `1.4 km`
-fn length(meters: f64) -> String {
-    if meters < 995.0 {
-        format!("{:.0} m", (meters / 10.0).round() * 10.0)
-    } else {
-        format!("{:.1} km", meters / 1000.0)
     }
 }
 
@@ -412,7 +404,7 @@ fn OnePerson(
             (false, _) => ("Jornada terminada".to_owned(), progress(&day)),
             (true, Some((stop, far))) => (
                 format!("Punto pendiente más cercano: {}", stop.point_name),
-                format!("A {} en línea recta", length(far)),
+                format!("A {} en línea recta", about(far)),
             ),
             (true, None) if way.pending.is_empty() && day.planned > 0 => {
                 ("Visitó todos sus puntos".to_owned(), "La jornada sigue abierta".to_owned())
@@ -590,7 +582,7 @@ mod tests {
         assert_eq!(ago(Duration::seconds(40)), "hace un momento");
         assert_eq!(ago(Duration::minutes(7)), "hace 7 min");
         assert_eq!(ago(Duration::minutes(75)), "hace 1 h 15 min");
-        assert_eq!((length(318.0), length(1440.0)), ("320 m".to_owned(), "1.4 km".to_owned()));
+        assert_eq!((about(318.0), about(1440.0)), ("320 m".to_owned(), "1.4 km".to_owned()));
         assert_eq!((initials("luz mora ríos"), initials("Ana")), ("LM".to_owned(), "A".to_owned()));
     }
 }

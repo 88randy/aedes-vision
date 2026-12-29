@@ -8,6 +8,7 @@ use crate::{
     incidents::{IncidentRecord, OwnIncident},
     inventory::Unit,
     motorcycles::{FieldMotorcycle, FuelRecord},
+    region::Region,
     releases::ReleaseOutcome,
     signatures::{FieldPaper, SignatureRecord},
     text,
@@ -144,6 +145,8 @@ pub struct Snapshot {
     /// What this person carries to use in the visits.
     #[serde(default)]
     pub supplies: Vec<FieldSupply>,
+    #[serde(default)]
+    pub region: Region,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -13,7 +13,8 @@ use wasm_bindgen::JsCast;
 use crate::{
     api, dates,
     feedback::{tell, tell_with_undo},
-    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, WeekChoice, count, remote, work},
+    measures::count,
+    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, WeekChoice, remote, work},
     visits::NextStep,
 };
 
@@ -230,7 +231,7 @@ impl Desk {
 #[component]
 pub fn Assignments() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(aedes_domain::week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let asked: Remote<Board> =
         remote(work.state, move || work.center().map(|id| format!("/api/board?center_id={id}&on={}", start.get())));
     let desk = Desk {

@@ -7,6 +7,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
+    access,
     field::{Left, Outcome},
     traps::UsedTotal,
 };
@@ -172,9 +173,8 @@ impl Settings {
             && (1..=1440).contains(&self.max_clock_min)
             && (1..=720).contains(&self.max_bag_hours)
             && (1..=3650).contains(&self.route_days)
-            && (1..=500).contains(&self.daily_goal)
-            && (1..=7).contains(&self.work_days.len())
-            && self.work_days.iter().all(|day| (0..7).contains(day))
+            && access::is_goal(self.daily_goal)
+            && access::are_work_days(&self.work_days)
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')
     }

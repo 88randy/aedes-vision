@@ -12,7 +12,8 @@ use crate::{
     State, api, dates,
     feedback::tell,
     inventory::amount,
-    parts::{Form, Panel, Remote, Sending, Shape, TextField, count, number, remote, work},
+    measures::{count, number},
+    parts::{Form, Panel, Remote, Sending, Shape, TextField, remote, work},
     people::{Edit, role_name},
     signatures::paper_folio,
 };

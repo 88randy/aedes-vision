@@ -23,6 +23,10 @@ import { Wind } from "./wind";
 type Scene = Grid & {
   layer: "temperature" | "rain" | "wind";
   unit: string;
+  /** From what is stored to what is read: times this, plus that, with so many decimals. */
+  scale: number;
+  offset: number;
+  decimals: number;
   stops: Stop[];
   /** The whole week first, and then its days. */
   frames: Frame[];
@@ -270,8 +274,12 @@ class WeatherMap extends HTMLElement {
         const { lat, lng } = map.unproject([x, y]);
         const place = lattice.find(lat, lng);
         if (lattice.sure(...place) < 0.9) return [];
-        const value = Math.round(lattice.at(now.values, ...place));
-        const text = `${scene.layer === "temperature" ? value || 0 : Math.max(value, 0)}${scene.unit}`;
+        const read = lattice.at(now.values, ...place);
+        const known = scene.layer === "temperature" ? read : Math.max(read, 0);
+        const value = known * scene.scale + scene.offset;
+        // Without the sum, a small negative number is written as -0.
+        const rounded = Number(value.toFixed(scene.decimals)) + 0;
+        const text = `${rounded.toLocaleString(document.documentElement.lang)}${scene.unit}`;
         return [{ text, at: [lng, lat] }];
       }),
     );
