@@ -9,6 +9,7 @@ mod upload;
 use aedes_domain::lab::{Bag, PendingBag};
 use leptos::prelude::*;
 
+use crate::parts::Nothing;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -103,7 +104,7 @@ fn List(
     view! {
         <section class="stack">
             <h2>{title}{(total > 0).then(|| format!(": {}", count(total, t!("bolsa"), t!("bolsas"))))}</h2>
-            {if total == 0 { view! { <p>{empty}</p> }.into_any() } else { view! { <ul class="rows">{rows}</ul> }.into_any() }}
+            {if total == 0 { view! { <Nothing text=empty /> }.into_any() } else { view! { <ul class="rows">{rows}</ul> }.into_any() }}
             {(total > SHOWN).then(|| view! { <p class="soft">{t!("Se muestran las primeras 50. Para abrir otra, escanéala.")}</p> })}
         </section>
     }

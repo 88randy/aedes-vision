@@ -4,9 +4,10 @@ use aedes_domain::traps::{
     EmptyPoint, End, PaddleRow, Paddles, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps, Yield,
 };
 use leptos::prelude::*;
-use time::{Duration, OffsetDateTime};
+use time::Duration;
 use uuid::Uuid;
 
+use crate::parts::Nothing;
 use crate::words::{language, t};
 use crate::{
     api, dates,
@@ -112,7 +113,7 @@ pub fn TrapsPage() -> impl IntoView {
 #[component]
 fn TrapTable(rows: Vec<TrapRow>, is_gone: bool) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <p class="soft">{t!("Ninguna ovitrampa.")}</p> }.into_any();
+        return view! { <Nothing text=t!("Ninguna ovitrampa.") /> }.into_any();
     }
     let none = || "–".to_owned();
     let when = if is_gone { t!("Hasta") } else { t!("Desde") };
@@ -128,7 +129,7 @@ fn TrapTable(rows: Vec<TrapRow>, is_gone: bool) -> impl IntoView {
                     <td>
                         <span class="two"><span>{stay.point_name}</span><span class="code soft">{stay.point_code}</span></span>
                     </td>
-                    <td data-label=when>{dates::full(dates::day_of(stay.until.unwrap_or(stay.since)))} " " {state}</td>
+                    <td data-label=when>{dates::moment(stay.until.unwrap_or(stay.since))} " " {state}</td>
                     <td data-label=t!("Visitas") class="figures">{whole(found.visits)}</td>
                     <td data-label=t!("Con huevos") class="figures">{found.positivity().map_or_else(none, |v| format!("{} %", short(v)))}</td>
                     <td data-label=t!("Huevos por papeleta") class="figures">{found.average().map_or_else(none, short)}</td>
@@ -325,11 +326,10 @@ pub fn PaddlesPage() -> impl IntoView {
 #[component]
 fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <p class="soft">{t!("No hay papeletas en este periodo.")}</p> }.into_any();
+        return view! { <Nothing text=t!("No hay papeletas en este periodo.") /> }.into_any();
     }
-    let now = OffsetDateTime::from_unix_timestamp((js_sys::Date::now() / 1000.0) as i64)
-        .unwrap_or(OffsetDateTime::UNIX_EPOCH);
-    let day = |at| dates::full(dates::day_of(at));
+    let now = dates::now();
+    let day = dates::moment;
     let total = rows.len();
     let rows = rows
         .into_iter()
@@ -426,7 +426,7 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
     let of_point = point.is_some();
     let paddle = paddle.map(|paddle| {
         let name = paddle.code.unwrap_or_else(|| t!("Sin código").to_owned());
-        t!("{name}, desde el {}", dates::full(dates::day_of(paddle.since)))
+        t!("{name}, desde el {}", dates::moment(paddle.since))
     });
     let trap = current.clone();
     let dialogs = point.map(|TracedPoint { id, name, .. }| {
@@ -534,7 +534,7 @@ fn Stays(stays: Vec<Stay>, of_point: bool) -> impl IntoView {
         .into_iter()
         .map(|stay| {
             let (name, code) = if of_point { (None, stay.trap_code) } else { (Some(stay.point_name), stay.point_code) };
-            let day = |at| dates::full(dates::day_of(at));
+            let day = dates::moment;
             let time = match stay.until {
                 Some(until) => t!("Del {} al {}", day(stay.since), day(until)),
                 None => t!("Desde el {}", day(stay.since)),

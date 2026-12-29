@@ -146,7 +146,7 @@ fn One(signer: Signer, signing: RwSignal<Option<Signer>>) -> impl IntoView {
     let name = signer.signature.as_ref().map(|s| s.by.clone()).or(signer.name);
     let mark = match signer.signature {
         Some(signature) => {
-            let when = format!("{}, {}", dates::full(dates::day_of(signature.at)), dates::hour(signature.at));
+            let when = dates::moment(signature.at);
             let place = signature.in_front_of.map(|name| t!(", en la pantalla de {name}")).unwrap_or_default();
             view! {
                 <div class="mark"><Ink drawing=signature.drawing /></div>

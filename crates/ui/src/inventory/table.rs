@@ -8,6 +8,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{amount, folio, holder_name, kind_name, signed};
+use crate::parts::Nothing;
 use crate::words::t;
 use crate::{
     dates,
@@ -61,7 +62,7 @@ pub fn MovementTable(
     #[prop(default = t!("Queda en el centro"))] place: &'static str,
 ) -> impl IntoView {
     if movements.is_empty() {
-        return view! { <p class="soft">{t!("No hay movimientos.")}</p> }.into_any();
+        return view! { <Nothing text=t!("No hay movimientos.") /> }.into_any();
     }
     let mut days: Vec<(Date, Vec<Movement>)> = Vec::new();
     for movement in movements {

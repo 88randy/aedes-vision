@@ -15,7 +15,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::{Date, Duration};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -95,9 +95,9 @@ pub(crate) async fn counted(
 /// when nobody reached the point that week, whoever went and whatever the plan said.
 pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ResultRow>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select p.id as point_id, p.code, p.name, p.latitude, p.longitude, u.display_name, v.day,
+        "select p.id as point_id, p.code, p.name, p.latitude, p.longitude, u.display_name, v.day, v.at,
                 v.result, v.bag_code, v.eggs
-         from (select v.point_id, v.membership_id, (v.happened_at at time zone o.time_zone)::date as day,
+         from (select v.point_id, v.membership_id, (v.happened_at at time zone o.time_zone)::date as day, v.happened_at as at,
                       v.result::text, v.bag_code, c.eggs
                from center_calendar o
                join visit v on v.center_id = o.center_id
@@ -106,7 +106,7 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
                left join egg_count c on c.visit_id = v.id and c.voided_at is null
                where o.center_id = $1 and v.voided_at is null
                union all
-               select a.point_id, a.membership_id, a.due_on,
+               select a.point_id, a.membership_id, a.due_on, null,
                       case when a.due_on < app_today($1) then 'missed' else 'planned' end, null, null
                from assignment a join center_calendar o on o.center_id = a.center_id
                cross join lateral (select a.due_on - (extract(dow from a.due_on)::integer - o.week_start + 7) % 7 as start) week
@@ -138,6 +138,7 @@ struct Row {
     longitude: f64,
     display_name: String,
     day: Date,
+    at: Option<OffsetDateTime>,
     result: String,
     bag_code: Option<String>,
     eggs: Option<i32>,
@@ -164,6 +165,7 @@ impl Row {
             longitude: self.longitude,
             person_name: self.display_name,
             on: self.day,
+            at: self.at,
             bag_code: self.bag_code,
             reading,
         }

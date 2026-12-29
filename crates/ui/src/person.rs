@@ -8,6 +8,8 @@ use aedes_domain::{
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 
+use crate::parts::Nothing;
+use crate::trail::name_page;
 use crate::words::{ChooseLanguage, t};
 use crate::{
     State, api, dates,
@@ -38,6 +40,7 @@ pub fn PersonPage() -> impl IntoView {
         {record
             .show_after(Shape::Figures, move |record| {
                 let person = record.person.clone();
+                name_page(person.display_name.clone());
                 view! {
                     <header class="title">
                         <div class="two">
@@ -114,7 +117,7 @@ fn Record(record: PersonRecord) -> impl IntoView {
     });
     let motorcycles = record.motorcycles.into_iter().map(|motorcycle| {
         let place = opens.then(|| format!("/motos/{}", motorcycle.id));
-        let detail = t!("{}, desde el {}", motorcycle.plate, dates::full(dates::day_of(motorcycle.since)));
+        let detail = t!("{}, desde el {}", motorcycle.plate, dates::moment(motorcycle.since));
         line(place, motorcycle.name, detail, t!("Moto"))
     });
     let held: Vec<_> = motorcycles.chain(goods).collect();
@@ -123,7 +126,7 @@ fn Record(record: PersonRecord) -> impl IntoView {
         <section class="stack">
             <h2>{t!("A su cargo")}</h2>
             {if held.is_empty() {
-                view! { <p class="soft">{t!("No tiene insumos ni moto.")}</p> }.into_any()
+                view! { <Nothing text=t!("No tiene insumos ni moto.") /> }.into_any()
             } else {
                 view! { <ul class="rows">{held}</ul> }.into_any()
             }}
@@ -176,7 +179,7 @@ fn Papers(papers: Vec<PersonPaper>, opens: bool) -> impl IntoView {
             let (signed_at, is_awaited) = (paper.signed_at, paper.is_awaited);
             let end = match signed_at {
                 Some(at) => {
-                    let text = t!("Firmó el {}", dates::full(dates::day_of(at)));
+                    let text = t!("Firmó el {}", dates::moment(at));
                     view! { <span class="soft">{text}</span> }.into_any()
                 }
                 None if is_awaited => view! { <span class="badge warn">{t!("Por firmar")}</span> }.into_any(),

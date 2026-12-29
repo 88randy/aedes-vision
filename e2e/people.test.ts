@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { openAccount, api, enterAsAdmin, open, shot, signIn } from "./browser";
+import {
+  openAccount,
+  api,
+  enterAsAdmin,
+  open,
+  shot,
+  signIn,
+  menu,
+} from "./browser";
 import { PASSWORD, startServer } from "./server";
 import { totp } from "./totp";
 
@@ -20,7 +28,7 @@ test("a person has a record, and everyone looks after their own account", async 
   await server.createAdmin("Centro Norte", "ana@example.test");
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "ana@example.test");
-  await page.getByRole("link", { name: "Organización" }).waitFor();
+  await menu(page, "Organización").waitFor();
 
   const center = await api<{ id: string }>(page, "/centers", {
     code: "N1",
@@ -65,7 +73,7 @@ test("a person has a record, and everyone looks after their own account", async 
   await page.reload();
 
   // The record opens from the list, and what it names opens too.
-  await page.getByRole("link", { name: "Organización" }).click();
+  await menu(page, "Organización").click();
   await page.getByRole("link", { name: "Leo Paz" }).click();
   await page.getByRole("heading", { name: "Leo Paz" }).waitFor();
   await page.getByText("20 piezas").waitFor();
@@ -90,7 +98,7 @@ test("a person has a record, and everyone looks after their own account", async 
   // A supervisor reads it and changes nothing.
   const sara = await open(browser, server.url);
   await signIn(sara.page, "sara@example.test");
-  await sara.page.getByRole("link", { name: "Personas" }).click();
+  await menu(sara.page, "Personas").click();
   await sara.page.getByRole("link", { name: "Leo Paz" }).waitFor();
   expect(
     await sara.page.getByRole("button", { name: "Invitar persona" }).count(),
@@ -110,7 +118,7 @@ test("a person has a record, and everyone looks after their own account", async 
   await openAccount(own.page);
   await own.page.getByRole("link", { name: "Mi cuenta" }).click();
   await own.page.getByText("20 piezas").waitFor();
-  expect(await own.page.locator("main a").count()).toBe(0);
+  expect(await own.page.locator("main a:not(.trail a)").count()).toBe(0);
   await own.page.getByText("1 sesión abierta en otro lugar").waitFor();
   await shot(own.page, "n2-account", { fullPage: true });
   expect(

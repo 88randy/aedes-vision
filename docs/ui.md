@@ -19,7 +19,10 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 
 ## Layout
 
-- Every page has the same width and the same left edge. Align everything exactly. The map editor, the photo count and the live map use the whole window, because there the picture is the work. Tables of the inventory are wider.
+- Every page has the same width and the same left edge, maps and tables included. Align everything exactly. Only the photo count uses the whole window.
+- `Trail` says where a page is, in every page. It comes from `sections()`. The page of a record calls `name_page` with its name.
+- A form that is a page goes in `.form-page`, with its fields in columns. Any other form opens in a `Panel`. Both have one width.
+- What has a time shows it: `dates::moment` for what happened, with its year, and `dates::day` for a plan inside the week on screen.
 - Sections live in a side bar with an icon each: what is looked at every day first, then the week, then what the work needs. On a narrow screen they open from the menu.
 - The account and leaving are behind the name, at the end of the bar.
 - `Ctrl K` finds any page, person, point or code. A new page is found on its own once it is in `sections()`.

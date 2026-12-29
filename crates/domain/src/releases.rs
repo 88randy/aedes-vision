@@ -141,6 +141,9 @@ pub struct ReleaseRow {
     pub point_id: Uuid,
     pub person_name: String,
     pub on: Date,
+    /// Nothing while it is only a plan.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub at: Option<OffsetDateTime>,
     /// How many were planned. Nothing when it was not in the plan.
     pub planned: Option<i32>,
     pub state: ReleaseState,
@@ -202,6 +205,7 @@ mod tests {
             point_id: Uuid::nil(),
             person_name: String::new(),
             on: date!(2027 - 01 - 05),
+            at: None,
             planned: None,
             state,
             meters: None,

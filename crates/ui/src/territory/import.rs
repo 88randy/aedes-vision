@@ -7,6 +7,7 @@ use uuid::Uuid;
 use wasm_bindgen_futures::JsFuture;
 
 use super::{Thing, json, load};
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api,
@@ -49,12 +50,13 @@ pub fn ImportQuadrants() -> impl IntoView {
             }
         });
     };
+    name_page(t!("Importar cuadrantes"));
     view! {
         <header class="title">
             <h1>{t!("Importar cuadrantes")}</h1>
             <div class="actions"><CenterChoice /></div>
         </header>
-        <div class="narrow">
+        <div class="form-page">
             <p>{t!("Usa un archivo GeoJSON con un polígono por cuadrante. Nada se guarda hasta que lo revises.")}</p>
             <div class="field">
                 <label for="property">{t!("Propiedad que tiene el nombre")}</label>

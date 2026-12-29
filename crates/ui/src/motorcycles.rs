@@ -12,6 +12,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     State, api, dates,
@@ -285,6 +286,7 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
         _ if is_used => view! { <strong>{t!("Disponible")}</strong> }.into_any(),
         _ => view! { <strong>{t!("Dada de baja")}</strong> }.into_any(),
     };
+    name_page(motorcycle.name.clone());
     let actions = is_used.then(|| {
         view! {
             <div class="actions">
@@ -352,7 +354,7 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
 #[component]
 fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoView {
     if services.is_empty() {
-        return view! { <p class="soft">{t!("Todavía no hay servicios.")}</p> }.into_any();
+        return view! { <Nothing text=t!("Todavía no hay servicios.") /> }.into_any();
     }
     let rows = services
         .into_iter()
@@ -499,7 +501,7 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
 #[component]
 fn Loans(loans: Vec<Loan>) -> impl IntoView {
     if loans.is_empty() {
-        return view! { <p class="soft">{t!("Todavía no se ha entregado.")}</p> }.into_any();
+        return view! { <Nothing text=t!("Todavía no se ha entregado.") /> }.into_any();
     }
     let rows = loans
         .into_iter()
@@ -509,9 +511,9 @@ fn Loans(loans: Vec<Loan>) -> impl IntoView {
                 <tr>
                     <td data-label=t!("Carta")><a class="code" href=format!("/motos/carta/{}", loan.folio)>{folio(loan.folio)}</a></td>
                     <td data-label=t!("Persona")>{loan.person_name}</td>
-                    <td data-label=t!("Entrega")>{dates::full(dates::day_of(loan.given_at))}</td>
+                    <td data-label=t!("Entrega")>{dates::moment(loan.given_at)}</td>
                     <td data-label=t!("Devolución")>
-                        {loan.returned.map_or(t!("La tiene").to_owned(), |r| dates::full(dates::day_of(r.at)))}
+                        {loan.returned.map_or(t!("La tiene").to_owned(), |r| dates::moment(r.at))}
                     </td>
                     <td data-label=t!("Recorrió") class="figures">{used.unwrap_or("–".to_owned())}</td>
                 </tr>
@@ -814,7 +816,7 @@ fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) 
         {if has_loads {
             view! { <FuelTable loads=month.loads open with_plate=true /> }.into_any()
         } else {
-            view! { <p class="soft">{t!("No se cargó gasolina este mes.")}</p> }.into_any()
+            view! { <Nothing text=t!("No se cargó gasolina este mes.") /> }.into_any()
         }}
     }
 }
@@ -840,7 +842,8 @@ pub fn LoanPaper() -> impl IntoView {
         let _ = window().print();
     };
     loan.show_after(Shape::Text, move |loan| {
-        let day = |at| format!("{}, {}", dates::full(dates::day_of(at)), dates::hour(at));
+        let day = dates::moment;
+        name_page(folio(loan.folio));
         let returned = loan.returned.map(|r| {
             let note = r.note.map(|note| view! { <p class="said">{t!("Cómo se recibió: {note}")}</p> });
             view! {

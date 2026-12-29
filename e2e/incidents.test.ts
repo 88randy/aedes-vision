@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, open, shot, menu } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -62,7 +62,7 @@ test("a problem is reported without signal, solved and answered", async () => {
   await shot(page, "m10-new");
   await panel.getByRole("button", { name: "Reportar incidencia" }).click();
   await page.getByRole("heading", { name: "Falta material" }).waitFor();
-  await page.getByRole("link", { name: "Incidencias" }).click();
+  await menu(page, "Incidencias").click();
   await page.getByRole("row", { name: /I-000002/ }).waitFor();
   expect(await page.getByText("Sin asignar").count()).toBe(2);
   await shot(page, "m10-list");

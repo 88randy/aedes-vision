@@ -12,6 +12,7 @@ use super::{
     unit_name,
     warehouses::WarehouseChoice,
 };
+use crate::parts::Nothing;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -117,11 +118,9 @@ pub fn StockPage() -> impl IntoView {
             let place = if warehouse.get().is_some() { t!("En el almacén") } else { t!("En el centro") };
             if shelves.is_empty() {
                 return view! {
-                    <section class="empty">
-                        <h2>{t!("Empieza con tu lista de insumos")}</h2>
-                        <p>{t!("Agrega lo que usa el centro: bolsas, papeletas, larvicida. Después registra lo que llegó y cada lote tendrá su código QR.")}</p>
+                    <Nothing text=t!("Agrega lo que usa el centro: bolsas, papeletas, larvicida. Después registra lo que llegó y cada lote tendrá su código QR.")>
                         <A href="/insumos" attr:class="primary">{t!("Agregar insumos")}</A>
-                    </section>
+                    </Nothing>
                 }
                 .into_any();
             }
@@ -180,7 +179,7 @@ pub fn StockPage() -> impl IntoView {
                         return view! { <SupplyTable shelves today=stock.today place /> }.into_any();
                     }
                 }
-                view! { <p class="soft">{t!("Nada con este filtro.")}</p> }.into_any()
+                view! { <Nothing text=t!("Nada con este filtro.") /> }.into_any()
             };
             view! {
                 <div class="tiles" role="group" aria-label=t!("Mostrar")>{tiles}</div>

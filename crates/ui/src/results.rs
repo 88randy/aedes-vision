@@ -239,7 +239,7 @@ fn Row(row: ResultRow) -> impl IntoView {
                 <span class="two"><span>{row.point_name}</span><span class="code soft">{row.point_code}</span></span>
                 <span class="two end-text">
                     <span>{reading}</span>
-                    <span class="soft">{format!("{}, {}", row.person_name, dates::day(row.on))}</span>
+                    <span class="soft">{format!("{}, {}", row.person_name, dates::made(row.on, row.at))}</span>
                 </span>
             </A>
         </li>

@@ -37,10 +37,7 @@ pub fn Carried() -> impl IntoView {
         {carriers.show(move |carriers| {
             if carriers.is_empty() {
                 return view! {
-                    <section class="empty">
-                        <h2>{t!("Todo está en su lugar")}</h2>
                         <Nothing text=t!("Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día.") />
-                    </section>
                 }
                 .into_any();
             }

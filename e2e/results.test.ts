@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Route } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, open, shot, menu } from "./browser";
 import { collect } from "./seed";
 import { startServer } from "./server";
 import { streets } from "./streets";
@@ -97,7 +97,7 @@ test("a week is read, reviewed and traced", async () => {
     .click();
   await page.getByText("Todo está revisado.").waitFor();
 
-  await page.getByRole("link", { name: "Historial" }).click();
+  await menu(page, "Historial").click();
   await page
     .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
     .fill("b-000002");
@@ -112,12 +112,12 @@ test("a week is read, reviewed and traced", async () => {
   await page.getByText("Bolsa equivocada").waitFor();
   await page.getByText("Anulada", { exact: true }).waitFor();
 
-  await page.getByRole("link", { name: "Resultados" }).click();
+  await menu(page, "Resultados").click();
   await withEggs.waitFor();
   expect(await withEggs.innerText()).toContain("2 de 3 contadas");
 
-  await page.getByRole("link", { name: "Visitas" }).click();
-  await page.getByRole("link", { name: "Recorridos" }).click();
+  await menu(page, "Visitas").click();
+  await menu(page, "Recorridos").click();
   await page.locator(".people button").first().click();
   await page.getByText("Inició jornada").waitFor();
   await page.locator("live-map[data-ready]").waitFor();
@@ -125,7 +125,7 @@ test("a week is read, reviewed and traced", async () => {
   await shot(page, "m5-route");
 
   // The report opens with the last week that ended, and prints without the menu.
-  await page.getByRole("link", { name: "Resultados" }).click();
+  await menu(page, "Resultados").click();
   await page.getByRole("link", { name: "Reporte" }).click();
   await page.getByRole("heading", { name: "Reporte semanal" }).waitFor();
   const eggs = page.locator(".figure", { hasText: "Promedio de huevos" });
@@ -163,7 +163,7 @@ test("a week is read, reviewed and traced", async () => {
   await page.emulateMedia({ media: "screen" });
 
   // A button with only an icon says its name, and Escape takes it away.
-  await page.getByRole("link", { name: "Resultados" }).click();
+  await menu(page, "Resultados").click();
   await page.getByRole("button", { name: "Semana anterior" }).hover();
   await page.locator(".tip", { hasText: "Semana anterior" }).waitFor();
   await page.keyboard.press("Escape");
@@ -176,7 +176,7 @@ test("a week is read, reviewed and traced", async () => {
     await route.continue();
   };
   await page.route("**/api/settings", late, { times: 1 });
-  await page.getByRole("link", { name: "Organización" }).click();
+  await menu(page, "Organización").click();
   await page.getByRole("link", { name: "Ajustes" }).click();
   await page.getByLabel("La visita se guarda lejos").fill("300");
   await page.getByRole("button", { name: "Guardar ajustes" }).click();

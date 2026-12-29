@@ -135,3 +135,7 @@ export async function draw(page: Page) {
   }
   await page.mouse.up();
 }
+
+/** A link of the menu or of the pages of a section. The trail above them has the same names. */
+export const menu = (page: Page, name: string) =>
+  page.locator("#sections, .pages").getByRole("link", { name });

@@ -163,7 +163,7 @@ fn Table(
 ) -> impl IntoView {
     let total = shown.len();
     if total == 0 {
-        return view! { <p class="soft">{t!("Ninguna muestra coincide.")}</p> }.into_any();
+        return view! { <Nothing text=t!("Ninguna muestra coincide.") /> }.into_any();
     }
     let ids: Vec<Uuid> = shown.iter().take(SHOWN).map(|s| s.id).collect();
     let all = StoredValue::new(ids);

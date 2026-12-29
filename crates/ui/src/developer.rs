@@ -27,6 +27,7 @@ use crate::{
     people::Link,
     region,
     shell::{Account, close_menus, is_open},
+    trail::{Step, Trail, name_page, watch_names},
 };
 
 pub const HOME: &str = "/desarrollo";
@@ -50,6 +51,7 @@ fn state() -> RwSignal<State> {
 #[component]
 pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
     provide_context(Shared(state));
+    watch_names();
     provide_context(me.clone());
     // There is no organization to take the country and the clock from.
     region::enter(&Region { language: words::language(), ..Region::default() }, None, None);
@@ -66,6 +68,7 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
                 </div>
             </header>
             <main class="page">
+                <Trail home=COMPANIES steps />
                 <Routes fallback=|| ()>
                     <Route path=path!("/desarrollo/empresas") view=Companies />
                     <Route path=path!("/desarrollo/empresas/:id") view=Company />
@@ -77,6 +80,11 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
             </main>
         </Router>
     }
+}
+
+fn steps(path: &str) -> Vec<Step> {
+    let pages = [(t!("Empresas"), COMPANIES), (t!("Versiones"), VERSIONS), (t!("Equipo"), TEAM)];
+    pages.into_iter().filter(|(_, href)| is_open(path, href)).map(|(name, href)| (name.to_owned(), href)).collect()
 }
 
 #[component]
@@ -233,6 +241,7 @@ fn Company() -> impl IntoView {
                     view! { <p class="card">{text}</p> }
                 });
                 let state = status(&client);
+                name_page(client.name.clone());
                 view! {
                     <header class="title">
                         <div class="two">

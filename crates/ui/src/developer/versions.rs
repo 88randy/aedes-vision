@@ -9,6 +9,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
 use super::{VERSIONS, state};
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     api,
@@ -176,6 +177,7 @@ pub fn Version() -> impl IntoView {
     view! {
         {detail
             .show(move |AppVersionDetail { version, phones }| {
+                name_page(version.name.clone());
                 let resume = {
                     let version = version.clone();
                     move |_| change(as_change(&version, false), t!("Envío reanudado"))

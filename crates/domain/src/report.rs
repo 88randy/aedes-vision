@@ -182,6 +182,7 @@ mod tests {
             longitude: 0.0,
             person_name: String::new(),
             on,
+            at: None,
             bag_code: None,
             reading,
         };

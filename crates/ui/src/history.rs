@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     dates,
@@ -24,7 +25,11 @@ pub fn History() -> impl IntoView {
     let params = use_params_map();
     let code = Memo::new(move |_| params.read().get("code").unwrap_or_default());
     let typed = RwSignal::new(code.get_untracked());
-    Effect::new(move |_| typed.set(code.get()));
+    Effect::new(move |_| {
+        let code = code.get();
+        name_page(code.clone());
+        typed.set(code);
+    });
     let visits: Remote<Vec<VisitHistory>> = remote(work().state, move || {
         let code = code.get();
         (!code.is_empty()).then(|| format!("/api/history/{}", js_sys::encode_uri_component(&code)))

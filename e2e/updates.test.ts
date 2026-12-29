@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, open, shot, menu } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -40,7 +40,7 @@ test("a version reaches a phone without getting in the way of the work", async (
 
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "dani@example.test");
-  await page.getByRole("link", { name: "Versiones" }).click();
+  await menu(page, "Versiones").click();
   await page.getByText("Sube el APK que genera").waitFor();
   const panel = page.getByRole("dialog");
   const upload = async (name: string, notes: string, required = false) => {
@@ -85,7 +85,7 @@ test("a version reaches a phone without getting in the way of the work", async (
   // A required one does not interrupt the workday, and goes before the next.
   await tap("Iniciar jornada");
   await mobile.getByRole("button", { name: "Terminar jornada" }).waitFor();
-  await page.getByRole("link", { name: "Versiones" }).click();
+  await menu(page, "Versiones").click();
   await upload("v2", "Corrige el envío de fotos.", true);
   await page.getByRole("heading", { name: "Versión 1.1.0" }).waitFor();
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
@@ -146,7 +146,7 @@ test("a version reaches a phone without getting in the way of the work", async (
   await panel.getByRole("button", { name: "Detener envío" }).click();
   await page.getByText("Detenida desde el").waitFor();
   await shot(page, "app-stopped");
-  await page.getByRole("link", { name: "Versiones" }).click();
+  await menu(page, "Versiones").click();
   await page.getByRole("link", { name: "1.1.0" }).waitFor();
   await shot(page, "app-versions");
   expect([...problems, ...ofAna, ...ofPhone]).toEqual([]);

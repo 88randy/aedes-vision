@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 
 use super::{amount, folio, holder_name, kind_name};
+use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     State, dates,
@@ -33,13 +34,10 @@ pub fn VoucherPage() -> impl IntoView {
         let _ = window().print();
     };
     view! {
-        <nav class="filters no-print">
-            <a href="/movimientos">{t!("Ver movimientos")}</a>
-            <a href="/existencias">{t!("Ver existencias")}</a>
-        </nav>
         {lines
             .show_after(Shape::Text, move |lines| {
                 let first = lines.first().cloned()?;
+                name_page(folio(first.folio));
                 let same = lines.iter().all(|m| m.kind == first.kind);
                 let title = if same { kind_name(first.kind) } else { t!("Cierre del día") };
                 let reason = lines.iter().find_map(|m| m.reason.clone());
@@ -70,7 +68,7 @@ pub fn VoucherPage() -> impl IntoView {
                                 </div>
                                 <dl>
                                     <div><dt>{t!("Folio")}</dt><dd class="code">{folio(first.folio)}</dd></div>
-                                    <div><dt>{t!("Fecha")}</dt><dd>{format!("{}, {}", dates::full(dates::day_of(first.at)), dates::hour(first.at))}</dd></div>
+                                    <div><dt>{t!("Fecha")}</dt><dd>{dates::moment(first.at)}</dd></div>
                                     <div><dt>{t!("Registró")}</dt><dd>{first.made_by}</dd></div>
                                 </dl>
                             </header>

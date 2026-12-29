@@ -393,7 +393,7 @@ button {
 
 .bar > div,
 main.page {
-  width: min(1120px, 100%);
+  width: min(1440px, 100%);
   margin: 0 auto;
   padding: 0 24px;
 }
@@ -873,6 +873,10 @@ main.page a {
   flex-wrap: wrap;
 }
 
+.title .actions input {
+  width: auto;
+}
+
 .week {
   gap: 0;
 }
@@ -1030,7 +1034,7 @@ point-map {
 /* Panel */
 
 .panel {
-  width: min(440px, 100%);
+  width: min(520px, 100%);
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -1257,6 +1261,60 @@ h1.code {
   border-radius: 999px;
 }
 
+/* Where the page is */
+
+.trail {
+  margin-top: -20px;
+  font-size: var(--small);
+}
+
+.trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trail li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.trail li + li::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 10px 0 7px;
+  border: solid var(--bar);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+main.page .trail a {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+main.page .trail a:hover {
+  color: var(--ink);
+}
+
+.trail .icon {
+  width: 16px;
+  height: 16px;
+}
+
 /* The pages of the section stay in sight. */
 .pages {
   position: sticky;
@@ -1264,7 +1322,7 @@ h1.code {
   z-index: 3;
   display: flex;
   gap: 20px;
-  margin: -40px -24px 0;
+  margin: -16px -24px 0;
   padding-inline: 24px;
   overflow-x: auto;
   background: var(--page-glass);
@@ -1701,19 +1759,52 @@ main.page a.primary {
   }
 }
 
-.narrow {
+/* A form that is the whole page. Its fields go in columns of the same width on every page. */
+.form-page {
   display: grid;
-  gap: 16px;
-  max-width: 640px;
+  gap: 20px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
 }
 
-/* Map editor. Wider than other pages, because the map is the work. */
-
-main.page:has(.editor),
-main.page:has(.live-map),
-main.page:has(.desk) {
-  width: min(1720px, 100%);
+.form-page > form {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  align-items: end;
 }
+
+.form-page > form > :not(.field),
+.form-page > form > .whole {
+  grid-column: 1 / -1;
+}
+
+.form-page > form > .primary {
+  justify-self: end;
+}
+
+.form-page > .field {
+  max-width: 420px;
+}
+
+.measured {
+  display: grid;
+  grid-template-columns: 1fr 5rem;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .form-page {
+    padding: 16px;
+  }
+
+  .form-page > form > .primary {
+    justify-self: stretch;
+  }
+}
+
+/* Map editor */
 
 .editor {
   display: grid;
@@ -2213,7 +2304,7 @@ territory-map {
 }
 
 .ask {
-  width: min(440px, calc(100% - 32px));
+  width: min(520px, calc(100% - 32px));
   padding: 24px;
   color: var(--ink);
   background: var(--surface);
@@ -2691,12 +2782,8 @@ kbd {
   }
 }
 
-.ask:has(.guide, .key-list, form) {
-  width: min(560px, calc(100vw - 32px));
-  max-width: none;
-}
-
-.ask .message:empty {
+.ask .message:empty,
+.form-page .message:empty {
   display: none;
 }
 
@@ -3195,10 +3282,6 @@ button.tile:hover {
   width: 100%;
 }
 
-main.page:has(.ledger) {
-  width: min(1480px, 100%);
-}
-
 /* Holds a wide table, so the page itself never moves sideways. */
 .table-box {
   overflow-x: auto;
@@ -3336,7 +3419,6 @@ main.page .opens .open {
 .voucher {
   display: grid;
   gap: 24px;
-  max-width: 960px;
   padding: 28px;
   background: var(--surface);
   border-radius: var(--radius);
@@ -3485,21 +3567,6 @@ main.page .opens .open {
   width: 100%;
 }
 
-section.empty {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  max-width: 640px;
-  padding: 24px;
-  background: var(--surface);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-}
-
-section.empty .primary {
-  padding-inline: 20px;
-}
-
 .view-finder {
   position: relative;
   overflow: hidden;
@@ -3582,14 +3649,14 @@ section.empty .primary {
 }
 
 /* One line for each sample of a laboratory's answer. */
-.panel:has(.answers) {
-  width: min(640px, 100%);
-}
-
 .answers {
   display: grid;
-  grid-template-columns: 1fr repeat(2, 8rem) 7rem;
+  grid-template-columns: repeat(2, 1fr) 7rem;
   gap: 12px;
+}
+
+.answers li > .two {
+  grid-column: 1 / -1;
 }
 
 .answers li {
@@ -3725,6 +3792,17 @@ button.sky-day:hover {
   fill: none;
   stroke: currentColor;
   stroke-width: 3;
+}
+
+/* Changing what is compared never moves the page. */
+.ledger.even {
+  table-layout: fixed;
+}
+
+@media (min-width: 700px) {
+  .ledger.even td {
+    height: 68px;
+  }
 }
 
 .weather-box {
@@ -4126,10 +4204,6 @@ button.sky-day:hover,
 }
 
 /* The board where the week is handed out. */
-
-main.page:has(.lanes) {
-  width: min(1720px, 100%);
-}
 
 .toolbar {
   display: flex;
@@ -4587,6 +4661,12 @@ details.more > summary {
   background: var(--surface);
   border: 1px dashed var(--bar);
   border-radius: var(--radius);
+}
+
+/* On a sheet it is one more line. */
+.voucher .nothing,
+.form-page .nothing {
+  border: 0;
 }
 
 .nothing > .icon {
