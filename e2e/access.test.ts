@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Route } from "playwright";
 import { open, shot, signIn } from "./browser";
 import { startServer } from "./server";
 import { totp } from "./totp";
@@ -51,6 +51,17 @@ test("an admin signs in, protects the account, changes organization and leaves",
 
   await page.reload();
   await page.getByText("Laboratorio Norte").waitFor();
+
+  // Choosing a section before the first page is ready also changes the address.
+  const lab = page.getByRole("link", { name: "Laboratorio" });
+  const early = async (route: Route) => {
+    await lab.click();
+    await route.continue();
+  };
+  await page.route("**/api/centers", early, { times: 1 });
+  await page.goto("/");
+  await page.getByRole("heading", { name: "Laboratorio" }).waitFor();
+  expect(new URL(page.url()).pathname).toBe("/laboratorio");
   await page.getByRole("button", { name: "Cambiar organización" }).click();
   await page.getByRole("button", { name: "Centro Sur" }).click();
   await page.getByRole("heading", { name: "Laboratorio" }).waitFor();
