@@ -101,8 +101,8 @@ async fn show(
     let start = first_day(&mut tx, on).await?;
     let end = start + Duration::days(6);
     member.require_center(&mut tx, center_id).await?;
-    let (today, goal, work_days): (Date, i32, Vec<i16>) =
-        sqlx::query_as("select app_today($1), daily_goal, work_days from center_calendar where center_id = $1")
+    let (today, work_days): (Date, Vec<i16>) =
+        sqlx::query_as("select app_today($1), work_days from center_calendar where center_id = $1")
             .bind(center_id)
             .fetch_one(&mut *tx)
             .await?;
@@ -189,7 +189,6 @@ async fn show(
     Ok(Json(Board {
         start,
         today,
-        goal,
         work_days,
         people: people.collect(),
         groups: groups

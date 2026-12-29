@@ -69,7 +69,6 @@ test("each organization works with what its country uses", async () => {
   await panel.getByLabel("Clave").fill("L-1");
   await panel.getByText("Lo propio de este centro").click();
   await panel.getByLabel("Zona horaria").selectOption("Pacific/Kiritimati");
-  await panel.getByLabel("Puntos por persona al día").fill("12");
   await panel.getByLabel("Trabaja otros días que la organización").check();
   expect(await panel.locator(".chips .chip").allTextContents()).toEqual(
     "lun mar mié jue vie sáb dom".split(" "),

@@ -291,7 +291,8 @@ pub fn Assignments() -> impl IntoView {
             }
             .into_any(),
             Some(board) => {
-                let lanes = board.people.iter().map(|person| lane(desk, board, person)).collect_view();
+                let busiest = board.busiest();
+                let lanes = board.people.iter().map(|person| lane(desk, board, person, busiest)).collect_view();
                 view! {
                     <div class="lanes" class:by-day=by_day class:dragging=move || desk.drag.get().is_some()>
                         {nobody(desk, board)} {lanes}
@@ -409,22 +410,16 @@ fn nobody(desk: Desk, board: &Board) -> impl IntoView + use<> {
     }
 }
 
-fn lane(desk: Desk, board: &Board, person: &Member) -> impl IntoView + use<> {
+fn lane(desk: Desk, board: &Board, person: &Member, busiest: i32) -> impl IntoView + use<> {
     let id = person.id;
     let slot = move |due_on| Slot { person_id: id, due_on };
     let total: i32 = board.days().map(|day| board.load(slot(day))).sum();
-    let over_days = board.days().filter(|day| board.load(slot(*day)) > board.goal).count();
     let stranded = board.groups.iter().filter(|g| {
         let own = g.source.slot.filter(|s| s.person_id == id && s.due_on >= board.today);
         own.is_some_and(|s| !person.is_active || board.absence(s).is_some())
     });
     let stranded: i32 = stranded.map(Group::pending).sum();
     let notes = view! {
-        {(over_days > 0)
-            .then(|| {
-                let text = t!("{} arriba de la meta", count(over_days, t!("día"), t!("días")));
-                view! { <span class="badge warn"><Icon path=ALERT />{text}</span> }
-            })}
         {(stranded > 0)
             .then(|| {
                 let text = t!("{} por reasignar", points(stranded));
@@ -432,7 +427,7 @@ fn lane(desk: Desk, board: &Board, person: &Member) -> impl IntoView + use<> {
             })}
         {(!person.is_active).then(|| view! { <span class="badge">{t!("Ya no está en el centro")}</span> })}
     };
-    let days = board.days().map(|day| slot_view(desk, board, slot(day))).collect_view();
+    let days = board.days().map(|day| slot_view(desk, board, slot(day), busiest)).collect_view();
     let (enter, leave) = drops(desk, Over::Person(id));
     let title = format!("lane-{id}");
     view! {
@@ -457,11 +452,9 @@ fn lane(desk: Desk, board: &Board, person: &Member) -> impl IntoView + use<> {
     }
 }
 
-fn slot_view(desk: Desk, board: &Board, slot: Slot) -> impl IntoView + use<> {
+fn slot_view(desk: Desk, board: &Board, slot: Slot, busiest: i32) -> impl IntoView + use<> {
     let load = board.load(slot);
-    let goal = board.goal;
-    let meter = if load > goal { "load full" } else { "load" };
-    let part = f64::from(load) / f64::from(goal.max(1));
+    let part = f64::from(load) / f64::from(busiest.max(1));
     let day = slot.due_on;
     let (is_today, is_past, is_idle) = (day == board.today, day < board.today, load == 0 && !board.is_work_day(day));
     let away = board.absence(slot).map(absence_name);
@@ -511,7 +504,7 @@ fn slot_view(desk: Desk, board: &Board, slot: Slot) -> impl IntoView + use<> {
                 {match away {
                     Some(text) => view! { <span class="soft">{text}</span> }.into_any(),
                     None => {
-                        let text = if load > 0 { t!("{load} de {goal}") } else { t!("Libre").to_owned() };
+                        let text = if load > 0 { points(load) } else { t!("Libre").to_owned() };
                         view! { <span class="soft">{text}</span> }.into_any()
                     }
                 }}
@@ -519,8 +512,8 @@ fn slot_view(desk: Desk, board: &Board, slot: Slot) -> impl IntoView + use<> {
             {(load > 0)
                 .then(|| {
                     view! {
-                        <span class=meter aria-hidden="true">
-                            <i style:width=format!("{}%", (part * 100.0).min(100.0))></i>
+                        <span class="load" aria-hidden="true">
+                            <i style:width=format!("{}%", part * 100.0)></i>
                         </span>
                     }
                 })}

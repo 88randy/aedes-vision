@@ -68,7 +68,7 @@ pub fn explain(code: &str) -> &'static str {
         "already_resolved" => t!("Alguien más ya lo revisó. Actualiza la página."),
         "invalid_time_zone" => t!("Esa zona horaria no existe. Elige una de la lista."),
         "invalid_region" => t!("Revisa el país y la moneda. Elige los dos de la lista."),
-        "invalid_center" => t!("Revisa la meta por día, los días de trabajo y dónde abre el mapa."),
+        "invalid_center" => t!("Revisa los días de trabajo y dónde abre el mapa."),
         "invalid_logo" => t!("No se pudo leer la imagen. Usa un archivo PNG, JPG o WebP más sencillo."),
         "invalid_settings" => {
             t!(

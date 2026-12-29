@@ -129,8 +129,6 @@ pub struct Member {
 pub struct Board {
     pub start: Date,
     pub today: Date,
-    /// Points for one person in one day.
-    pub goal: i32,
     /// From Sunday, which is 0.
     pub work_days: Vec<i16>,
     pub people: Vec<Member>,
@@ -335,46 +333,51 @@ impl Board {
         }
     }
 
-    /// Hands out these sources without going over the goal of any day. Whoever had a quadrant keeps it when
-    /// there is room, and a quadrant is only divided when it does not fit in one day. What is left has no room.
+    /// The most points anyone has in one day, to compare the days with each other.
+    pub fn busiest(&self) -> i32 {
+        let slots = self.people.iter().flat_map(|p| self.days().map(|due_on| Slot { person_id: p.id, due_on }));
+        slots.map(|slot| self.load(slot)).max().unwrap_or(0)
+    }
+
+    /// Hands out these sources whole, on work days. Whoever had a quadrant keeps it, on the same day when that
+    /// day is open. The others go to the lightest days of everyone. What is left has nobody to take it.
     pub fn share(&self, sources: &[Source], among: &[Uuid]) -> Vec<Move> {
+        let last = |source: &Source| match source.slot {
+            Some(slot) => Some(slot),
+            None => self
+                .find_free(*source)
+                .and_then(|f| f.last)
+                .map(|slot| Slot { due_on: self.same_weekday(slot.due_on), ..slot }),
+        };
         let mut board = self.clone();
-        let mut sources: Vec<Source> = sources.to_vec();
-        sources.sort_by_key(|s| std::cmp::Reverse(self.available(*s)));
+        let mut sources: Vec<(Source, Option<Slot>)> = sources.iter().map(|s| (*s, last(s))).collect();
+        // What someone already does first, so the rest evens out what is left. Large ones are harder to place.
+        sources.sort_by_key(|(source, last)| {
+            let is_new = !last.is_some_and(|slot| among.contains(&slot.person_id));
+            (is_new, std::cmp::Reverse(self.available(*source)))
+        });
         let mut moves = Vec::new();
-        for source in sources {
-            let free = self.find_free(source);
+        for (source, last) in sources {
+            let quantity = self.find_free(source).and_then(|f| f.quantity);
             // Without knowing how many capsules, someone has to say it.
-            if source.work == Work::Release && source.slot.is_none() && free.and_then(|f| f.quantity).is_none() {
+            if source.work == Work::Release && source.slot.is_none() && quantity.is_none() {
                 continue;
             }
-            let last = match source.slot {
-                Some(slot) => Some(slot),
-                None => free
-                    .and_then(|f| f.last)
-                    .map(|l| Slot { person_id: l.person_id, due_on: self.same_weekday(l.due_on) }),
-            };
-            while board.available(source) > 0 {
-                let pending = board.available(source);
-                let room = |slot: Slot| board.goal - board.load(slot);
-                let slots = among
-                    .iter()
-                    .flat_map(|person_id| board.days().map(|due_on| Slot { person_id: *person_id, due_on }))
-                    .filter(|slot| board.is_work_day(slot.due_on) && board.accepts(*slot) && room(*slot) > 0);
-                let best = slots.max_by_key(|slot| {
-                    let fits = room(*slot) >= pending;
-                    let is_last = last == Some(*slot);
-                    let is_same = last.is_some_and(|l| l.person_id == slot.person_id);
-                    let is_day = last.is_some_and(|l| l.due_on == slot.due_on);
-                    (fits, is_last, is_same, is_day, room(*slot))
+            let week =
+                |person_id: Uuid| -> i32 { board.days().map(|due_on| board.load(Slot { person_id, due_on })).sum() };
+            let best = among
+                .iter()
+                .flat_map(|person_id| board.days().map(|due_on| Slot { person_id: *person_id, due_on }))
+                .filter(|slot| board.is_work_day(slot.due_on) && board.accepts(*slot))
+                .min_by_key(|slot| {
+                    let is_other = !last.is_some_and(|l| l.person_id == slot.person_id);
+                    let is_moved = is_other || !last.is_some_and(|l| l.due_on == slot.due_on);
+                    (is_other, is_moved, board.load(*slot), week(slot.person_id))
                 });
-                let Some(to) = best else { break };
-                let limit = (room(to) < pending).then(|| room(to));
-                let quantity = free.and_then(|f| f.quantity);
-                let step = Move { source, to: Some(to), limit, quantity };
-                board.apply(&step);
-                moves.push(step);
-            }
+            let Some(to) = best else { continue };
+            let step = Move { source, to: Some(to), limit: None, quantity };
+            board.apply(&step);
+            moves.push(step);
         }
         moves
     }
@@ -404,7 +407,6 @@ mod tests {
         Board {
             start: date!(2026 - 03 - 01),
             today: date!(2026 - 03 - 02),
-            goal: 30,
             work_days: vec![1, 2, 3, 4, 5],
             people: vec![person(ANA, "Ana"), person(LEO, "Leo")],
             groups: vec![],
@@ -449,37 +451,50 @@ mod tests {
         assert_eq!(board.best_day(source, LEO), None);
     }
 
-    #[test]
-    fn sharing_respects_the_goal_the_habit_and_who_is_away() {
-        let usual = Some(slot(LEO, 4));
-        let mut board = board(vec![free(1, 20, usual), free(2, 20, usual), free(3, 70, None)]);
-        board.today = slot(ANA, 3).due_on;
-        away(&mut board, 0, 5, 5);
+    fn shared(board: &mut Board, among: &[Uuid]) {
         let sources: Vec<Source> = board.free.iter().map(Free::source).collect();
-        let moves = board.share(&sources, &[ANA, LEO]);
-        for step in &moves {
-            board.apply(step);
-        }
-        assert!(board.free.is_empty());
-        for person in [ANA, LEO] {
-            assert!((0..7).all(|day| board.load(slot(person, day)) <= board.goal));
-            assert_eq!([0, 1, 2, 6].map(|day| board.load(slot(person, day))), [0; 4]);
-        }
-        assert_eq!(board.load(slot(ANA, 5)), 0);
-        let who = |quadrant| {
-            let id = Some(Uuid::from_u128(quadrant));
-            board.groups.iter().filter(|g| g.source.quadrant_id == id).count()
-        };
-        // Small ones stay whole, and the large one needs three days.
-        assert_eq!((who(1), who(2), who(3)), (1, 1, 3));
-
-        // Nothing is forced when there is no room.
-        board.free.push(free(9, 200, None));
-        let extra = board.free[0].source();
-        for step in board.clone().share(&[extra], &[ANA, LEO]) {
+        for step in board.share(&sources, among) {
             board.apply(&step);
         }
-        let room = 5 * board.goal - 110;
-        assert_eq!(board.free[0].points, 200 - room);
+    }
+
+    fn loads(board: &Board, person: Uuid) -> [i32; 7] {
+        [0, 1, 2, 3, 4, 5, 6].map(|day| board.load(slot(person, day)))
+    }
+
+    #[test]
+    fn sharing_keeps_the_habit_whatever_the_load() {
+        let before = |person, day: i64| {
+            Some(Slot { person_id: person, due_on: slot(person, 0).due_on - Duration::days(7 - day) })
+        };
+        let mut board =
+            board(vec![free(1, 50, before(LEO, 4)), free(2, 40, before(LEO, 4)), free(3, 5, before(LEO, 2))]);
+        away(&mut board, 1, 2, 2);
+        shared(&mut board, &[ANA, LEO]);
+        // Tuesday is closed for Leo, who keeps that one on another day.
+        assert_eq!((loads(&board, ANA), loads(&board, LEO)), ([0; 7], [0, 5, 0, 0, 90, 0, 0]));
+    }
+
+    #[test]
+    fn sharing_evens_out_the_open_days() {
+        let mut board = board((1..=8).map(|quadrant| free(quadrant, 10, None)).collect());
+        away(&mut board, 0, 3, 5);
+        shared(&mut board, &[ANA, LEO]);
+        assert!(board.free.is_empty());
+        // Whoever rests three days gets less.
+        assert_eq!(loads(&board, ANA).iter().sum::<i32>() + loads(&board, LEO).iter().sum::<i32>(), 80);
+        assert_eq!(board.busiest(), 20);
+        assert!(loads(&board, ANA)[3..].iter().all(|load| *load == 0));
+        assert!((2..=3).all(|day| loads(&board, LEO)[day] > 0));
+        assert_eq!([loads(&board, ANA), loads(&board, LEO)].map(|l| (l[0], l[6])), [(0, 0); 2]);
+        assert_eq!(board.groups.iter().map(|g| g.points).min(), Some(10));
+    }
+
+    #[test]
+    fn sharing_leaves_what_nobody_can_take() {
+        let mut board = board(vec![free(1, 10, None)]);
+        away(&mut board, 0, 0, 6);
+        shared(&mut board, &[ANA]);
+        assert_eq!(board.free[0].points, 10);
     }
 }

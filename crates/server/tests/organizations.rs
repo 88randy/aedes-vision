@@ -156,7 +156,6 @@ async fn a_center_can_differ_from_its_organization(pool: PgPool) {
     assert_eq!(center.place, CenterPlace::default());
     let place = CenterPlace {
         time_zone: Some("America/Tijuana".into()),
-        daily_goal: Some(12),
         work_days: Some(vec![2, 3, 4, 5, 6]),
         home: Some(Home { latitude: 32.5, longitude: -117.0, zoom: 12.0 }),
     };
@@ -165,10 +164,9 @@ async fn a_center_can_differ_from_its_organization(pool: PgPool) {
     boss.put(&path, change(&place)).await.read::<()>();
     assert_eq!(boss.get("/api/centers").await.read::<Vec<Center>>()[0].place, place);
     let board: Board = boss.get(&format!("/api/board?center_id={}&on=2026-06-14", center.id)).await.read();
-    assert_eq!((board.goal, board.work_days), (12, vec![2, 3, 4, 5, 6]));
+    assert_eq!(board.work_days, [2, 3, 4, 5, 6]);
 
     for wrong in [
-        CenterPlace { daily_goal: Some(0), ..place.clone() },
         CenterPlace { work_days: Some(vec![]), ..place.clone() },
         CenterPlace { home: Some(Home { latitude: 91.0, longitude: 0.0, zoom: 4.0 }), ..place.clone() },
     ] {
