@@ -122,10 +122,6 @@ pub fn Visits() -> impl IntoView {
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para planear visitas primero agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }
-                    .into_any();
-            }
             points
                 .show(move |list| {
                     if list.iter().any(|p| p.is_active) {

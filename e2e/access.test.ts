@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Route } from "playwright";
-import { openAccount, open, shot, signIn } from "./browser";
+import { enterAsAdmin, openAccount, open, shot, signIn } from "./browser";
 import { startServer } from "./server";
 import { totp } from "./totp";
 
@@ -113,3 +113,23 @@ test("signing in works with the keyboard, on a phone and in the dark", async () 
   ).toBe(true);
   expect(problems).toEqual([]);
 }, 20_000);
+
+test("Until there is a center, every page that needs one says how to start", async () => {
+  await server.createAdmin("Centro Vacío", "vacio@example.test");
+  const { page } = await open(browser, server.url);
+  await enterAsAdmin(page, "vacio@example.test");
+  await page.getByText("Primeros pasos").waitFor();
+  for (const path of [
+    "/laboratorio",
+    "/visitas",
+    "/motos",
+    "/puntos",
+    "/mapa",
+    "/existencias",
+  ]) {
+    await page.goto(path);
+    await page.getByText("Para empezar, agrega un centro.").waitFor();
+  }
+  await page.getByRole("link", { name: "Ir a Centros" }).click();
+  await page.getByRole("button", { name: "Agregar centro" }).waitFor();
+}, 60_000);

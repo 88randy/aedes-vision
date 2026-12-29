@@ -21,7 +21,7 @@ use crate::{
     },
     points::{More, SHOWN},
     results::Bars,
-    visits::{Assign, NextStep},
+    visits::Assign,
 };
 
 pub fn skip_name(skip: Skip) -> &'static str {
@@ -68,7 +68,6 @@ impl Only {
 
 #[component]
 pub fn Releases() -> impl IntoView {
-    let work = work();
     let start = RwSignal::new(dates::this_week());
     let releases = load(start);
     let voiding = RwSignal::new(None::<Uuid>);
@@ -79,9 +78,6 @@ pub fn Releases() -> impl IntoView {
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             releases
                 .show_after(Shape::Figures, move |week| match missing(&week) {
                     Some(text) => text.into_any(),

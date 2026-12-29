@@ -9,7 +9,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - Buttons name the action: "Guardar conteo", not "Aceptar".
 - No labels above headlines. No unusual characters or long dashes.
 - Write dates and numbers one way: `4 ene 2027`, `1,250`.
-- Show only real numbers. An empty state says what to do next.
+- Show only real numbers. An empty state is `Nothing`, and says what to do next.
 
 ### Languages
 
@@ -20,7 +20,10 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 ## Layout
 
 - Every page has the same width and the same left edge. Align everything exactly. The map editor, the photo count and the live map use the whole window, because there the picture is the work. Tables of the inventory are wider.
-- Sections live in a side bar with an icon each. On a narrow screen they move to the top.
+- Sections live in a side bar with an icon each: what is looked at every day first, then the week, then what the work needs. On a narrow screen they open from the menu.
+- The account and leaving are behind the name, at the end of the bar.
+- `Ctrl K` finds any page, person, point or code. A new page is found on its own once it is in `sections()`.
+- On the phone the closest stop goes first, with the way to get there. What is done moves to the end.
 - A row that opens something ends in an arrow. In a table, its first column is a link.
 - A table has the columns of daily work. The rest is one click away. On a phone each row becomes a list of names and values.
 - Surfaces: white on `--page`, or near black at night, with one hair line (`--edge`) and `--radius` corners. No shadows, except on what floats over the page (`--float`), which is also glass.
@@ -44,6 +47,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - The full row is clickable and highlights on hover.
 - Never open a dialog from a dialog.
 - `feedback::tell` says what was done, in the words of the button: "Guardar firma" answers "Firma guardada". Problems are said beside the button instead, and stay.
+- A number with decimals uses `TextField` with its `step`, which keeps the point while it is typed.
 - A button with only an icon has an `aria-label`, and the tooltip shows it. `data-tip` adds the shortcut.
 - Changes of color take `--quick`. Nothing moves for who asked for less motion.
 - One component per job: every yes/no uses the same control.

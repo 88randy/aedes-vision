@@ -15,7 +15,6 @@ use crate::{
     organization::Logo,
     parts::{CenterChoice, Nothing, Remote, Shape, remote, work},
     region,
-    visits::NextStep,
 };
 
 fn whole(value: i64) -> String {
@@ -97,9 +96,6 @@ pub fn ReportPage() -> impl IntoView {
             </div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             report.show_after(Shape::Text, move |report| view! { <Sheet report by=by.get_untracked() /> }).into_any()
         }}
     }

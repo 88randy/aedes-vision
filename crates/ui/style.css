@@ -231,6 +231,11 @@ button {
   background: var(--action-hover);
 }
 
+.primary,
+.secondary {
+  white-space: nowrap;
+}
+
 .primary:disabled {
   opacity: 0.6;
   cursor: progress;

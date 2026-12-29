@@ -38,7 +38,7 @@ use crate::{
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
     traps::{PaddlesPage, TrapsPage},
-    visits::Visits,
+    visits::{NextStep, Visits},
     weather::Weather,
     wolbachia::{SamplesPage, Wolbachia},
 };
@@ -381,10 +381,34 @@ const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
 const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
 const ADMINS: &[Role] = &[Role::Admin];
 
+/// Everything else belongs to a center, and has nothing to show until there is one.
+const WITHOUT_CENTER: &[&str] =
+    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes"];
+
 /// Sends people without the role to their first screen. The server checks it as well.
 #[component]
 fn Only(roles: &'static [Role], children: ChildrenFn) -> impl IntoView {
-    if roles.contains(&work().role) { children().into_any() } else { view! { <Redirect path="/" /> }.into_any() }
+    let work = work();
+    if !roles.contains(&work.role) {
+        return view! { <Redirect path="/" /> }.into_any();
+    }
+    let path = use_location().pathname.get_untracked();
+    let needs_center = !WITHOUT_CENTER.iter().any(|page| path.starts_with(page));
+    let is_missing = Memo::new(move |_| needs_center && work.centers.value().is_some() && work.center().is_none());
+    let title = sections().into_iter().find(|(.., pages)| pages.iter().any(|(page, _)| is_open(&path, page)));
+    let title = title.map(|(title, ..)| title);
+    view! {
+        {move || if is_missing.get() {
+            view! {
+                <header class="title"><h1>{title}</h1></header>
+                <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") />
+            }
+            .into_any()
+        } else {
+            children().into_any()
+        }}
+    }
+    .into_any()
 }
 
 #[component]

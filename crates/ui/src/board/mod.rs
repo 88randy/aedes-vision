@@ -326,12 +326,6 @@ pub fn Assignments() -> impl IntoView {
             <p class="soft">{t!("Esta semana ya pasó. Aquí ves cómo quedó.")}</p>
         </Show>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! {
-                    <NextStep text=t!("Para asignar trabajo primero agrega un centro.") href="/centros" link=t!("Ir a Centros") />
-                }
-                .into_any();
-            }
             lanes.into_any()
         }}
         {move || desk.open.get().map(|open| panels::view(desk, open))}
