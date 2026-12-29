@@ -3,8 +3,12 @@
 use std::{path::PathBuf, sync::Arc};
 
 use aedes_domain::{
-    field::{Batch, BatchReport, Connected, FieldPoint, PlannedRelease, PlannedVisit, Rejected},
+    field::{
+        Batch, BatchReport, Connected, FieldPoint, FieldSupply, Left, LeftPaddle, PlannedRelease, PlannedVisit,
+        Rejected, Used,
+    },
     incidents::IncidentKind,
+    inventory::Unit,
     motorcycles::{FieldMotorcycle, Fuel},
     releases::Skip,
     signatures::{Drawing, Paper, PaperContent, Side},
@@ -22,6 +26,7 @@ struct Fake {
     incidents: Mutex<Vec<OwnIncident>>,
     motorcycles: Vec<FieldMotorcycle>,
     papers: Mutex<Vec<FieldPaper>>,
+    supplies: Vec<FieldSupply>,
     person: Mutex<Uuid>,
     offline: Mutex<bool>,
     revoked: Mutex<bool>,
@@ -67,6 +72,7 @@ impl Remote for Arc<Fake> {
             incidents: self.incidents.lock().unwrap().clone(),
             motorcycles: self.motorcycles.clone(),
             papers: self.papers.lock().unwrap().clone(),
+            supplies: self.supplies.clone(),
         })
     }
 
@@ -100,6 +106,16 @@ fn pairing() -> String {
     Pairing { server: "https://example.test".into(), code: "ab".repeat(32) }.to_text()
 }
 
+fn paddles() -> FieldSupply {
+    FieldSupply {
+        lot_id: Uuid::from_u128(1),
+        name: "Papeletas".into(),
+        lot_code: "L-000001".into(),
+        unit: Unit::Piece,
+        left: 5,
+    }
+}
+
 fn setup() -> Setup {
     let point = |code: &str| FieldPoint {
         id: Uuid::now_v7(),
@@ -107,11 +123,19 @@ fn setup() -> Setup {
         name: code.into(),
         latitude: 19.0,
         longitude: -99.0,
+        trap: (code == "P-2").then(|| "T-000002".into()),
+        paddle: None,
     };
     let points = vec![point("P-1"), point("P-2"), point("P-3")];
     let plan = |i: usize, due_on| PlannedVisit { id: Uuid::now_v7(), point_id: points[i].id, due_on, is_done: false };
     let visits = vec![plan(0, TODAY), plan(1, date!(2027 - 01 - 04)), plan(2, date!(2027 - 01 - 06))];
-    let server = Arc::new(Fake { points, visits, person: Mutex::new(Uuid::now_v7()), ..Fake::default() });
+    let server = Arc::new(Fake {
+        points,
+        visits,
+        supplies: vec![paddles()],
+        person: Mutex::new(Uuid::now_v7()),
+        ..Fake::default()
+    });
     let folder = std::env::temp_dir().join(format!("aedes-{}", Uuid::now_v7()));
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join("field.db");
@@ -127,6 +151,8 @@ impl Setup {
             point_id: self.server.points[point].id,
             corrects: None,
             outcome: Outcome::Collected { has_eggs: true, bag_code: bag.into() },
+            left: Left::default(),
+            supplies: Vec::new(),
             location: None,
         }
     }
@@ -555,4 +581,36 @@ fn a_paper_is_signed_once_without_signal() {
     s.field.sync().unwrap();
     let sent = &s.sent().signatures[0];
     assert_eq!((sent.folio, sent.device_time, s.today().waiting), (7, NOW, 0));
+}
+
+#[test]
+fn what_was_left_is_known_before_the_server_answers() {
+    let s = setup();
+    s.field.start_workday(TODAY, NOW).unwrap();
+    *s.server.offline.lock().unwrap() = true;
+    let left = |trap: Option<&str>, paddle: &str| Left {
+        trap_code: trap.map(Into::into),
+        paddle: Some(LeftPaddle::New(Some(paddle.into()))),
+    };
+    let used = |quantity| vec![Used { lot_id: paddles().lot_id, quantity }];
+    // The ovitrap of the second point is moved to the first one.
+    let first = SaveVisit {
+        outcome: Outcome::Installed,
+        left: left(Some("t-000002"), "pa-000001"),
+        supplies: used(2),
+        ..s.collected(0, "")
+    };
+    s.field.save_visit(first, TODAY, NOW).unwrap();
+    let stop = s.field.find_point("T-000002", TODAY).unwrap();
+    assert_eq!((stop.point.code.as_str(), stop.point.trap.as_deref()), ("P-1", Some("T-000002")));
+    assert_eq!(stop.point.paddle.unwrap().code.as_deref(), Some("PA-000001"));
+    assert_eq!(s.field.find_point("P-2", TODAY).unwrap().point.trap, None);
+    let today = s.today();
+    assert_eq!((today.supplies[0].left, today.usual.installing, today.usual.collecting), (3, used(2), vec![]));
+
+    let again = |left| SaveVisit { left, ..s.collected(1, "B-9") };
+    let save = |visit| s.field.save_visit(visit, TODAY, NOW).unwrap_err();
+    assert_eq!(save(again(left(None, "PA-000001"))), "paddle_used");
+    assert_eq!(save(again(left(Some("P-3"), "PA-000002"))), "not_a_trap");
+    assert_eq!(save(again(left(None, "P-3"))), "not_a_paddle");
 }

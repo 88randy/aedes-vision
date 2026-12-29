@@ -22,7 +22,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The browser reads the file, the server checks each row, and all rows are saved or none. People join through a one-time link that the admin sends, and recover their account the same way.
    The map editor draws quadrants, the blocks inside them, and sampling and release points. Everything drawn stays in a draft with undo until it is saved, all or nothing. A block belongs to one quadrant, a sampling point to one block. Quadrants that overlap are pointed out, and a file with overlaps is refused. A new shape that leaves points outside asks what to do with each one. Quadrants can also come from a GeoJSON file. Only admins change the map; supervisors look and measure.
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
-3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, or missing or damaged trap. When collected, they answer whether there are eggs and scan the bag QR. Field staff never enter an egg count. Labels for points and bags are printed from the web; bag numbers are never repeated.
+3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, installed, damaged, lost or removed ovitrap. When collected, they answer whether there are eggs and scan the bag QR. Then they say whether a new paddle stayed, and can scan its label and correct which ovitrap is there. The supplies they used start with what the last visit used. Field staff never enter an egg count. Labels for points, ovitraps, paddles and bags are printed from the web; their numbers are never repeated, and a label of one kind is refused as another.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and marks each egg with a box or a point. The total is the number of marks. Marks not saved yet stay in that browser for three days. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
 5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. An ovitrap counts once a week, however many visits it had. Every number filters the visits behind it, and each visit opens its history. A visit belongs to the day it was made, corrected with the error of the phone clock. The definitions are ours: they were not checked against an official guideline.
 
@@ -113,7 +113,13 @@ One inbox for the supervisor. An item appears for two months when a visit is too
 
 ### Traceability
 
-Each bag and each point has a timeline: assigned, visited, received, counted, corrected. Each entry shows the person, time and place.
+Each bag, paddle, ovitrap and point has a timeline: assigned, visited, received, counted, corrected. Each entry shows the person, time and place.
+
+- An **ovitrap** (`T-000001`, or any code of the organization) is at one point at a time. Seeing it at another point moves it. Its stays are calculated from the visits by the time they happened, so a visit that arrives late or is voided puts everything in its place.
+- A supervisor can write what no phone recorded: an ovitrap that was already there, or one that is gone. Nothing is erased.
+- A **paddle** (`PA-000001`) stays at its point until the next visit that finds the house open. Its label is optional, because the point, the ovitrap and the dates already identify it. Its days at the point, bag and eggs are known from there. Paddles from before this existed have no first day, and nothing is made up for them.
+- A point and an ovitrap have a card: positivity, eggs for each counted paddle, days for each paddle, every ovitrap or place it had, and the supplies used there. The list of paddles can be downloaded.
+- **Supplies used in a visit** do not move the stock by themselves. They fill in what the person used when their day is closed, and undoing that closing leaves them open again.
 
 ## Architecture
 
@@ -133,10 +139,10 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
-- A sampling point has one ovitrap. Its code is the QR printed on it.
+- A sampling point has at most one ovitrap at a time. The point and the ovitrap have their own QR, and either opens the visit.
 - Identifiers are UUIDv7. Records captured on a phone get theirs on the phone.
 - Captured records keep `device_time` and `received_at`.
 - A void requires a reason. Voided visits and counts leave the results and stay in the history.

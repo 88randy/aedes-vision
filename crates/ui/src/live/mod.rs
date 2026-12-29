@@ -67,7 +67,10 @@ fn told(outcome: &Outcome) -> String {
             format!("Papeleta {}, bolsa {bag_code}", if *has_eggs { "con huevos" } else { "sin huevos" })
         }
         Outcome::Closed => "Casa cerrada".to_owned(),
-        Outcome::Damaged => "Ovitrampa dañada o perdida".to_owned(),
+        Outcome::Damaged => "Ovitrampa dañada".to_owned(),
+        Outcome::Lost => "Ovitrampa perdida".to_owned(),
+        Outcome::Installed => "Ovitrampa instalada".to_owned(),
+        Outcome::Removed => "Ovitrampa retirada".to_owned(),
     }
 }
 
@@ -275,7 +278,7 @@ impl Trip {
                 id: stop.visit_id.to_string(),
                 order: is_done(stop).then_some(i + 1),
                 name: stop.point_name.clone(),
-                is_problem: is_done(stop) && !matches!(stop.outcome, Outcome::Collected { .. }),
+                is_problem: is_done(stop) && matches!(stop.outcome, Outcome::Closed | Outcome::Damaged | Outcome::Lost),
                 place: stop.place?,
             })
         });
@@ -537,7 +540,7 @@ fn Timeline(day: Memo<Option<WorkdaySummary>>, way: Memo<Option<WorkdayRoute>>, 
         let way = way.get()?;
         let rows = way.stops.into_iter().enumerate().map(|(i, stop)| {
             let at = stop.at;
-            let is_problem = !matches!(stop.outcome, Outcome::Collected { .. });
+            let is_problem = matches!(stop.outcome, Outcome::Closed | Outcome::Damaged | Outcome::Lost);
             let is_later = move || trip.moment.get().is_some_and(|moment| at > moment);
             view! {
                 <li class:later=is_later class:problem-stop=is_problem>

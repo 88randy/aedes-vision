@@ -1,12 +1,13 @@
-//! Everything that happened to a bag or a point, and where each person went.
+//! Everything that happened to a bag, a paddle, an ovitrap or a point, and where each person went.
 
 use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
-    field::{LONGEST_WORKDAY, Outcome},
+    field::{LONGEST_WORKDAY, Left, LeftPaddle, Outcome},
     results::{PendingStop, ProblemKind, Seen, Step, Stop, VisitHistory, What, WorkdayRoute, WorkdaySummary},
     text,
+    traps::UsedTotal,
 };
 use axum::{
     Json, Router,
@@ -22,6 +23,7 @@ use crate::{
     App,
     auth::Member,
     error::{ApiError, Result},
+    traps,
 };
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
@@ -54,9 +56,14 @@ struct VisitRow {
     voided_by: Option<String>,
     void_reason: Option<String>,
     photo_id: Option<Uuid>,
+    trap_code: Option<String>,
+    left_paddle: Option<bool>,
+    new_paddle: Option<String>,
+    paddle_code: Option<String>,
+    days: Option<i64>,
 }
 
-/// The code of a bag or of a point. The last fifty visits are enough to see almost a year.
+/// The code of anything that a visit touched. The last fifty visits are enough to see almost a year.
 async fn history(State(app): State<App>, member: Member, Path(code): Path<String>) -> Result<Json<Vec<VisitHistory>>> {
     member.require(READERS)?;
     let code = text::code(&code).map_err(ApiError::Invalid)?;
@@ -68,7 +75,9 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
                 assignee.name as assigned_to, r.received_at, receiver.name as received_by,
                 v.voided_at, voider.name as voided_by, v.void_reason,
                 (select f.id from photo f left join egg_count c on c.photo_id = f.id and c.voided_at is null
-                 where f.visit_id = v.id order by c.id is null, f.id desc limit 1) as photo_id
+                 where f.visit_id = v.id order by c.id is null, f.id desc limit 1) as photo_id,
+                v.trap_code, v.left_paddle, v.paddle_code as new_paddle, d.paddle_code,
+                floor(extract(epoch from d.until - d.since) / 86400)::bigint as days
          from visit v
          join sampling_point p on p.id = v.point_id
          join person on person.id = v.membership_id
@@ -78,9 +87,18 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
          left join bag_receipt r on r.visit_id = v.id
          left join person receiver on receiver.id = r.received_by
          left join person voider on voider.id = v.voided_by
+         left join paddle_stay d on d.ended_visit_id = v.id and d.ended_by = 'collected'
          where v.id in (select id from visit where bag_code = $1
                         union all
-                        select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1)
+                        select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1
+                        union all
+                        select v.id from trap_stay s join visit v on v.point_id = s.point_id
+                         and v.happened_at between s.since and coalesce(s.until, 'infinity')
+                        where s.trap_code = $1
+                        union all
+                        select id from visit where paddle_code = $1
+                        union all
+                        select ended_visit_id from paddle_stay where paddle_code = $1)
            and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
          order by v.happened_at desc, v.id limit 50",
     )
@@ -91,12 +109,25 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
     .await?;
     let ids: Vec<Uuid> = visits.iter().map(|v| v.id).collect();
     let mut later = later_steps(&mut tx, &ids).await?;
+    let mut supplies = HashMap::<Uuid, Vec<UsedTotal>>::new();
+    let used: Vec<(Uuid, String, String, String, i64)> = sqlx::query_as(
+        "select u.visit_id, s.name, l.code, s.unit::text, u.quantity::bigint
+         from visit_supply u join supply_lot l on l.id = u.lot_id join supply s on s.id = l.supply_id
+         where u.visit_id = any($1) order by s.name, l.code",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (visit, name, lot, unit, quantity) in used {
+        supplies.entry(visit).or_default().push(traps::used(name, lot, &unit, quantity)?);
+    }
     Ok(Json(
         visits
             .into_iter()
             .map(|visit| {
                 let steps = later.remove(&visit.id).unwrap_or_default();
-                visit.into_history(steps)
+                let supplies = supplies.remove(&visit.id).unwrap_or_default();
+                visit.into_history(steps, supplies)
             })
             .collect(),
     ))
@@ -161,7 +192,7 @@ async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap
 }
 
 impl VisitRow {
-    fn into_history(self, later: Vec<Step>) -> VisitHistory {
+    fn into_history(self, later: Vec<Step>, supplies: Vec<UsedTotal>) -> VisitHistory {
         let mut before = Vec::new();
         if let (Some(at), Some(person_name), Some(to), Some(due_on)) =
             (self.assigned_at, self.assigned_by, self.assigned_to, self.due_on)
@@ -172,6 +203,9 @@ impl VisitRow {
         let what = match (self.result.as_str(), self.has_eggs) {
             ("collected", Some(has_eggs)) => What::Collected { has_eggs, meters },
             ("closed", _) => What::Closed { meters },
+            ("lost", _) => What::Lost { meters },
+            ("installed", _) => What::Installed { meters },
+            ("removed", _) => What::Removed { meters },
             _ => What::Damaged { meters },
         };
         before.push(Step { at: self.happened_at, person_name: self.person, what });
@@ -191,6 +225,16 @@ impl VisitRow {
             point_name: self.name,
             bag_code: self.bag_code,
             photo_id: self.photo_id,
+            paddle_code: self.paddle_code,
+            days: self.days,
+            left: Left {
+                trap_code: self.trap_code,
+                paddle: self.left_paddle.map(|left| match left {
+                    true => LeftPaddle::New(self.new_paddle),
+                    false => LeftPaddle::None,
+                }),
+            },
+            supplies,
             is_void: self.voided_at.is_some(),
             steps: before,
         }
@@ -314,11 +358,7 @@ struct StopRow {
 
 impl From<StopRow> for Stop {
     fn from(row: StopRow) -> Self {
-        let outcome = match (row.has_eggs.zip(row.bag_code), row.result.as_str()) {
-            (Some((has_eggs, bag_code)), _) => Outcome::Collected { has_eggs, bag_code },
-            (None, "closed") => Outcome::Closed,
-            _ => Outcome::Damaged,
-        };
+        let outcome = Outcome::read(&row.result, row.has_eggs, row.bag_code);
         Self {
             visit_id: row.id,
             point_code: row.code,

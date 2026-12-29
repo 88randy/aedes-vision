@@ -363,7 +363,7 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
         ("POST", "/api/devices".to_owned(), json!({ "person_id": id, "name": "", "location_mode": "full" }), admins),
         ("PUT", format!("/api/devices/{id}"), json!({ "location_mode": "full" }), admins),
         ("POST", format!("/api/devices/{id}/revoke"), json!({}), admins),
-        ("POST", "/api/bags/labels".to_owned(), json!({ "count": 0 }), planners),
+        ("POST", "/api/labels".to_owned(), json!({ "count": 0 }), planners),
         ("POST", "/api/assignments".to_owned(), plan, planners),
         ("POST", format!("/api/assignments/{id}/cancel"), json!({}), planners),
     ];

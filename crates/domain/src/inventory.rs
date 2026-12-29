@@ -251,6 +251,8 @@ pub struct Closing {
 pub struct CarriedLot {
     pub lot: Lot,
     pub quantity: i64,
+    /// Used in visits, as the phone said, and not in any closing yet.
+    pub reported: i64,
     /// When the person last received some.
     pub since: OffsetDateTime,
 }

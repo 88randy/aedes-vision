@@ -3,7 +3,6 @@
 pub mod admin;
 mod assignments;
 pub mod auth;
-mod bags;
 mod centers;
 pub mod cleaning;
 pub mod db;
@@ -14,6 +13,7 @@ mod history;
 mod incidents;
 mod inventory;
 mod lab;
+mod labels;
 mod links;
 mod motorcycles;
 mod people;
@@ -26,6 +26,7 @@ mod results;
 mod reviews;
 mod signatures;
 mod territory;
+mod traps;
 pub mod weather;
 pub mod web;
 mod wolbachia;
@@ -85,7 +86,8 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(links::routes())
         .merge(points::routes())
         .merge(assignments::routes())
-        .merge(bags::routes())
+        .merge(labels::routes())
+        .merge(traps::routes())
         .merge(devices::routes())
         .merge(lab::routes())
         .merge(releases::routes())

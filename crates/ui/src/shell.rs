@@ -29,6 +29,7 @@ use crate::{
     results::Results,
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
+    traps::{PaddlesPage, TrapsPage},
     visits::Visits,
     weather::Weather,
     wolbachia::{SamplesPage, Wolbachia},
@@ -87,6 +88,8 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/plan-liberaciones") view=|| view! { <Only roles=PLANNERS><PlanReleases /></Only> } />
                     <Route path=path!("/capsulas") view=|| view! { <Only roles=PLANNERS><Lots /></Only> } />
                     <Route path=path!("/puntos") view=|| view! { <Only roles=PLANNERS><Points /></Only> } />
+                    <Route path=path!("/ovitrampas") view=|| view! { <Only roles=PLANNERS><TrapsPage /></Only> } />
+                    <Route path=path!("/papeletas") view=|| view! { <Only roles=PLANNERS><PaddlesPage /></Only> } />
                     <Route path=path!("/mapa") view=|| view! { <Only roles=PLANNERS><MapEditor /></Only> } />
                     <Route path=path!("/cuadrantes") view=|| view! { <Only roles=PLANNERS><Quadrants /></Only> } />
                     <Route
@@ -186,7 +189,14 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "Territorio",
         "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
         PLANNERS,
-        &[("/mapa", "Mapa"), ("/cuadrantes", "Cuadrantes"), ("/puntos", "Puntos"), ("/etiquetas", "Etiquetas")],
+        &[
+            ("/mapa", "Mapa"),
+            ("/cuadrantes", "Cuadrantes"),
+            ("/puntos", "Puntos"),
+            ("/ovitrampas", "Ovitrampas"),
+            ("/papeletas", "Papeletas"),
+            ("/etiquetas", "Etiquetas"),
+        ],
     ),
     (
         "Organización",

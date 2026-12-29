@@ -53,7 +53,10 @@ pub struct Visits {
     /// Their day has not passed.
     pub waiting: i64,
     pub closed: i64,
+    /// Or lost.
     pub damaged: i64,
+    pub installed: i64,
+    pub removed: i64,
     pub uncounted: i64,
 }
 
@@ -66,7 +69,9 @@ impl Visits {
             missed,
             waiting,
             closed: how_many(Reading::Closed),
-            damaged: how_many(Reading::Damaged),
+            damaged: how_many(Reading::Damaged) + how_many(Reading::Lost),
+            installed: how_many(Reading::Installed),
+            removed: how_many(Reading::Removed),
             uncounted: how_many(Reading::Uncounted),
         }
     }
@@ -187,7 +192,8 @@ mod tests {
             row(2, date!(2026 - 03 - 11), Reading::Closed),
         ];
         assert_eq!(by_week(&rows), Counted { traps: 2, positive: 1, eggs: 10 });
-        let visits = Visits { made: 5, missed: 1, waiting: 0, closed: 1, damaged: 0, uncounted: 1 };
+        let visits =
+            Visits { made: 5, missed: 1, waiting: 0, closed: 1, damaged: 0, installed: 0, removed: 0, uncounted: 1 };
         assert_eq!(Visits::of(&rows), visits);
     }
 }

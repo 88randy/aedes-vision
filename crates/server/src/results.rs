@@ -150,6 +150,9 @@ impl Row {
             ("missed", _) => Reading::Missed,
             ("closed", _) => Reading::Closed,
             ("damaged", _) => Reading::Damaged,
+            ("lost", _) => Reading::Lost,
+            ("installed", _) => Reading::Installed,
+            ("removed", _) => Reading::Removed,
             (_, None) => Reading::Uncounted,
             (_, Some(eggs)) => Reading::Counted { eggs },
         };
@@ -197,7 +200,10 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
             Reading::Planned => ("Por visitar", None),
             Reading::Missed => ("Sin visitar", None),
             Reading::Closed => ("Casa cerrada", None),
-            Reading::Damaged => ("Ovitrampa dañada o perdida", None),
+            Reading::Damaged => ("Ovitrampa dañada", None),
+            Reading::Lost => ("Ovitrampa perdida", None),
+            Reading::Installed => ("Ovitrampa instalada", None),
+            Reading::Removed => ("Ovitrampa retirada", None),
             Reading::Uncounted => ("Sin contar", None),
             Reading::Counted { eggs } => (if eggs > 0 { "Con huevos" } else { "Sin huevos" }, Some(eggs)),
         };

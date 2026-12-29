@@ -157,7 +157,9 @@ fn figures(report: &Report, by: Span) -> impl IntoView + use<> {
         (visits.missed, "sin hacer"),
         (visits.waiting, "por hacer"),
         (visits.closed, "con casa cerrada"),
-        (visits.damaged, "con ovitrampa dañada"),
+        (visits.damaged, "con ovitrampa dañada o perdida"),
+        (visits.installed, "para instalar ovitrampa"),
+        (visits.removed, "para retirar ovitrampa"),
         (visits.uncounted, "sin contar"),
     ]
     .into_iter()

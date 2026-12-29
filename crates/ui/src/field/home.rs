@@ -210,7 +210,10 @@ pub fn outcome_name(done: &Done) -> &'static str {
         Some(Outcome::Collected { has_eggs: true, .. }) => "Con huevos",
         Some(Outcome::Collected { has_eggs: false, .. }) => "Sin huevos",
         Some(Outcome::Closed) => "Casa cerrada",
-        Some(Outcome::Damaged) => "Ovitrampa dañada o perdida",
+        Some(Outcome::Damaged) => "Ovitrampa dañada",
+        Some(Outcome::Lost) => "Ovitrampa perdida",
+        Some(Outcome::Installed) => "Ovitrampa instalada",
+        Some(Outcome::Removed) => "Ovitrampa retirada",
         None => "Visitado",
     }
 }
