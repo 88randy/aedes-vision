@@ -13,7 +13,7 @@ use leptos_router::components::A;
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::{Desk, Open, absence_name, points, quadrant, work_name};
+use super::{Desk, Open, absence_name, map::Where, points, quadrant, work_name};
 use crate::words::t;
 use crate::{
     api, dates,
@@ -45,6 +45,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
     let person = RwSignal::new(to.or(source.slot).map(|slot| slot.person_id));
     let day = RwSignal::new(to.or(source.slot).map(|slot| slot.due_on));
     let how_many = RwSignal::new(available.to_string());
+    let is_part = RwSignal::new(false);
     let is_release = source.work == Work::Release;
     let known = match source.slot {
         None => board.free.iter().find(|f| f.source() == source).and_then(|f| f.quantity),
@@ -118,7 +119,12 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
             }
         }))
     };
-    let limit = move || how_many.get().trim().parse::<i32>().unwrap_or(0).clamp(0, available);
+    let limit = move || {
+        if !is_part.get() {
+            return available;
+        }
+        how_many.get().trim().parse::<i32>().unwrap_or(0).clamp(0, available)
+    };
     let result = move || {
         let slot = slot()?;
         let before = board.with_value(|board| board.load(slot));
@@ -143,22 +149,45 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
         desk.open.set(None);
         desk.place(Move { source, to: None, limit: None, quantity: None });
     };
+    let part = move |text: String, about: &'static str, value: bool| {
+        view! {
+            <label class="check">
+                <input type="radio" name="part" prop:checked=move || is_part.get() == value on:change=move |_| is_part.set(value) />
+                <span class="two"><span>{text}</span><span class="soft">{about}</span></span>
+            </label>
+        }
+    };
+    let whole = match source.quadrant_id {
+        Some(_) => t!("Todo el cuadrante, {}", points(available)),
+        None => t!("Todos, {}", points(available)),
+    };
+    // One point has no parts.
+    let amount = (available > 1).then(|| {
+        view! {
+            <fieldset>
+                <legend>{t!("Cuánto")}</legend>
+                {part(whole, t!("Incluye todas sus manzanas"), false)}
+                {part(t!("Solo una parte").to_owned(), t!("Los puntos se toman por manzana"), true)}
+                <Show when=move || is_part.get()>
+                    <div class="field">
+                        <label for="how-many">{t!("Cuántos puntos")}</label>
+                        <input id="how-many" type="number" min="1" max=available.to_string() required bind:value=how_many />
+                    </div>
+                </Show>
+            </fieldset>
+        }
+    });
     let by_point = if is_release { "/plan-liberaciones" } else { "/visitas" };
     view! {
         <Panel title close>
             <form class="stack" on:submit=submit>
+                <Where desk source />
+                {amount}
                 <fieldset>
                     <legend>{t!("Persona")}</legend>
                     <div class="choices list">{people}</div>
                 </fieldset>
                 {days}
-                <div class="field">
-                    <label for="how-many">{t!("Cuántos puntos")}</label>
-                    <input id="how-many" type="number" min="1" max=available.to_string() required bind:value=how_many />
-                    <span class="soft">
-                        {t!("Hay {}. Si pones menos, se toman por manzana.", points(available))}
-                    </span>
-                </div>
                 {is_release
                     .then(|| {
                         view! {
@@ -177,7 +206,10 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
                     })}
                 {result}
                 <button class="primary" disabled=move || !is_ready()>
-                    {if source.slot.is_some() { t!("Mover") } else { t!("Asignar") }}
+                    {move || match (source.slot.is_some(), limit()) {
+                        (true, n) => t!("Mover {}", points(n)),
+                        (false, n) => t!("Asignar {}", points(n)),
+                    }}
                 </button>
                 {source.slot.is_some().then(|| view! { <button type="button" class="secondary" on:click=remove>{t!("Quitar de la semana")}</button> })}
                 <A href=by_point attr:class="quiet">{t!("Elegir punto por punto")}</A>

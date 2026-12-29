@@ -30,7 +30,7 @@ use crate::{
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     organization::{Logo, OrganizationPage},
     palette::Palette,
-    parts::{Icon, Shape, Skeleton, Work, initials, work},
+    parts::{Icon, MAP, Shape, Skeleton, Work, initials, work},
     people::{People, role_name},
     person::{AccountPage, PersonPage},
     phones::Phones,
@@ -290,7 +290,7 @@ fn sections() -> Vec<Section> {
         ),
         (
             t!("Territorio"),
-            "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
+            MAP,
             PLANNERS,
             vec![
                 ("/mapa", t!("Mapa")),

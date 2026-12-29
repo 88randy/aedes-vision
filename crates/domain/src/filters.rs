@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::shapes::Shape;
+
 /// A part of a list, newest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page<T> {
@@ -32,4 +34,28 @@ pub struct Choices {
     pub quadrants: Vec<(Uuid, String)>,
     /// By name, with those who left, because their work is still there.
     pub people: Vec<(Uuid, String)>,
+}
+
+/// Where the quadrants of a center are, to choose one by looking.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CenterMap {
+    pub quadrants: Vec<Outline>,
+    pub points: Vec<Dot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Outline {
+    pub id: Uuid,
+    pub code: String,
+    pub shape: Shape,
+}
+
+/// A place to visit, or one where capsules are released.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dot {
+    pub id: Uuid,
+    pub is_release: bool,
+    pub quadrant_id: Option<Uuid>,
+    pub latitude: f64,
+    pub longitude: f64,
 }

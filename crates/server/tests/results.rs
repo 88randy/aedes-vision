@@ -460,7 +460,7 @@ async fn visits_are_searched_by_several_things_at_once(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    for path in ["visits", "choices"] {
+    for path in ["visits", "choices", "choices/map"] {
         assert_eq!(client.get(&format!("/api/{path}?center_id={other}")).await.status, StatusCode::NOT_FOUND);
     }
 }

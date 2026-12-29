@@ -9,7 +9,8 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
-    parts::{Remote, Sending, Shape, Work, remote, work},
+    map::{QuadrantMap, center_map},
+    parts::{Icon, MAP, Nothing, Panel, Remote, Sending, Shape, Work, remote, work},
     picker::{Choice, Picker},
     words::t,
 };
@@ -164,7 +165,38 @@ pub fn QuadrantFilter(of: InCenter, filter: Filter) -> impl IntoView {
         let none = Choice::new(NO_QUADRANT, t!("Sin cuadrante"));
         known.into_iter().map(|(id, code)| Choice::new(id, code)).chain([none]).collect::<Vec<_>>()
     });
-    view! { <Picker label=t!("Cuadrante") choices value=filter.value pick=filter.set empty=t!("Todos") clears=true /> }
+    let is_open = RwSignal::new(false);
+    let map = center_map(work(), move || is_open.get());
+    let close = Callback::new(move |()| is_open.set(false));
+    let pick = Callback::new(move |id: String| {
+        filter.set(id);
+        close.run(());
+    });
+    view! {
+        <div class="located">
+            <Picker label=t!("Cuadrante") choices value=filter.value pick=filter.set empty=t!("Todos") clears=true />
+            <button class="button square" aria-label=t!("Elegir en el mapa") data-tip=t!("Elegir en el mapa") on:click=move |_| is_open.set(true)>
+                <Icon path=MAP />
+            </button>
+        </div>
+        <Show when=move || is_open.get()>
+            <Panel title=t!("Elegir cuadrante") close>
+                {move || {
+                    map.show(move |map| {
+                        if map.quadrants.is_empty() {
+                            return view! { <Nothing text=t!("Este centro todavía no tiene cuadrantes en el mapa.") /> }.into_any();
+                        }
+                        view! {
+                            <div class="tall">
+                                <QuadrantMap map=Signal::stored(Some(map)) value=filter.value pick />
+                            </div>
+                        }
+                            .into_any()
+                    })
+                }}
+            </Panel>
+        </Show>
+    }
 }
 
 #[component]

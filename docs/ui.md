@@ -70,3 +70,5 @@ What is printed is a `Document` (`document.rs`): who it is from, its folio, its 
 ## Lists and filters
 
 A list that can grow comes in parts (`Page` in the server, `Pages` on screen) and is searched in SQL, never only among what the browser has. Its filters are `Filter`s in a `FilterBar`: they work together, live in the address of the page, and stay when someone opens a record and goes back. Choosing among people, quadrants, points, supplies or lots uses `Picker`, which can be searched; `Few` and `select` are for short lists that never grow.
+
+A quadrant is also chosen by looking: `QuadrantMap` goes with its `Picker`, below it in a form and behind a button in a filter. A card of the board shows its quadrant among the ones around it before it is assigned.

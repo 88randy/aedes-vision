@@ -120,16 +120,19 @@ test("the week is handed out, moved, undone and repeated", async () => {
   // The next frame waits, so the person is always faster than the board.
   await page.evaluate(() => {
     const frame = window.requestAnimationFrame.bind(window);
-    const held: FrameRequestCallback[] = [];
+    const forget = window.cancelAnimationFrame.bind(window);
+    const held: (FrameRequestCallback | undefined)[] = [];
     window.requestAnimationFrame = (run) => held.push(run);
+    window.cancelAnimationFrame = (id) => delete held[id - 1];
     Object.assign(window, {
       release() {
         window.requestAnimationFrame = frame;
-        for (const run of held) run(performance.now());
+        window.cancelAnimationFrame = forget;
+        for (const run of held) run?.(performance.now());
       },
     });
   });
-  await panel.getByRole("button", { name: "Asignar" }).click();
+  await panel.getByRole("button", { name: "Asignar 2 puntos" }).click();
   await day("Luz Mora", "jue ").getByText("150 cápsulas").waitFor();
 
   // Only with the keyboard, part of a quadrant, and the focus stays on the card.
@@ -143,9 +146,15 @@ test("the week is handed out, moved, undone and repeated", async () => {
   await page.keyboard.press("Enter");
   await panel.getByRole("radio", { name: /^Iván Cruz/ }).check();
   await panel.getByRole("radio", { name: /^vie / }).check();
+  await panel.getByText("Todo el cuadrante, 24 puntos").waitFor();
+  await panel.getByRole("button", { name: "Asignar 24 puntos" }).waitFor();
+  await panel.getByRole("radio", { name: /^Solo una parte/ }).check();
   await panel.getByLabel("Cuántos puntos").fill("10");
   await panel.getByText("Ese día quedaría con 10 puntos.").waitFor();
-  await panel.getByRole("button", { name: "Asignar" }).click();
+  await panel.locator("point-map[data-ready]").waitFor();
+  await page.waitForTimeout(400);
+  await shot(page, "m16-part");
+  await panel.getByRole("button", { name: "Asignar 10 puntos" }).click();
   await day("Iván Cruz", "vie ").locator("h3").getByText("10 puntos").waitFor();
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => document.activeElement?.ariaLabel)).toBe(
@@ -180,6 +189,19 @@ test("the week is handed out, moved, undone and repeated", async () => {
   await page.getByRole("button", { name: "Por día" }).click();
   await page.waitForTimeout(400);
   await shot(page, "m16-by-day", { fullPage: true });
+  await page.getByRole("button", { name: "Por persona" }).click();
+
+  // The one in the middle, found by where it is.
+  await page.getByRole("button", { name: "Mapa", exact: true }).click();
+  await page.locator(".on-map point-map[data-ready]").waitFor();
+  await page.waitForTimeout(400);
+  await page.locator(".on-map canvas").click();
+  await page
+    .getByRole("region", { name: "Trabajo del cuadrante" })
+    .getByRole("button", { name: /^C-03, visitas, 9 puntos/ })
+    .waitFor();
+  await page.waitForTimeout(400);
+  await shot(page, "m16-map");
   await page.getByRole("button", { name: "Por persona" }).click();
 
   await page.getByRole("button", { name: "Cambios" }).click();

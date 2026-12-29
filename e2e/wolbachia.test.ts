@@ -57,7 +57,11 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
     await page.getByRole("button", { name: "Agregar muestra" }).click();
     await choose(panel, "Cuadrante", quadrant);
     await panel.getByLabel("Cuántos mosquitos").fill(quantity);
-    if (quadrant === "C-1") await shot(page, "m9-new");
+    if (quadrant === "C-1") {
+      await panel.locator("point-map[data-ready]").waitFor();
+      await page.waitForTimeout(400);
+      await shot(page, "m9-new");
+    }
     await panel.getByRole("button", { name: "Agregar muestra" }).click();
     await panel.waitFor({ state: "detached" });
   };
