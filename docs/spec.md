@@ -84,6 +84,12 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - What is missing is listed in Entregas, in Motos and on the phone for a month. What was undone is not asked for. Nothing stops for a missing signature.
 - A signature is kept as lines, not as a picture. It is a drawn signature with its person, time and place where it was made, not a certified electronic signature.
 
+### Report
+
+- A sheet for each center, of a week or a month, to print or to keep as a PDF from the print window. It opens with the last period that ended.
+- It has the visits, the ovitraps with eggs, the capsules, the mosquitoes with Wolbachia, the incidents, the fuel and the weather, each beside the period before, and then the work by quadrant and by person, and what happened to the supplies.
+- It is calculated from the same rows as the pages when someone opens it. A count that arrives later changes it, and the sheet says so. An ovitrap counts once a week, also in a month.
+
 ### People
 
 - Each person has a record: the work of the last 30 days, the supplies and motorcycles they answer for, their papers and which ones still need a signature, their last visits, centers and phone.

@@ -23,6 +23,7 @@ mod phones;
 mod points;
 mod qr;
 mod releases;
+mod report;
 mod results;
 mod reviews;
 mod scan;

@@ -38,6 +38,11 @@ test("a week is read, reviewed and traced", async () => {
       ago: `${days} days`,
     })),
   ]);
+  const [quadrant, block] = [crypto.randomUUID(), crypto.randomUUID()];
+  await server.db`insert into area (id, organization_id, center_id, kind, quadrant_id, code)
+    select ${quadrant}::uuid, organization_id, id, 'quadrant'::area_kind, null, 'C-1' from center
+    union all select ${block}::uuid, organization_id, id, 'block', ${quadrant}::uuid, 'M-1' from center`;
+  await server.db`update sampling_point set block_id = ${block} where code <> 'P-0'`;
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4, -99.1));
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "ana@example.test");
@@ -103,6 +108,44 @@ test("a week is read, reviewed and traced", async () => {
   await page.locator("live-map[data-ready]").waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m5-route");
+
+  // The report opens with the last week that ended, and prints without the menu.
+  await page.getByRole("link", { name: "Resultados" }).click();
+  await page.getByRole("link", { name: "Reporte" }).click();
+  await page.getByRole("heading", { name: "Reporte semanal" }).waitFor();
+  const eggs = page.locator(".figure", { hasText: "Promedio de huevos" });
+  expect(await eggs.innerText()).toMatch(/12\s+12 huevos en total/);
+  await page.getByText("Semana anterior: 21").waitFor();
+  await page.getByRole("button", { name: "Periodo siguiente" }).click();
+  await page.getByText("Este periodo no ha terminado").waitFor();
+  await page.getByText("Semana anterior: 12").waitFor();
+  await page.getByRole("cell", { name: "C-1" }).waitFor();
+  await shot(page, "o1-report", { fullPage: true });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await shot(page, "o3-report-narrow", { fullPage: true });
+  if (size) await page.setViewportSize(size);
+  await page.getByRole("button", { name: "Mensual" }).click();
+  await page.getByRole("heading", { name: "Reporte mensual" }).waitFor();
+  await page.getByRole("button", { name: "Periodo siguiente" }).click();
+  await page.getByText("Este periodo no ha terminado").waitFor();
+  await page.emulateMedia({ media: "print" });
+  expect(await page.locator(".bar").isVisible()).toBe(false);
+  expect(await page.getByRole("button", { name: "Mensual" }).isVisible()).toBe(
+    false,
+  );
+  if (process.env.SCREENSHOTS)
+    await page.pdf({
+      path: `${process.env.SCREENSHOTS}/o2-report.pdf`,
+      format: "Letter",
+      margin: { top: "1cm", bottom: "1cm", left: "1cm", right: "1cm" },
+    });
+  await page.emulateMedia({ media: "screen" });
 
   // A button with only an icon says its name, and Escape takes it away.
   await page.getByRole("link", { name: "Resultados" }).click();
