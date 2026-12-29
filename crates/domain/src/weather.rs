@@ -23,6 +23,43 @@ pub fn corners(positions: impl IntoIterator<Item = (f64, f64)>) -> BTreeSet<(i16
     found
 }
 
+/// More places would make the service slow.
+const MAX_REGION: i32 = 200;
+
+/// What the map shows around a center: a full rectangle, wide enough for a computer and tall enough for a phone.
+/// Its corners are this many twentieths of a degree apart, and a larger center has them farther apart.
+pub fn region(near: &BTreeSet<(i16, i16)>) -> (i16, BTreeSet<(i16, i16)>) {
+    let range = |read: fn(&(i16, i16)) -> i16| {
+        let values = near.iter().map(|place| f64::from(read(place)));
+        (values.clone().fold(f64::INFINITY, f64::min), values.fold(f64::NEG_INFINITY, f64::max))
+    };
+    let ((south, north), (west, east)) = (range(|p| p.0), range(|p| p.1));
+    if south > north {
+        return (1, BTreeSet::new());
+    }
+    // A degree of longitude is shorter far from the equator.
+    let squeeze = ((south + north) / 2.0 / CORNERS).to_radians().cos().max(0.2);
+    let (tall, wide) = (north - south + 2.0, (east - west + 2.0) * squeeze);
+    let (tall, wide) = (tall.max(wide * 1.3) / 2.0, wide.max(tall * 2.6) / 2.0 / squeeze);
+    let ends = |low: f64, high: f64, half: f64, limit: f64, step: i32| {
+        let (middle, step) = ((low + high) / 2.0, f64::from(step));
+        let end = |value: f64| value.clamp(-limit, limit) as i32;
+        (end(((middle - half) / step).floor() * step), end(((middle + half) / step).ceil() * step))
+    };
+    let mut step = 1;
+    loop {
+        // The poles and the change of date are left out.
+        let (bottom, top) = ends(south, north, tall, 80.0 * CORNERS, step);
+        let (left, right) = ends(west, east, wide, 180.0 * CORNERS, step);
+        if ((top - bottom) / step + 1) * ((right - left) / step + 1) <= MAX_REGION {
+            let rows = (bottom..=top).filter(|row| row % step == 0);
+            let columns = |row: i32| (left..=right).filter(|c| c % step == 0).map(move |c| (row as i16, c as i16));
+            return (step as i16, rows.flat_map(columns).collect());
+        }
+        step *= 2;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Conditions {
     /// The mean of the day, in Celsius.
@@ -73,6 +110,8 @@ pub struct Spot {
     pub longitude: f64,
     pub on: Date,
     pub is_forecast: bool,
+    /// Around some point. The others are only for the map.
+    pub is_near: bool,
     pub conditions: Conditions,
 }
 
@@ -118,6 +157,8 @@ pub struct WeekFacts {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WeatherReport {
+    /// Twentieths of a degree between the corners of the map.
+    pub step: i16,
     /// Whether this server has a weather service.
     pub is_on: bool,
     /// Whether the center has points, which say where to look.
@@ -133,7 +174,7 @@ pub struct WeatherReport {
 impl WeatherReport {
     /// The center as a whole on a day, and whether it is a forecast.
     pub fn day(&self, on: Date) -> Option<(Conditions, bool)> {
-        let spots: Vec<_> = self.spots.iter().filter(|s| s.on == on).collect();
+        let spots: Vec<_> = self.spots.iter().filter(|s| s.is_near && s.on == on).collect();
         let conditions: Vec<_> = spots.iter().map(|s| s.conditions).collect();
         Some((Conditions::across(&conditions)?, spots.iter().any(|s| s.is_forecast)))
     }
@@ -295,6 +336,28 @@ mod tests {
         let one = corners([(19.43, -99.13)]);
         assert_eq!(one.into_iter().collect::<Vec<_>>(), [(388, -1983), (388, -1982), (389, -1983), (389, -1982)]);
         assert_eq!(corners([(19.43, -99.13), (19.44, -99.12), (19.43, -99.08)]).len(), 6);
+    }
+
+    #[test]
+    fn the_map_fills_a_computer_and_a_phone() {
+        let shape = |positions: &[(f64, f64)]| {
+            let near = corners(positions.iter().copied());
+            let (step, region) = region(&near);
+            assert!(region.len() <= MAX_REGION as usize);
+            let count = |read: fn(&(i16, i16)) -> i16| region.iter().map(read).collect::<BTreeSet<_>>().len();
+            let (rows, columns) = (count(|p| p.0), count(|p| p.1));
+            assert_eq!(rows * columns, region.len(), "without holes");
+            assert!(step > 1 || near.is_subset(&region));
+            let size = |lines: usize| (lines - 1) as f64 * f64::from(step);
+            (step, size(rows), size(columns))
+        };
+        let (step, tall, wide) = shape(&[(19.43, -99.13)]);
+        assert!(step == 1 && wide >= tall * 1.8, "{tall} {wide}");
+        let (_, tall, wide) = shape(&[(19.4, -99.5), (19.4, -99.1)]);
+        assert!(tall >= wide, "{tall} {wide}");
+        // Points of two states, by mistake or not, do not ask for thousands of places.
+        assert!(shape(&[(19.4, -99.1), (20.9, -89.6)]).0 > 1);
+        assert_eq!(region(&BTreeSet::new()).1.len(), 0);
     }
 
     #[test]

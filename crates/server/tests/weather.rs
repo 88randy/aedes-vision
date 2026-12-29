@@ -80,14 +80,21 @@ async fn weather_is_brought_once_and_kept(pool: PgPool) {
     let (service, asked) = service().await;
     let server = as_server(&pool).await;
     update(&server, &service).await.unwrap();
+    let first = asked.lock().unwrap().len();
     update(&server, &service).await.unwrap();
     {
         let asked = asked.lock().unwrap();
-        assert_eq!(asked.len(), 1, "the second turn has nothing to ask");
-        let ask = |name: &str| asked[0][name].clone();
-        assert_eq!((ask("latitude"), ask("past_days")), ("19.00,19.00,19.05,19.05".to_owned(), "92".to_owned()));
-        assert_eq!((ask("longitude"), ask("apikey")), ("-99.00,-98.95,-99.00,-98.95".to_owned(), "secret".to_owned()));
-        assert_eq!(ask("timezone"), "America/Mexico_City");
+        assert_eq!(asked.len(), first, "the second turn has nothing to ask");
+        // The square of the point, and what the map shows around it.
+        let places: Vec<_> =
+            asked.iter().flat_map(|ask| ask["latitude"].split(',').zip(ask["longitude"].split(','))).collect();
+        for place in [("19.00", "-99.00"), ("19.05", "-98.95"), ("18.95", "-99.10"), ("19.10", "-98.85")] {
+            assert!(places.contains(&place), "{place:?} in {places:?}");
+        }
+        for ask in asked.iter() {
+            assert_eq!((&*ask["past_days"], &*ask["apikey"]), ("92", "secret"));
+            assert_eq!(ask["timezone"], "America/Mexico_City");
+        }
     }
 
     let report: WeatherReport = boss.get(&path(today())).await.read();
@@ -112,7 +119,7 @@ async fn weather_is_brought_once_and_kept(pool: PgPool) {
         .await
         .unwrap();
     update(&server, &service).await.unwrap();
-    assert_eq!(asked.lock().unwrap()[1]["past_days"], "5");
+    assert_eq!(asked.lock().unwrap()[first]["past_days"], "5");
     let yesterday = today() - Duration::days(1);
     let report: WeatherReport = boss.get(&path(yesterday)).await.read();
     let (conditions, is_forecast) = report.day(yesterday).unwrap();

@@ -78,9 +78,10 @@ A code is read with a scanner that types, with the camera of the device, or by h
 
 ### Weather
 
-- The server brings the temperature, rain and wind of each day by itself, from a service that speaks like Open-Meteo. It asks for the corners of a grid of a twentieth of a degree (about 5 km) around the active points, so the exact place of a house never leaves the server.
+- The server brings the temperature, rain and wind of each day by itself, from a service that speaks like Open-Meteo. It asks for the corners of a grid of a twentieth of a degree (about 5 km) around the active points, and for a rectangle around them that fills the map (up to 200 corners, farther apart in a large center). The exact place of a house never leaves the server.
 - The first time it brings the last 92 days, which is the most that the service gives. After that it asks every 6 hours, and keeps every day. Today and the next six days are a forecast.
-- The **map** paints temperature, rain or wind between the corners, with the ovitraps of the week on top. The values come from models, not from stations, and inside of a small area they hardly change. Colors do not exaggerate small differences.
+- The **map** covers the land with the temperature, the rain or the wind, with the ovitraps of the week on top. Wind also moves as thin lines, which stay still for people who ask for less motion. The scale of colors is always the same, so a color means the same value in any week and center. A button plays the week day by day.
+- The values come from models, not from stations. The averages of a center use only the corners around its points, never the rest of the map.
 - Each day shows its weather, the releases that were done, and the ones that someone stopped because of the weather.
 - **Relation with results.** Half of the weeks had more heat, rain or wind, and half had less. The page compares the eggs for each ovitrap, the releases done or the mosquitoes with Wolbachia in both halves, in the same week or up to 4 weeks later. It needs 8 weeks.
 - It says that there is a relation only when the Spearman correlation is at least 2/√n, for n weeks. By chance, about one of every twenty comparisons passes that limit, and passing it does not prove a cause.
