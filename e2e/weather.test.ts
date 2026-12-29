@@ -75,6 +75,19 @@ test("the weather arrives alone and is compared with the eggs", async () => {
     { bag: "B-000020", hasEggs: true, eggs: 40, ago: "7 days" },
     { bag: "B-000021", eggs: 0, ago: "7 days" },
   ]);
+  // One release that the weather stopped, a week ago.
+  const [area, point, plan] = [1, 2, 3].map(() => crypto.randomUUID());
+  await server.db`insert into area (id, organization_id, center_id, kind, code)
+    select ${area}, organization_id, id, 'quadrant', 'C-1' from center`;
+  await server.db`insert into release_point (id, organization_id, center_id, quadrant_id, code, latitude, longitude)
+    select ${point}, organization_id, id, ${area}, 'R-1', 19.4, -99.1 from center`;
+  await server.db`insert into release_plan (id, organization_id, center_id, point_id, membership_id, due_on, quantity, created_by)
+    select ${plan}, p.organization_id, p.center_id, p.id, w.membership_id, (now() at time zone 'America/Mexico_City')::date - 7, 300, w.membership_id
+    from release_point p, workday w`;
+  await server.db`insert into release (id, organization_id, center_id, point_id, plan_id, workday_id, device_id, membership_id,
+      skipped, device_time, clock_offset_s)
+    select ${plan}, p.organization_id, p.center_id, p.point_id, p.id, w.id, w.device_id, w.membership_id,
+      'weather', p.due_on + interval '18 hours', 0 from release_plan p, workday w`;
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4, -99.1));
   // The server looks for weather when it starts, and then every ten minutes.
   await server.pause();
@@ -100,6 +113,17 @@ test("the weather arrives alone and is compared with the eggs", async () => {
   await page.getByText("Con huevos").waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m12-week");
+  const stopped = page.getByText("1 detenida por clima");
+  for (const width of [1000, 1280]) {
+    await page.setViewportSize({ width, height: 1500 });
+    const outside = await stopped.evaluate((badge) => {
+      const card = badge.closest(".sky-day") as Element;
+      return (
+        badge.getBoundingClientRect().right - card.getBoundingClientRect().right
+      );
+    });
+    expect(outside).toBeLessThanOrEqual(0);
+  }
   const heat = page.getByRole("row", { name: /^Temperatura/ });
   expect(await heat.innerText()).toContain("Con más calor, más huevos");
   await page.getByText(/^Compara \d+ semanas/).waitFor();

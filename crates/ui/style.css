@@ -3032,6 +3032,12 @@ button.sky-day:hover {
   border-color: var(--action);
 }
 
+.sky-day .badge {
+  padding-inline: 8px;
+  white-space: normal;
+  border-radius: var(--radius);
+}
+
 .sky-day .range {
   margin-block: 4px;
   font-size: 1.25rem;
