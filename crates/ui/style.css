@@ -3666,3 +3666,50 @@ button.sky-day:hover,
     color: inherit;
   }
 }
+
+/* A sheet that can be printed: its numbers do not need a box inside the box. */
+.report dl.figures {
+  display: grid;
+  gap: 20px 28px;
+}
+
+.report .figure {
+  grid-template-rows: auto;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.report .figure dd {
+  font-weight: 400;
+}
+
+.report .notice {
+  padding: 12px 16px;
+  background: var(--hover);
+  border-radius: var(--control);
+}
+
+@media print {
+  .report dl.figures {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .report .figure,
+  .report tr {
+    break-inside: avoid;
+  }
+
+  .report h2 {
+    break-after: avoid;
+  }
+
+  .report .notice {
+    padding: 0;
+  }
+
+  .report .soft {
+    color: #3f3f46;
+  }
+}

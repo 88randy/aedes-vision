@@ -25,6 +25,7 @@ use crate::{
     phones::Phones,
     points::Points,
     releases::{Lots, PlanReleases, Releases},
+    report::ReportPage,
     results::Results,
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
@@ -71,6 +72,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
                     <Route path=path!("/clima") view=|| view! { <Only roles=PLANNERS><Weather /></Only> } />
+                    <Route path=path!("/reporte") view=|| view! { <Only roles=PLANNERS><ReportPage /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
                     <Route path=path!("/incidencias") view=|| view! { <Only roles=PLANNERS><Incidents /></Only> } />
                     <Route
@@ -132,7 +134,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "Resultados",
         "M4 20V10M10 20V4M16 20v-7M21 20H3",
         PLANNERS,
-        &[("/resultados", "Huevos"), ("/wolbachia", "Wolbachia"), ("/clima", "Clima")],
+        &[("/resultados", "Huevos"), ("/wolbachia", "Wolbachia"), ("/clima", "Clima"), ("/reporte", "Reporte")],
     ),
     (
         "Por revisar",

@@ -8,6 +8,7 @@ pub mod people;
 pub mod phone;
 pub mod points;
 pub mod releases;
+pub mod report;
 pub mod results;
 pub mod shapes;
 pub mod signatures;

@@ -349,17 +349,7 @@ async fn report(
     .fetch_all(&mut *tx)
     .await?;
     let is_near = |row: &DayRow| near.contains(&(row.latitude, row.longitude));
-    let days: Vec<(Date, Conditions)> = rows
-        .iter()
-        .filter(|row| is_near(row))
-        .collect::<Vec<_>>()
-        .chunk_by(|a, b| a.day == b.day)
-        .filter(|day| day.iter().all(|row| !row.is_forecast))
-        .filter_map(|day| {
-            let places: Vec<_> = day.iter().map(|row| row.conditions()).collect();
-            Some((day[0].day, Conditions::across(&places)?))
-        })
-        .collect();
+    let days = as_they_were(&rows.iter().filter(|row| is_near(row)).collect::<Vec<_>>());
     let spots = rows
         .iter()
         .filter(|row| row.day >= last)
@@ -399,6 +389,40 @@ async fn report(
         releases,
         weeks,
     }))
+}
+
+/// The center as a whole on each day that ended, oldest first.
+pub(crate) async fn known(
+    conn: &mut PgConnection,
+    center: Uuid,
+    from: Date,
+    to: Date,
+) -> Result<Vec<(Date, Conditions)>> {
+    let (latitudes, longitudes): (Vec<i16>, Vec<i16>) = needed(conn, center).await?.into_iter().unzip();
+    let rows: Vec<DayRow> = sqlx::query_as(
+        "select latitude, longitude, day, temperature, lowest, highest, rain_mm, wind_kmh, wind_from, is_forecast
+         from weather_day where center_id = $1 and day between $2 and $3
+           and (latitude, longitude) in (select * from unnest($4::smallint[], $5::smallint[])) order by day",
+    )
+    .bind(center)
+    .bind(from)
+    .bind(to)
+    .bind(latitudes)
+    .bind(longitudes)
+    .fetch_all(conn)
+    .await?;
+    Ok(as_they_were(&rows.iter().collect::<Vec<_>>()))
+}
+
+/// Of rows sorted by day.
+fn as_they_were(rows: &[&DayRow]) -> Vec<(Date, Conditions)> {
+    rows.chunk_by(|a, b| a.day == b.day)
+        .filter(|day| day.iter().all(|row| !row.is_forecast))
+        .filter_map(|day| {
+            let places: Vec<_> = day.iter().map(|row| row.conditions()).collect();
+            Some((day[0].day, Conditions::across(&places)?))
+        })
+        .collect()
 }
 
 async fn traps(conn: &mut PgConnection, center: Uuid, start: Date) -> Result<Vec<Trap>> {

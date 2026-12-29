@@ -21,6 +21,7 @@ pub mod photos;
 mod points;
 mod records;
 mod releases;
+mod report;
 mod results;
 mod reviews;
 mod signatures;
@@ -89,6 +90,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(lab::routes())
         .merge(releases::routes())
         .merge(results::routes())
+        .merge(report::routes())
         .merge(incidents::routes())
         .merge(motorcycles::routes())
         .merge(signatures::routes())

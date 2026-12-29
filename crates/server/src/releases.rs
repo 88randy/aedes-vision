@@ -104,30 +104,7 @@ async fn one_week(
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
     let start = week::start(on);
-    let rows: Vec<Row> = sqlx::query_as(
-        "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day,
-                p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
-                r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
-                r.distance_m as meters, r.void_reason
-         from organization o
-         join release r on r.organization_id = o.organization_id
-          and r.happened_at >= $2::date::timestamp at time zone o.time_zone
-          and r.happened_at < ($2::date + 7)::timestamp at time zone o.time_zone
-         join person on person.id = r.membership_id
-         left join release_plan p on p.id = r.plan_id
-         left join capsule_lot l on l.id = r.lot_id
-         where r.center_id = $1
-         union all
-         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today(), null, null, null, null, null, null
-         from release_plan p join person on person.id = p.membership_id
-         where p.center_id = $1 and p.due_on between $2 and $2 + 6 and p.cancelled_at is null
-           and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)
-         order by day, person_name, id",
-    )
-    .bind(center_id)
-    .bind(start)
-    .fetch_all(&mut *tx)
-    .await?;
+    let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
     // Retired points are needed while the week still shows them.
     let mut named: Vec<Uuid> = rows.iter().map(|row| row.point_id).collect();
     named.sort_unstable();
@@ -173,7 +150,7 @@ async fn one_week(
                 longitude,
             })
             .collect(),
-        rows: rows.into_iter().map(Row::into_release).collect(),
+        rows,
         trend: past,
         max_distance_m,
     }))
@@ -487,4 +464,34 @@ pub async fn lots_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Field
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|(id, code, left)| FieldLot { id, code, left }).collect())
+}
+
+/// Each release belongs to the day it was made, and the plan of one that nobody made to the day it was due.
+pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ReleaseRow>> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day,
+                p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
+                r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
+                r.distance_m as meters, r.void_reason
+         from organization o
+         join release r on r.organization_id = o.organization_id
+          and r.happened_at >= $2::date::timestamp at time zone o.time_zone
+          and r.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
+         join person on person.id = r.membership_id
+         left join release_plan p on p.id = r.plan_id
+         left join capsule_lot l on l.id = r.lot_id
+         where r.center_id = $1
+         union all
+         select p.id, p.point_id, person.name, p.due_on, p.quantity, p.due_on < app_today(), null, null, null, null, null, null
+         from release_plan p join person on person.id = p.membership_id
+         where p.center_id = $1 and p.due_on between $2 and $3 and p.cancelled_at is null
+           and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)
+         order by day, person_name, id",
+    )
+    .bind(center)
+    .bind(from)
+    .bind(to)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(Row::into_release).collect())
 }

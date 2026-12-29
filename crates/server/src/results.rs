@@ -93,7 +93,7 @@ pub(crate) async fn counted(
 
 /// Each visit belongs to the day it was made. The plan belongs to the day it was due, and is missing only
 /// when nobody reached the point that week, whoever went and whatever the plan said.
-async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ResultRow>> {
+pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ResultRow>> {
     let rows: Vec<Row> = sqlx::query_as(
         "select p.id as point_id, p.code, p.name, p.latitude, p.longitude, u.display_name, v.day,
                 v.result, v.bag_code, v.eggs
