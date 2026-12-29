@@ -50,6 +50,10 @@ test("a week is read, reviewed and traced", async () => {
   await server.db`insert into area (id, organization_id, center_id, kind, quadrant_id, code)
     select ${quadrant}::uuid, organization_id, id, 'quadrant'::area_kind, null, 'C-1' from center
     union all select ${block}::uuid, organization_id, id, 'block', ${quadrant}::uuid, 'M-1' from center`;
+  await server.db`insert into area_version (organization_id, area_id, revision, shape, area_m2, perimeter_m, created_by)
+    select a.organization_id, a.id, 1,
+           '[[[-99.14,19.39],[-99.12,19.39],[-99.12,19.41],[-99.14,19.41],[-99.14,19.39]]]', 1, 1, m.id
+    from area a, membership m where m.role = 'admin'`;
   await server.db`update sampling_point set block_id = ${block} where code <> 'P-0'`;
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4, -99.1));
   const { page, problems } = await open(browser, server.url);
@@ -115,6 +119,13 @@ test("a week is read, reviewed and traced", async () => {
   await page.waitForTimeout(200);
   await shot(page, "h2-picker");
   await page.keyboard.press("Escape");
+  // The same, by looking.
+  await page.getByRole("button", { name: "Elegir en el mapa" }).click();
+  await page.locator(".panel point-map[data-ready]").waitFor();
+  await page.waitForTimeout(400);
+  await shot(page, "h5-map");
+  await page.locator(".panel canvas").click();
+  await page.waitForURL(/quadrant=[0-9a-f-]{36}/);
   await choose(page, "Cuadrante", "Sin cuadrante");
   await page.getByLabel("Resultado").selectOption({ label: "Con huevos" });
   await page.waitForURL(/quadrant=none&finding=with_eggs/);

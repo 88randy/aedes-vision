@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::Role,
-    filters::{Choices, NO_QUADRANT},
+    filters::{CenterMap, Choices, Dot, NO_QUADRANT, Outline},
 };
 use axum::{
     Json, Router,
@@ -12,12 +12,16 @@ use axum::{
 use serde::{Deserialize, Deserializer, de::Error};
 use uuid::Uuid;
 
-use crate::{App, auth::Member, error::Result};
+use crate::{
+    App,
+    auth::Member,
+    error::{ApiError, Result},
+};
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin, Role::Lab];
 
 pub fn routes() -> Router<App> {
-    Router::new().route("/choices", get(choices))
+    Router::new().route("/choices", get(choices)).route("/choices/map", get(map))
 }
 
 /// A quadrant, or what is out of all of them. In SQL it is `($id is null or q.id = $id) and (not $none or q.id is null)`.
@@ -67,4 +71,43 @@ async fn choices(
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(Choices { quadrants, people }))
+}
+
+async fn map(
+    State(app): State<App>,
+    member: Member,
+    Query(InCenter { center_id }): Query<InCenter>,
+) -> Result<Json<CenterMap>> {
+    member.require(READERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, center_id).await?;
+    let quadrants: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "select id, code, shape::text from area_now
+         where center_id = $1 and kind = 'quadrant' and is_active order by length(code), code",
+    )
+    .bind(center_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let quadrants = quadrants.into_iter().map(|(id, code, shape)| {
+        let shape = serde_json::from_str(&shape).map_err(|_| ApiError::Internal("unreadable shape"))?;
+        Ok(Outline { id, code, shape })
+    });
+    let quadrants = quadrants.collect::<Result<_>>()?;
+    let points: Vec<(Uuid, bool, Option<Uuid>, f64, f64)> = sqlx::query_as(
+        "select p.id, false, b.quadrant_id, p.latitude, p.longitude
+         from sampling_point p left join area b on b.id = p.block_id where p.center_id = $1 and p.is_active
+         union all
+         select id, true, quadrant_id, latitude, longitude from release_point where center_id = $1 and is_active",
+    )
+    .bind(center_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let points = points.into_iter().map(|(id, is_release, quadrant_id, latitude, longitude)| Dot {
+        id,
+        is_release,
+        quadrant_id,
+        latitude,
+        longitude,
+    });
+    Ok(Json(CenterMap { quadrants, points: points.collect() }))
 }

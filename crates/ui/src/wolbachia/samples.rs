@@ -8,6 +8,7 @@ use aedes_domain::wolbachia::{
 use leptos::prelude::*;
 use uuid::Uuid;
 
+use crate::map::{QuadrantMap, center_map};
 use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
@@ -269,6 +270,7 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
     let from_bag = RwSignal::new(false);
     let bag = RwSignal::new(String::new());
     let quadrant = RwSignal::new(String::new());
+    let map = center_map(work, move || !from_bag.get());
     let stage = RwSignal::new(Stage::Adult);
     let quantity = RwSignal::new(String::new());
     let collected = RwSignal::new(dates::today().to_string());
@@ -312,15 +314,20 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
                     if from_bag.get() {
                         return view! { <TextField label=t!("Código de la bolsa") value=bag /> }.into_any();
                     }
+                    let pick = Callback::new(move |id| quadrant.set(id));
+                    let has_map = move || map.value().is_some_and(|map| !map.quadrants.is_empty());
                     view! {
                         <Picker
                             label=t!("Cuadrante")
                             choices
                             value=quadrant
-                            pick=Callback::new(move |id| quadrant.set(id))
+                            pick
                             empty=t!("Elige el cuadrante")
                             required=true
                         />
+                        <Show when=has_map>
+                            <QuadrantMap map=Signal::derive(move || map.value()) value=quadrant pick />
+                        </Show>
                     }
                         .into_any()
                 }}

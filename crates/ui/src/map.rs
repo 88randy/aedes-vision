@@ -1,11 +1,16 @@
 use crate::{
-    parts::{remote, work},
+    parts::{Remote, Work, remote, work},
     region::country_name,
     words::t,
 };
-use aedes_domain::access::{City, Home};
+use aedes_domain::{
+    access::{City, Home},
+    filters::{CenterMap, Dot, Outline},
+    shapes::{Position, Shape},
+};
 use leptos::prelude::*;
 use serde::Serialize;
+use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use web_sys::CustomEvent;
 
@@ -16,6 +21,84 @@ pub struct Mark {
     pub lat: f64,
     pub lon: f64,
     pub look: &'static str,
+}
+
+/// A quadrant as the map draws it.
+#[derive(Serialize, PartialEq, Clone)]
+pub struct AreaMark {
+    id: Uuid,
+    code: String,
+    note: String,
+    look: &'static str,
+    label: Position,
+    shape: Shape,
+}
+
+impl AreaMark {
+    /// The note goes below the code. The look is `far`, `free`, `taken` or `chosen`.
+    pub fn new(outline: &Outline, look: &'static str, note: String) -> Self {
+        let Outline { id, code, shape } = outline.clone();
+        Self { id, code, note, look, label: shape.middle(), shape }
+    }
+}
+
+pub fn small(dot: &Dot) -> Mark {
+    Mark { id: dot.id.to_string(), code: String::new(), lat: dot.latitude, lon: dot.longitude, look: "dot" }
+}
+
+/// The quadrants of a center, asked for when someone wants to see them.
+pub fn center_map(work: Work, is_needed: impl Fn() -> bool + Send + Sync + 'static) -> Remote<CenterMap> {
+    remote(work.state, move || {
+        let center = work.center()?;
+        is_needed().then(|| format!("/api/choices/map?center_id={center}"))
+    })
+}
+
+/// Draws quadrants, and the points inside when there are any. `pick` receives the touched one.
+#[component]
+pub fn AreaMap(
+    #[prop(into)] areas: Signal<Vec<AreaMark>>,
+    #[prop(optional, into)] points: Signal<Vec<Mark>>,
+    /// The one that has to be in sight.
+    #[prop(into)]
+    focus: Signal<String>,
+    #[prop(default = Callback::new(|_| ()))] pick: Callback<String>,
+) -> impl IntoView {
+    fn json<T: Serialize>(list: &T) -> String {
+        serde_json::to_string(list).unwrap_or_else(|_| "[]".to_owned())
+    }
+    let areas = Memo::new(move |_| areas.with(json));
+    let points = Memo::new(move |_| points.with(json));
+    let heard = move |event: web_sys::Event| {
+        if let Some(id) = event.unchecked_into::<CustomEvent>().detail().as_string() {
+            pick.run(id);
+        }
+    };
+    view! {
+        <point-map
+            areas=""
+            prop:areas=move || areas.get()
+            prop:points=move || points.get()
+            prop:goal=move || focus.get()
+            on:pick=heard
+        ></point-map>
+    }
+}
+
+/// Every quadrant of the center, to touch the one that is wanted.
+#[component]
+pub fn QuadrantMap(
+    #[prop(into)] map: Signal<Option<CenterMap>>,
+    #[prop(into)] value: Signal<String>,
+    pick: Callback<String>,
+) -> impl IntoView {
+    let areas = Signal::derive(move || {
+        let chosen = value.get();
+        let quadrants = map.get().map(|map| map.quadrants).unwrap_or_default();
+        let look = |o: &Outline| if o.id.to_string() == chosen { "chosen" } else { "free" };
+        quadrants.iter().map(|o| AreaMark::new(o, look(o), String::new())).collect::<Vec<_>>()
+    });
+    view! { <AreaMap areas focus=value pick /> }
 }
 
 /// Draws the marks. `pick` receives the touched mark, or `latitude,longitude` when placing.

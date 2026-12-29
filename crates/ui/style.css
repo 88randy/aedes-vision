@@ -1001,6 +1001,38 @@ point-map {
   height: 220px;
 }
 
+.panel .tall point-map {
+  height: clamp(280px, calc(100dvh - 140px), 900px);
+}
+
+/* The week on the map, and beside it the work of what was touched. */
+.on-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px;
+}
+
+.on-map point-map {
+  height: clamp(420px, calc(100dvh - 260px), 900px);
+}
+
+@media screen and (max-width: 900px) {
+  .on-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .on-map point-map {
+    height: 55dvh;
+  }
+}
+
+/* A list and the button that shows the same on a map. */
+.located {
+  display: flex;
+  gap: 6px;
+  align-items: end;
+}
+
 /* Follows the page while there are points selected. */
 .assign {
   position: sticky;
@@ -4156,7 +4188,9 @@ button.sky-day:hover,
 }
 
 .toolbar input {
-  flex: 1 1 160px;
+  flex: 1 1 130px;
+  width: 0;
+  min-width: 130px;
   max-width: 280px;
 }
 

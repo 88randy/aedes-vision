@@ -12,13 +12,25 @@ type Point = {
   code: string;
   lat: number;
   lon: number;
-  look: "free" | "assigned" | "selected" | "alert" | "unknown";
+  look: "free" | "assigned" | "selected" | "alert" | "unknown" | "dot";
+};
+
+/** A quadrant. Its note goes below its code. */
+type Area = {
+  id: string;
+  code: string;
+  note: string;
+  look: "far" | "free" | "taken" | "chosen";
+  label: [number, number];
+  shape: number[][][];
 };
 
 class PointMap extends HTMLElement {
   #map?: MapLibre;
   #ready = false;
   #points: Point[] = [];
+  #areas: Area[] = [];
+  #goal = "";
   #framed = "";
 
   /** JSON, because the interface is written in Rust. */
@@ -27,73 +39,170 @@ class PointMap extends HTMLElement {
     this.#draw();
   }
 
+  set areas(json: string) {
+    this.#areas = JSON.parse(json);
+    this.#draw();
+  }
+
+  /** The area that has to be in sight. */
+  set goal(id: string) {
+    this.#goal = id;
+    this.#draw();
+  }
+
   async connectedCallback() {
-    const opened = await open(this, { points: EMPTY }, (color) => {
-      const [ink, soft, surface, page, action, danger] = [
-        "--ink",
-        "--line",
-        "--surface",
-        "--hover",
-        "--action",
-        "--danger",
-      ].map(color) as [string, string, string, string, string, string];
-      return [
-        {
-          id: "points",
-          type: "circle",
-          source: "points",
-          paint: {
-            "circle-radius": [
-              "match",
-              ["get", "look"],
-              "selected",
-              9,
-              "alert",
-              8,
-              6,
-            ],
-            "circle-color": [
-              "match",
-              ["get", "look"],
-              "selected",
-              action,
-              "assigned",
-              ink,
-              "alert",
-              danger,
-              "unknown",
-              soft,
-              surface,
-            ],
-            "circle-stroke-color": [
-              "match",
-              ["get", "look"],
-              ["selected", "alert"],
-              surface,
-              ink,
-            ],
-            "circle-stroke-width": 2,
+    const opened = await open(
+      this,
+      { points: EMPTY, areas: EMPTY, labels: EMPTY },
+      (color) => {
+        const [ink, soft, surface, page, action, danger] = [
+          "--ink",
+          "--line",
+          "--surface",
+          "--hover",
+          "--action",
+          "--danger",
+        ].map(color) as [string, string, string, string, string, string];
+        return [
+          {
+            id: "areas",
+            type: "fill",
+            source: "areas",
+            paint: {
+              "fill-color": [
+                "match",
+                ["get", "look"],
+                ["taken", "chosen"],
+                action,
+                ink,
+              ],
+              "fill-opacity": [
+                "match",
+                ["get", "look"],
+                "chosen",
+                0.3,
+                "taken",
+                0.12,
+                "free",
+                0.06,
+                0.02,
+              ],
+            },
           },
-        },
-        {
-          id: "codes",
-          type: "symbol",
-          source: "points",
-          minzoom: 13,
-          layout: {
-            "text-field": ["get", "code"],
-            "text-size": 12,
-            "text-offset": [0, 1.2],
-            "text-anchor": "top",
+          {
+            id: "edges",
+            type: "line",
+            source: "areas",
+            layout: { "line-join": "round" },
+            paint: {
+              "line-color": [
+                "match",
+                ["get", "look"],
+                ["taken", "chosen"],
+                action,
+                ink,
+              ],
+              "line-opacity": ["match", ["get", "look"], "far", 0.4, 1],
+              "line-width": [
+                "match",
+                ["get", "look"],
+                "chosen",
+                3,
+                "far",
+                1,
+                2,
+              ],
+            },
           },
-          paint: {
-            "text-color": ink,
-            "text-halo-color": page,
-            "text-halo-width": 2,
+          {
+            id: "points",
+            type: "circle",
+            source: "points",
+            paint: {
+              "circle-radius": [
+                "match",
+                ["get", "look"],
+                "selected",
+                9,
+                "alert",
+                8,
+                "dot",
+                3.5,
+                6,
+              ],
+              "circle-color": [
+                "match",
+                ["get", "look"],
+                "selected",
+                action,
+                ["assigned", "dot"],
+                ink,
+                "alert",
+                danger,
+                "unknown",
+                soft,
+                surface,
+              ],
+              "circle-stroke-color": [
+                "match",
+                ["get", "look"],
+                ["selected", "alert", "dot"],
+                surface,
+                ink,
+              ],
+              "circle-stroke-width": ["match", ["get", "look"], "dot", 1, 2],
+            },
           },
-        },
-      ];
-    });
+          {
+            id: "codes",
+            type: "symbol",
+            source: "points",
+            minzoom: 13,
+            filter: ["!=", ["get", "look"], "dot"],
+            layout: {
+              "text-field": ["get", "code"],
+              "text-size": 12,
+              "text-offset": [0, 1.2],
+              "text-anchor": "top",
+            },
+            paint: {
+              "text-color": ink,
+              "text-halo-color": page,
+              "text-halo-width": 2,
+            },
+          },
+          {
+            id: "labels",
+            type: "symbol",
+            source: "labels",
+            layout: {
+              "text-field": [
+                "format",
+                ["get", "code"],
+                { "font-scale": 1.1 },
+                ["get", "note"],
+                { "font-scale": 0.9 },
+              ],
+              "text-size": 13,
+              "symbol-sort-key": [
+                "match",
+                ["get", "look"],
+                "chosen",
+                0,
+                "free",
+                1,
+                2,
+              ],
+            },
+            paint: {
+              "text-color": ink,
+              "text-halo-color": page,
+              "text-halo-width": 2,
+            },
+          },
+        ];
+      },
+    );
     if (!opened) return;
     const { map } = opened;
     this.#map = map;
@@ -110,6 +219,11 @@ class PointMap extends HTMLElement {
         return;
       }
       const { x, y } = event.point;
+      if (this.hasAttribute("areas")) {
+        const [area] = map.queryRenderedFeatures([x, y], { layers: ["areas"] });
+        if (area) this.#say(area.properties.id);
+        return;
+      }
       const near = map.queryRenderedFeatures(
         [
           [x - 12, y - 12],
@@ -120,10 +234,11 @@ class PointMap extends HTMLElement {
       const id = near[0]?.properties.id;
       if (id) this.#say(id);
     });
-    map.on("mouseenter", "points", () => {
+    const touched = this.hasAttribute("areas") ? "areas" : "points";
+    map.on("mouseenter", touched, () => {
       map.getCanvas().style.cursor = "pointer";
     });
-    map.on("mouseleave", "points", () => {
+    map.on("mouseleave", touched, () => {
       map.getCanvas().style.cursor = "";
     });
   }
@@ -153,13 +268,41 @@ class PointMap extends HTMLElement {
         geometry: { type: "Point", coordinates: [lon, lat] },
       })),
     });
-    // Frames the points when they change, not when someone selects one.
-    const frame = this.#points.map((p) => p.id).join();
+    this.#map.getSource<GeoJSONSource>("areas")?.setData({
+      type: "FeatureCollection",
+      features: this.#areas.map(({ id, look, shape }) => ({
+        type: "Feature",
+        properties: { id, look },
+        geometry: { type: "Polygon", coordinates: shape },
+      })),
+    });
+    this.#map.getSource<GeoJSONSource>("labels")?.setData({
+      type: "FeatureCollection",
+      features: this.#areas.map(({ code, note, look, label }) => ({
+        type: "Feature",
+        properties: { code, look, note: note && `\n${note}` },
+        geometry: { type: "Point", coordinates: label },
+      })),
+    });
+    // Frames what there is when it changes, not when someone selects a point.
+    const all = [...this.#areas, ...this.#points].map((thing) => thing.id);
+    const frame = [this.#goal, ...all].join();
     if (frame === this.#framed) return;
+    const isFirst = !this.#framed;
     this.#framed = frame;
-    const places = this.#points.map((p) => [p.lon, p.lat]);
+    const focus = this.#areas.find((area) => area.id === this.#goal);
+    const places = focus
+      ? focus.shape.flat()
+      : [
+          ...this.#areas.flatMap((area) => area.shape.flat()),
+          ...this.#points.map((p) => [p.lon, p.lat]),
+        ];
     const bounds = boundsOf(places);
     if (!bounds) return;
+    // What was touched is already in sight.
+    const seen = this.#map.getBounds();
+    if (focus && !isFirst && bounds.every((corner) => seen.contains(corner)))
+      return;
     if (window.aedes) void this.#check(places);
     this.#map.fitBounds(bounds, {
       padding: 48,

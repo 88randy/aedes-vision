@@ -324,6 +324,8 @@ impl Modal {
     }
 }
 
+pub const MAP: &str = "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14";
+
 /// A form beside the page. Escape closes it and focus returns to where it was.
 #[component]
 pub fn Panel(#[prop(into)] title: String, close: Callback<()>, children: Children) -> impl IntoView {

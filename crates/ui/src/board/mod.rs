@@ -1,5 +1,6 @@
 //! The week as a board: a lane for each person with their days, and what nobody has yet.
 
+mod map;
 mod panels;
 
 use std::collections::VecDeque;
@@ -9,6 +10,7 @@ use leptos::{prelude::*, task::spawn_local};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
+use crate::map::center_map;
 use crate::words::t;
 use crate::{
     api, dates,
@@ -17,6 +19,7 @@ use crate::{
     parts::{CenterChoice, Icon, Remote, Shape, Skeleton, WeekChoice, remote, work},
     visits::NextStep,
 };
+use aedes_domain::filters::CenterMap;
 
 const VISIT: &str = "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z";
 const RELEASE: &str =
@@ -60,6 +63,16 @@ struct Desk {
     open: RwSignal<Option<Open>>,
     only: RwSignal<Option<Work>>,
     search: RwSignal<String>,
+    /// Where the quadrants are. Asked for when something shows it.
+    map: Remote<CenterMap>,
+}
+
+/// How the week is seen.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    People,
+    Days,
+    Map,
 }
 
 fn points(value: i32) -> String {
@@ -239,6 +252,8 @@ pub fn Assignments() -> impl IntoView {
     let start = RwSignal::new(dates::this_week());
     let asked: Remote<Board> =
         remote(work.state, move || work.center().map(|id| format!("/api/board?center_id={id}&on={}", start.get())));
+    let look = RwSignal::new(Look::People);
+    let open = RwSignal::new(None);
     let desk = Desk {
         center: Signal::derive(move || work.center()),
         asked,
@@ -248,9 +263,10 @@ pub fn Assignments() -> impl IntoView {
         message: RwSignal::new(""),
         drag: RwSignal::new(None),
         over: RwSignal::new(None),
-        open: RwSignal::new(None),
+        open,
         only: RwSignal::new(None),
         search: RwSignal::new(String::new()),
+        map: center_map(work, move || look.get() == Look::Map || matches!(open.get(), Some(Open::Card(..)))),
     };
     Effect::new(move |_| {
         let answer = asked.value();
@@ -261,7 +277,6 @@ pub fn Assignments() -> impl IntoView {
             keep_focus(None, || desk.board.set(answer));
         }
     });
-    let by_day = RwSignal::new(false);
     let is_over = move || desk.board.with(|b| b.as_ref().is_none_or(|b| b.days().all(|day| day < b.today)));
     let has_free = move || desk.board.with(|b| b.as_ref().is_some_and(|b| !b.free.is_empty() && !b.people.is_empty()));
     let has_previous = move || desk.board.with(|b| b.as_ref().is_some_and(|b| b.previous.is_some()));
@@ -273,9 +288,9 @@ pub fn Assignments() -> impl IntoView {
             </button>
         }
     };
-    let look = move |text: &'static str, what: bool| {
+    let seen = move |text: &'static str, what: Look| {
         view! {
-            <button aria-pressed=move || (by_day.get() == what).to_string() on:click=move |_| by_day.set(what)>
+            <button aria-pressed=move || (look.get() == what).to_string() on:click=move |_| look.set(what)>
                 {text}
             </button>
         }
@@ -292,11 +307,12 @@ pub fn Assignments() -> impl IntoView {
                 <NextStep text=t!("Este centro no tiene personal de campo.") href="/personas" link=t!("Invitar a alguien") />
             }
             .into_any(),
+            Some(_) if look.get() == Look::Map => view! { <map::OnMap desk /> }.into_any(),
             Some(board) => {
                 let busiest = board.busiest();
                 let lanes = board.people.iter().map(|person| lane(desk, board, person, busiest)).collect_view();
                 view! {
-                    <div class="lanes" class:by-day=by_day class:dragging=move || desk.drag.get().is_some()>
+                    <div class="lanes" class:by-day=move || look.get() == Look::Days class:dragging=move || desk.drag.get().is_some()>
                         {nobody(desk, board)} {lanes}
                     </div>
                 }
@@ -313,7 +329,7 @@ pub fn Assignments() -> impl IntoView {
             <div class="segments" role="group" aria-label=t!("Qué trabajo")>
                 {only(t!("Todo"), None)} {only(t!("Visitas"), Some(Work::Visit))} {only(t!("Liberaciones"), Some(Work::Release))}
             </div>
-            <div class="segments" role="group" aria-label=t!("Cómo verlo")>{look(t!("Por persona"), false)} {look(t!("Por día"), true)}</div>
+            <div class="segments" role="group" aria-label=t!("Cómo verlo")>{seen(t!("Por persona"), Look::People)} {seen(t!("Por día"), Look::Days)} {seen(t!("Mapa"), Look::Map)}</div>
             <input type="search" aria-label=t!("Buscar cuadrante") placeholder=t!("Buscar cuadrante") bind:value=desk.search />
             <div class="end">
                 <button class="quiet" on:click=show(Open::Changes)>{t!("Cambios")}</button>
