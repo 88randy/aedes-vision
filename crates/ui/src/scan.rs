@@ -3,12 +3,19 @@
 use std::time::Duration;
 
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
-use wasm_bindgen::{JsCast, JsValue};
-use wasm_bindgen_futures::JsFuture;
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaStream, MediaStreamTrack};
 
 use crate::parts::{Icon, Modal};
 use crate::words::t;
+
+#[wasm_bindgen(module = "/src/camera.js")]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = openCamera)]
+    async fn open_camera(chosen: Option<String>) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = nextCamera)]
+    async fn next_camera() -> Result<JsValue, JsValue>;
+}
 
 const CAMERA: &str = "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3";
 
@@ -86,23 +93,43 @@ fn has_camera() -> bool {
 fn Camera(seen: Callback<String>, close: Callback<()>) -> impl IntoView {
     let modal = Modal::new(close);
     let video = NodeRef::<html::Video>::new();
-    let problem = RwSignal::new("");
+    // A camera can take a while to start, and a black square says nothing.
+    let message = RwSignal::new(t!("Abriendo la cámara…"));
+    let another = RwSignal::new(None::<String>);
     let stream = StoredValue::new_local(None::<MediaStream>);
-    spawn_local(async move {
-        let Ok(opened) = open().await else {
-            problem.try_set(t!("No se pudo usar la cámara. Revisa el permiso en tu navegador."));
-            return;
-        };
-        // Someone closed it while the browser asked for permission.
-        if stream.try_update_value(|stream| *stream = Some(opened.clone())).is_none() {
-            stop(&opened);
-            return;
-        }
-        if let Some(video) = video.get_untracked() {
-            video.set_src_object(Some(&opened));
-            let _ = video.play();
-        }
-    });
+    let start = move |chosen: Option<String>| {
+        stream.update_value(|stream| {
+            if let Some(stream) = stream.take() {
+                stop(&stream);
+            }
+        });
+        another.set(None);
+        message.set(t!("Abriendo la cámara…"));
+        spawn_local(async move {
+            let opened = open_camera(chosen).await;
+            let next = next_camera().await.ok().and_then(|next| next.as_string());
+            let opened: MediaStream = match opened {
+                Ok(opened) => opened.unchecked_into(),
+                Err(name) => {
+                    message.try_set(explain(&name.as_string().unwrap_or_default()));
+                    another.try_set(next);
+                    return;
+                }
+            };
+            // Someone closed it while the browser asked for permission.
+            if stream.try_update_value(|stream| *stream = Some(opened.clone())).is_none() {
+                stop(&opened);
+                return;
+            }
+            message.set("");
+            another.set(next);
+            if let Some(video) = video.get_untracked() {
+                video.set_src_object(Some(&opened));
+                let _ = video.play();
+            }
+        });
+    };
+    start(None);
     let canvas = StoredValue::new_local(None::<HtmlCanvasElement>);
     let look = move || {
         let Some(video) = video.get_untracked() else { return };
@@ -131,21 +158,41 @@ fn Camera(seen: Callback<String>, close: Callback<()>) -> impl IntoView {
             <div class="view-finder">
                 <video node_ref=video autoplay playsinline prop:muted=true></video>
             </div>
-            <p class="message" role="alert">{problem}</p>
+            <p class="message" role="status">{message}</p>
             <div class="actions">
+                {move || {
+                    another
+                        .get()
+                        .map(|next| {
+                            view! {
+                                <button type="button" class="quiet" on:click=move |_| start(Some(next.clone()))>
+                                    {t!("Usar otra cámara")}
+                                </button>
+                            }
+                        })
+                }}
                 <button type="button" class="button" on:click=move |_| modal.dismiss()>{t!("Cancelar")}</button>
             </div>
         </dialog>
     }
 }
 
-async fn open() -> Result<MediaStream, JsValue> {
-    let wanted = js_sys::Object::new();
-    js_sys::Reflect::set(&wanted, &"facingMode".into(), &"environment".into())?;
-    let constraints = web_sys::MediaStreamConstraints::new();
-    constraints.set_video(&wanted);
-    let asked = window().navigator().media_devices()?.get_user_media_with_constraints(&constraints)?;
-    JsFuture::from(asked).await?.dyn_into()
+fn explain(problem: &str) -> &'static str {
+    match problem {
+        "NotAllowedError" => {
+            t!("Tu navegador no deja usar la cámara. Dale permiso en el candado, junto a la dirección.")
+        }
+        "SystemDenied" => {
+            t!(
+                "Tu equipo tiene bloqueada la cámara. En Windows se activa en Configuración, Privacidad y seguridad, Cámara."
+            )
+        }
+        "NotFoundError" | "OverconstrainedError" => t!("Este equipo no tiene una cámara conectada. Escribe el código."),
+        // It is there, but it does not start.
+        _ => t!(
+            "La cámara no responde. Cierra otras apps o pestañas que la usen, como una videollamada, e inténtalo otra vez."
+        ),
+    }
 }
 
 fn stop(stream: &MediaStream) {
