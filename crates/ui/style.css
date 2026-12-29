@@ -337,6 +337,16 @@ button {
   height: 13px;
 }
 
+/* In a narrow bar the symbol is enough. */
+.bar .product svg {
+  width: 24px;
+  height: 27px;
+}
+
+.bar .product svg + svg {
+  display: none;
+}
+
 .entry h1 {
   text-align: center;
 }
@@ -626,6 +636,15 @@ button.row:focus-visible {
     display: none;
   }
 
+  .bar .product {
+    justify-content: start;
+    padding: 0 12px;
+  }
+
+  .bar .product svg + svg {
+    display: block;
+  }
+
   .brand {
     flex: none;
     min-height: 32px;
@@ -708,6 +727,18 @@ button.row:focus-visible {
   .account-menu:popover-open {
     inset: auto auto 72px 12px;
     width: 240px;
+  }
+}
+
+/* Every section fits in the screen of a small laptop. */
+@media screen and (min-width: 1000px) and (max-height: 780px) {
+  .bar > div {
+    gap: 8px;
+    padding-block: 14px 8px;
+  }
+
+  .bar nav a {
+    min-height: 34px;
   }
 }
 

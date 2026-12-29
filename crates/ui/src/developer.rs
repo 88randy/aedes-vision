@@ -18,6 +18,7 @@ use leptos_router::{
 use crate::words::{self, t};
 use crate::{
     State, api,
+    brand::Brand,
     dates::{day_of, full, moment},
     feedback::tell,
     measures::{count, number},
@@ -58,6 +59,7 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
             <header class="bar">
                 <div>
                     <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
+                    <Brand wide=true />
                     <strong class="brand">{t!("Desarrollo")}</strong>
                     <Sections />
                     <Account state me role=t!("Equipo de desarrollo") other=back />
