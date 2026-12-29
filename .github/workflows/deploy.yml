@@ -39,9 +39,5 @@ jobs:
           printf 'Host production\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/id\n  StrictHostKeyChecking yes\n' "$HOST" > ~/.ssh/config
       - name: Deploy
         run: |
-          gh release download "v$VERSION" --pattern aedes-vision.apk --dir .
           scp -r deploy/compose.yml deploy/caddy deploy/deploy.sh production:aedes-vision/
           ssh production "cd aedes-vision && ./deploy.sh $VERSION"
-          # The phone app arrives after the server that understands it.
-          scp aedes-vision.apk production:aedes-vision/files/new.apk
-          ssh production "mv aedes-vision/files/new.apk aedes-vision/files/aedes-vision.apk"

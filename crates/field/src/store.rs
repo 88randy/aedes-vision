@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use aedes_domain::{
+    app::{AppReport, AppUpdate},
     field::{
         Batch, FieldPoint, Location, MAX_BATCH, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord,
         WorkdayRecord,
@@ -117,6 +118,13 @@ pub struct Session {
     pub owner: Uuid,
 }
 
+/// The version of the app in this phone and the one that comes next.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Versions {
+    pub has: AppReport,
+    pub next: Option<AppUpdate>,
+}
+
 /// A record of a point, with the day it was made and why the server did not accept it.
 pub struct Saved<T> {
     pub record: T,
@@ -188,6 +196,14 @@ impl Store {
             "begin; delete from setting; delete from record where status = 'sent' and {NOT_LAST_WORKDAY}; commit;"
         ))?;
         Ok(())
+    }
+
+    pub fn versions(&self) -> Result<Option<Versions>> {
+        self.setting("versions")
+    }
+
+    pub fn save_versions(&self, versions: &Versions) -> Result<()> {
+        self.set("versions", versions)
     }
 
     pub fn snapshot(&self) -> Result<Option<Snapshot>> {

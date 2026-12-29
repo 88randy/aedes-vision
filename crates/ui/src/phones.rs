@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use aedes_domain::{
+    app::FirstApp,
     field::{Device, DeviceChange, LocationMode, NewDevice, NewDeviceCode, Pairing},
     points::FieldPerson,
 };
@@ -52,12 +53,17 @@ pub fn Phones() -> impl IntoView {
                 .into_iter()
                 .map(|phone| {
                     let edit = phone.clone();
+                    let about = match &phone.app_name {
+                        Some(version) => format!("{}, {}", phone.name, t!("versión {version}")),
+                        None => phone.name.clone(),
+                    };
                     let seen = phone.last_seen_at.map(|at| t!("Última conexión: {}", dates::moment(at)));
                     view! {
                         <li>
                             <button class="row" on:click=move |_| open.set(Some(Open::Phone(edit.clone())))>
-                                <span class="two"><span>{phone.person_name}</span><span class="soft">{phone.name}</span></span>
+                                <span class="two"><span>{phone.person_name}</span><span class="soft">{about}</span></span>
                                 <span class="end">
+                                    {phone.has_app_problem.then(|| view! { <span class="badge">{t!("No se pudo actualizar")}</span> })}
                                     {(!phone.is_connected).then(|| view! { <span class="badge">{t!("Sin conectar")}</span> })}
                                     <span class="soft">{seen}</span>
                                 </span>
@@ -143,18 +149,14 @@ fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
     }
 }
 
-/// Where to get the application, when the person who operates the server left it there.
+/// Where to get the application, once the development team sent a version to everyone.
 #[component]
 fn Install() -> impl IntoView {
-    const APP: &str = "/files/aedes-vision.apk";
-    let exists = RwSignal::new(false);
+    let first: Remote<Option<FirstApp>> = remote(work().state, || Some("/api/devices/app".to_owned()));
     let open = RwSignal::new(false);
-    leptos::task::spawn_local(async move {
-        exists.try_set(api::file_exists(APP).await);
-    });
-    let link = StoredValue::new(format!("{}{APP}", window().location().origin().unwrap_or_default()));
+    let link = StoredValue::new(format!("{}/api/aedes-vision.apk", window().location().origin().unwrap_or_default()));
     view! {
-        <Show when=move || exists.get()>
+        <Show when=move || first.value().flatten().is_some()>
             <button class="quiet" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|v| *v = !*v)>
                 {t!("Instalar la aplicación primero")}
             </button>

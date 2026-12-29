@@ -25,7 +25,6 @@ afterAll(async () => {
 
 test("a workday without signal reaches the server once", async () => {
   await Bun.write(`${server.files}/map.pmtiles`, streets(19.4326, -99.1332));
-  await Bun.write(`${server.files}/aedes-vision.apk`, "app");
   await server.createAdmin("Centro Norte", "ana@example.test");
   const { page, problems } = await open(browser, server.url);
   await enterAsAdmin(page, "ana@example.test");
@@ -97,10 +96,6 @@ test("a workday without signal reaches the server once", async () => {
   await panel.getByRole("button", { name: "Crear código" }).click();
   const { code } = (await (await created).json()) as { code: string };
   await panel.getByRole("img", { name: "Código para conectar" }).waitFor();
-  await panel
-    .getByRole("button", { name: "Instalar la aplicación primero" })
-    .click();
-  await panel.getByRole("img", { name: "Dirección para" }).waitFor();
   await shot(page, "m3-code");
 
   const field = await open(browser, phone.url, {

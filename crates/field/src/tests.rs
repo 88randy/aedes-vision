@@ -3,6 +3,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use aedes_domain::{
+    app::{AppReport, AppUpdate},
     field::{
         Batch, BatchReport, Connected, FieldPoint, FieldSupply, Left, LeftPaddle, PlannedRelease, PlannedVisit,
         Rejected, Used,
@@ -39,6 +40,8 @@ struct Fake {
     open_workday: Mutex<Option<WorkdayRecord>>,
     releases: Mutex<Vec<PlannedRelease>>,
     lots: Mutex<Vec<FieldLot>>,
+    next_app: Mutex<Option<AppUpdate>>,
+    reports: Mutex<Vec<AppReport>>,
     /// Runs while the batch travels.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -88,6 +91,16 @@ impl Remote for Arc<Fake> {
     }
 
     fn map(&self, _: &Session, _: &Path) -> std::result::Result<(), RemoteError> {
+        self.answer(())
+    }
+
+    fn next_app(&self, _: &Session, has: &AppReport) -> std::result::Result<Option<AppUpdate>, RemoteError> {
+        self.reports.lock().unwrap().push(has.clone());
+        self.answer(self.next_app.lock().unwrap().clone())
+    }
+
+    fn app(&self, _: &Session, _: &AppUpdate, to: &Path) -> std::result::Result<(), RemoteError> {
+        std::fs::write(to, "app").unwrap();
         self.answer(())
     }
 }
@@ -615,4 +628,105 @@ fn what_was_left_is_known_before_the_server_answers() {
     assert_eq!(save(again(left(None, "PA-000001"))), "paddle_used");
     assert_eq!(save(again(left(Some("P-3"), "PA-000002"))), "not_a_trap");
     assert_eq!(save(again(left(None, "P-3"))), "not_a_paddle");
+}
+
+fn version(code: i64) -> AppUpdate {
+    AppUpdate {
+        id: Uuid::now_v7(),
+        name: "1.1.0".into(),
+        code,
+        notes: "Más rápida".into(),
+        size: 3,
+        sha256: "ab".repeat(32),
+        is_required: false,
+    }
+}
+
+#[test]
+fn a_new_version_waits_for_the_end_of_the_day_and_for_everything_to_be_sent() {
+    let s = setup();
+    assert_eq!(s.today().update, None);
+    *s.server.next_app.lock().unwrap() = Some(version(2));
+    s.field.check_app("1.0.0", 1).unwrap();
+    // Nobody pays for the data without asking for it.
+    s.field.download_app(false).unwrap();
+    assert!(!s.today().update.unwrap().is_ready);
+    s.field.download_app(true).unwrap();
+    assert!(s.today().update.unwrap().is_ready);
+
+    s.field.start_workday(TODAY, NOW).unwrap();
+    s.field.save_visit(s.collected(0, "B-1"), TODAY, NOW).unwrap();
+    assert_eq!(s.field.app_to_install(false, NOW).unwrap(), None, "in the middle of the work");
+    s.field.end_workday(NOW).unwrap();
+    assert_eq!(s.field.app_to_install(true, NOW).unwrap(), None, "with a visit to send");
+    let file = s.field.app_to_install(false, NOW).unwrap().unwrap();
+    s.field.sync().unwrap();
+    assert_eq!(s.field.app_to_install(true, NOW).unwrap(), Some(file.clone()));
+
+    // After a problem only the person tries again.
+    s.field.app_failed("storage").unwrap();
+    assert_eq!(s.field.app_to_install(true, NOW).unwrap(), None);
+    assert_eq!(s.field.app_to_install(false, NOW).unwrap(), Some(file.clone()));
+    s.field.check_app("1.0.0", 1).unwrap();
+    assert!(s.today().update.unwrap().has_problem);
+    let last = || s.server.reports.lock().unwrap().last().unwrap().clone();
+    assert_eq!(last(), AppReport { name: "1.0.0".into(), code: 1, problem: Some("storage".into()) });
+
+    // The next version starts clean, and the server knows it.
+    *s.server.next_app.lock().unwrap() = Some(version(3));
+    s.field.check_app("1.0.0", 1).unwrap();
+    let update = s.today().update.unwrap();
+    assert!(!update.has_problem && !update.is_ready && !file.exists());
+    assert_eq!(last().problem, None);
+
+    // Once installed there is nothing left of it.
+    s.field.download_app(true).unwrap();
+    let file = s.field.app_to_install(false, NOW).unwrap().unwrap();
+    s.field.check_app("1.2.0", 3).unwrap();
+    assert!(s.today().update.is_none() && !file.exists());
+}
+
+#[test]
+fn a_stopped_version_is_forgotten_and_a_required_one_uses_any_network() {
+    let s = setup();
+    *s.server.next_app.lock().unwrap() = Some(AppUpdate { is_required: true, ..version(2) });
+    s.field.check_app("1.0.0", 1).unwrap();
+    s.field.download_app(false).unwrap();
+    let file = s.field.app_to_install(true, NOW).unwrap().unwrap();
+    *s.server.offline.lock().unwrap() = true;
+    assert_eq!(s.field.check_app("1.0.0", 1), Err("offline".into()));
+    assert!(s.today().update.unwrap().is_required);
+    *s.server.offline.lock().unwrap() = false;
+    *s.server.next_app.lock().unwrap() = None;
+    s.field.check_app("1.0.0", 1).unwrap();
+    assert!(s.today().update.is_none() && !file.exists());
+}
+
+#[test]
+fn only_the_announced_file_is_kept() {
+    let folder = std::env::temp_dir().join(format!("aedes-app-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let next = AppUpdate {
+        // printf app | sha256sum
+        sha256: "a172cedcae47474b615c54d510a5d84a8dea3032e958587430b413538be3f333".into(),
+        ..version(2)
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let served = Arc::new(Mutex::new("<html>"));
+    let answer = served.clone();
+    let app = axum::Router::new().fallback(move |headers: axum::http::HeaderMap| async move {
+        assert_eq!(headers["authorization"], "Bearer t");
+        *answer.lock().unwrap()
+    });
+    runtime.spawn(async move { axum::serve(listener, app).await });
+    let session = Session { server, token: "t".into(), owner: Uuid::nil() };
+    let (remote, to) = (Http::default(), folder.join("app-2.apk"));
+    assert_eq!(remote.app(&session, &next, &to), Err(RemoteError::Offline));
+    assert!(!to.exists() && !to.with_extension("part").exists());
+    *served.lock().unwrap() = "app";
+    remote.app(&session, &next, &to).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), b"app");
+    std::fs::remove_dir_all(folder).unwrap();
 }

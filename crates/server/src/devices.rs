@@ -35,9 +35,10 @@ async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Device>
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
     // Codes nobody used in time are not phones.
-    type Row = (Uuid, String, String, String, bool, Option<OffsetDateTime>);
+    type Row = (Uuid, String, String, String, bool, Option<OffsetDateTime>, Option<String>, bool);
     let rows: Vec<Row> = sqlx::query_as(
-        "select d.id, d.name, u.display_name, d.location_mode::text, d.connected_at is not null, d.last_seen_at
+        "select d.id, d.name, u.display_name, d.location_mode::text, d.connected_at is not null, d.last_seen_at,
+                d.app_name, d.app_problem is not null
          from device d join membership m on m.id = d.membership_id join app_user u on u.id = m.user_id
          where d.revoked_at is null and (d.connected_at is not null or d.code_expires_at > now())
          order by u.display_name, d.created_at",
@@ -45,8 +46,17 @@ async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Device>
     .fetch_all(&mut *tx)
     .await?;
     rows.into_iter()
-        .map(|(id, name, person_name, mode, is_connected, last_seen_at)| {
-            Ok(Device { id, name, person_name, location_mode: location_mode(&mode)?, is_connected, last_seen_at })
+        .map(|(id, name, person_name, mode, is_connected, last_seen_at, app_name, has_app_problem)| {
+            Ok(Device {
+                id,
+                name,
+                person_name,
+                location_mode: location_mode(&mode)?,
+                is_connected,
+                last_seen_at,
+                app_name,
+                has_app_problem,
+            })
         })
         .collect::<Result<_>>()
         .map(Json)

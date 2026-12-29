@@ -1,12 +1,13 @@
 //! Photos of paddles: cleaned before they are stored, in any S3-compatible service or a folder.
+//! The versions of the phone app are kept in the same place.
 
 use std::{io::Cursor, sync::Arc, time::Duration};
 
 use aedes_domain::lab::{MAX_PHOTO_BYTES, Photo};
 use axum::body::{Body, Bytes, to_bytes};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder};
-use object_store::{ObjectStore, ObjectStoreExt, PutPayload, path::Path};
-use tokio::sync::Semaphore;
+use object_store::{GetOptions, GetRange, ObjectStore, ObjectStoreExt, PutPayload, path::Path};
+use tokio::sync::{Semaphore, SemaphorePermit};
 use uuid::Uuid;
 
 use crate::error::{ApiError, Result};
@@ -48,9 +49,14 @@ impl Photos {
         self.folder.clone().join(organization.to_string()).join(format!("{photo}.jpg"))
     }
 
+    /// A turn for something large to wait in memory.
+    pub fn room(&self) -> Result<SemaphorePermit<'_>> {
+        self.uploads.try_acquire().map_err(|_| ApiError::Conflict("busy"))
+    }
+
     /// Reads the request only when there is room for it.
     pub async fn save(&self, organization: Uuid, upload: Body) -> Result<Photo> {
-        let _room = self.uploads.try_acquire().map_err(|_| ApiError::Conflict("busy"))?;
+        let _room = self.room()?;
         let original = tokio::time::timeout(LONGEST_UPLOAD, to_bytes(upload, MAX_PHOTO_BYTES))
             .await
             .map_err(|_| ApiError::Invalid("slow_upload"))?
@@ -77,6 +83,34 @@ impl Photos {
     pub async fn read(&self, organization: Uuid, photo: Uuid) -> Result<Bytes> {
         let found = self.store.get(&self.path(organization, photo)).await.map_err(unavailable)?;
         found.bytes().await.map_err(unavailable)
+    }
+
+    fn app_path(&self, version: Uuid) -> Path {
+        self.folder.clone().join("app").join(format!("{version}.apk"))
+    }
+
+    pub async fn save_app(&self, version: Uuid, file: Bytes) -> Result<()> {
+        self.store.put(&self.app_path(version), PutPayload::from(file)).await.map_err(unavailable)?;
+        Ok(())
+    }
+
+    /// For one that was not accepted.
+    pub async fn forget_app(&self, version: Uuid) {
+        if let Err(error) = self.store.delete(&self.app_path(version)).await {
+            tracing::error!(%error, %version, "application without a version");
+        }
+    }
+
+    /// The whole size and the file from there on, or nothing when it is not that long.
+    pub async fn read_app(&self, version: Uuid, from: u64) -> Result<Option<(u64, Body)>> {
+        let path = self.app_path(version);
+        let size = self.store.head(&path).await.map_err(unavailable)?.size;
+        if from >= size {
+            return Ok(None);
+        }
+        let options = GetOptions { range: Some(GetRange::Offset(from)), ..GetOptions::default() };
+        let found = self.store.get_opts(&path, options).await.map_err(unavailable)?;
+        Ok(Some((size, Body::from_stream(found.into_stream()))))
     }
 }
 

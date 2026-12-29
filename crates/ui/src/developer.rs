@@ -1,5 +1,7 @@
 //! The panel of the development team: the organizations, who enters them first, and the team itself.
 
+mod versions;
+
 use aedes_domain::{
     access::Me,
     developer::{Client, ClientDetail, Contact, CreatedClient, Developer, Joining, NewClient, Team},
@@ -28,6 +30,7 @@ use crate::{
 
 pub const HOME: &str = "/desarrollo";
 const COMPANIES: &str = "/desarrollo/empresas";
+const VERSIONS: &str = "/desarrollo/versiones";
 const TEAM: &str = "/desarrollo/equipo";
 
 /// Whoever also works in an organization goes from one place to the other from the menu of the account.
@@ -64,6 +67,8 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
                 <Routes fallback=|| ()>
                     <Route path=path!("/desarrollo/empresas") view=Companies />
                     <Route path=path!("/desarrollo/empresas/:id") view=Company />
+                    <Route path=path!("/desarrollo/versiones") view=versions::Versions />
+                    <Route path=path!("/desarrollo/versiones/:id") view=versions::Version />
                     <Route path=path!("/desarrollo/equipo") view=TeamPage />
                     <Route path=path!("/*any") view=|| view! { <Redirect path=COMPANIES /> } />
                 </Routes>
@@ -77,6 +82,7 @@ fn Sections() -> impl IntoView {
     let path = use_location().pathname;
     let links = [
         (COMPANIES, t!("Empresas"), "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1"),
+        (VERSIONS, t!("Versiones"), "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 15V9M9.5 11.5 12 9l2.5 2.5"),
         (
             TEAM,
             t!("Equipo"),
@@ -444,7 +450,7 @@ fn TeamPage() -> impl IntoView {
             <h1>{t!("Equipo")}</h1>
             <button class="primary" on:click=move |_| open.set(Some(Member::New))>{t!("Agregar persona")}</button>
         </header>
-        <p class="soft">{t!("Crea empresas y ayuda a quien las administra. No ve el trabajo de ninguna.")}</p>
+        <p class="soft">{t!("Crea empresas, ayuda a quien las administra y manda las versiones de la app. No ve el trabajo de ninguna.")}</p>
         {team
             .show(move |team| {
                 let waiting = team

@@ -49,6 +49,10 @@ pub struct Device {
     pub is_connected: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_seen_at: Option<OffsetDateTime>,
+    /// The version of the app, once the phone tells it.
+    pub app_name: Option<String>,
+    /// It could not install the next one.
+    pub has_app_problem: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

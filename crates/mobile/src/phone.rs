@@ -1,8 +1,11 @@
 //! What only Android can do. The other side is `PhonePlugin.kt`.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use aedes_domain::field::Location;
@@ -48,6 +51,25 @@ struct Route {
     positions: Channel,
 }
 
+#[derive(Deserialize)]
+pub struct Status {
+    pub name: String,
+    pub code: i64,
+    /// Downloading may cost money.
+    pub metered: bool,
+}
+
+#[derive(Serialize)]
+struct Install<'a> {
+    path: &'a Path,
+    ask: bool,
+}
+
+#[derive(Deserialize)]
+struct Installed {
+    problem: Option<String>,
+}
+
 #[derive(Serialize)]
 struct Place {
     latitude: f64,
@@ -77,6 +99,23 @@ impl Phone {
 
     pub fn directions(&self, latitude: f64, longitude: f64) {
         let _ = self.android.run_mobile_plugin::<()>("directions", Place { latitude, longitude });
+    }
+
+    pub fn status(&self) -> Option<Status> {
+        self.android.run_mobile_plugin("status", ()).ok()
+    }
+
+    /// Waits until the person leaves the app.
+    pub fn wait_until_left(&self) -> bool {
+        self.android.run_mobile_plugin::<()>("left", ()).is_ok()
+    }
+
+    /// Returns only when it did not work, with the problem if there was one.
+    pub fn install(&self, path: &Path, ask: bool) -> Option<String> {
+        match self.android.run_mobile_plugin::<Installed>("install", Install { path, ask }) {
+            Ok(answer) => answer.problem,
+            Err(_) => Some("failed".to_owned()),
+        }
     }
 
     pub fn is_recording(&self) -> bool {

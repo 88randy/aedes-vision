@@ -13,6 +13,7 @@ use super::{
     pieces::{ALERT, CODE, DONE, END, FUEL, LIST, MAP, MOSQUITO, PIN, SENDING, SENT, WAY},
     shared,
     sign::ToSign,
+    update::{NextVersion, is_first},
 };
 use crate::words::t;
 use crate::{
@@ -96,6 +97,9 @@ pub fn Home(today: Today) -> impl IntoView {
         0 => (SENT, t!("Todo está enviado").to_owned()),
         n => (SENDING, t!("{} por enviar", count(n as usize, t!("registro"), t!("registros")))),
     };
+    // In the middle of the work it says nothing.
+    let next = today.update.filter(|_| !working);
+    let updates_first = is_first(next.as_ref());
     let has_motorcycle = !today.motorcycles.is_empty();
     let has_visits = stops.with_value(|s| !s.is_empty());
     view! {
@@ -110,6 +114,7 @@ pub fn Home(today: Today) -> impl IntoView {
                 </span>
             </header>
             {route}
+            {next.map(|next| view! { <NextVersion next /> })}
             <ToSign papers=today.papers />
             <section class="day">
                 <h1>{title}</h1>
@@ -156,6 +161,8 @@ pub fn Home(today: Today) -> impl IntoView {
                         </button>
                     }
                     .into_any()
+                } else if updates_first {
+                    ().into_any()
                 } else {
                     view! {
                         <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>

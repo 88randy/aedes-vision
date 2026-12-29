@@ -3,15 +3,17 @@
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
 use aedes_domain::{
     access::ErrorBody,
+    app::{AppReport, AppUpdate},
     field::{Batch, BatchReport, Connect, Connected, Snapshot},
 };
 use serde::{Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
 
 use crate::store::Session;
 
@@ -27,6 +29,10 @@ pub trait Remote: Send + Sync {
     fn sync(&self, session: &Session, batch: &Batch) -> Result<BatchReport, RemoteError>;
     /// Downloads the street map, continuing where the last attempt stopped.
     fn map(&self, session: &Session, to: &Path) -> Result<(), RemoteError>;
+    /// Says which version this phone has, and hears which one comes next.
+    fn next_app(&self, session: &Session, has: &AppReport) -> Result<Option<AppUpdate>, RemoteError>;
+    /// Downloads it, continuing like the map. Only a file identical to the one announced is kept.
+    fn app(&self, session: &Session, next: &AppUpdate, to: &Path) -> Result<(), RemoteError>;
 }
 
 /// Over a slow network. What was received stays for the next attempt.
@@ -94,13 +100,51 @@ impl Remote for Http {
     }
 
     fn map(&self, session: &Session, to: &Path) -> Result<(), RemoteError> {
+        let part = self.download(&format!("{}/files/map.pmtiles", session.server), None, to)?;
+        // Public networks answer with their own pages.
+        let mut start = [0; 7];
+        let read = File::open(&part).and_then(|mut file| file.read_exact(&mut start));
+        keep(&part, to, read.is_ok() && start == *b"PMTiles")
+    }
+
+    fn next_app(&self, session: &Session, has: &AppReport) -> Result<Option<AppUpdate>, RemoteError> {
+        self.post(&format!("{}/api/field/app", session.server), Some(&session.token), has)
+    }
+
+    fn app(&self, session: &Session, next: &AppUpdate, to: &Path) -> Result<(), RemoteError> {
+        let url = format!("{}/api/field/app/{}", session.server, next.id);
+        let part = self.download(&url, Some(&session.token), to)?;
+        let mut hash = Sha256::new();
+        let mut file = File::open(&part).map_err(|_| storage())?;
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            match file.read(&mut buffer).map_err(|_| storage())? {
+                0 => break,
+                size => hash.update(&buffer[..size]),
+            }
+        }
+        let found: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+        keep(&part, to, found == next.sha256)
+    }
+}
+
+/// Gives the file its name once it is known to be the right one.
+fn keep(part: &Path, to: &Path, is_right: bool) -> Result<(), RemoteError> {
+    if !is_right {
+        let _ = fs::remove_file(part);
+        return Err(RemoteError::Offline);
+    }
+    fs::rename(part, to).map_err(|_| storage())
+}
+
+impl Http {
+    /// The file, complete and still with another name.
+    fn download(&self, url: &str, token: Option<&str>, to: &Path) -> Result<PathBuf, RemoteError> {
         let (part, version) = (to.with_extension("part"), to.with_extension("version"));
-        let mut request = self
-            .0
-            .get(format!("{}/files/map.pmtiles", session.server))
-            .config()
-            .timeout_global(Some(LONGEST_DOWNLOAD))
-            .build();
+        let mut request = self.0.get(url).config().timeout_global(Some(LONGEST_DOWNLOAD)).build();
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
         if let (Ok(have), Ok(version)) = (fs::metadata(&part), fs::read_to_string(&version)) {
             request = request.header("range", format!("bytes={}-", have.len())).header("if-unmodified-since", version);
         }
@@ -115,7 +159,7 @@ impl Remote for Http {
             // The file on the server is another one now, so what was received is useless.
             412 | 416 if part.exists() => {
                 fs::remove_file(&part).map_err(|_| storage())?;
-                return self.map(session, to);
+                return self.download(url, token, to);
             }
             _ => return Err(RemoteError::Offline),
         }
@@ -138,13 +182,6 @@ impl Remote for Http {
             return Err(RemoteError::Offline);
         }
         file.sync_all().map_err(|_| storage())?;
-        // Public networks answer with their own pages.
-        let mut start = [0; 7];
-        let read = File::open(&part).and_then(|mut file| file.read_exact(&mut start));
-        if read.is_err() || start != *b"PMTiles" {
-            let _ = fs::remove_file(&part);
-            return Err(RemoteError::Offline);
-        }
-        fs::rename(&part, to).map_err(|_| storage())
+        Ok(part)
     }
 }
