@@ -117,11 +117,29 @@ test("the week is handed out, moved, undone and repeated", async () => {
   ).toBe(true);
   await panel.getByLabel("Cápsulas en cada punto").fill("150");
   await shot(page, "m16-move");
+  // The next frame waits, so the person is always faster than the board.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (run) => held.push(run);
+    Object.assign(window, {
+      release() {
+        window.requestAnimationFrame = frame;
+        for (const run of held) run(performance.now());
+      },
+    });
+  });
   await panel.getByRole("button", { name: "Asignar" }).click();
   await day("Luz Mora", "jue ").getByText("150 cápsulas").waitFor();
 
   // Only with the keyboard, part of a quadrant, and the focus stays on the card.
   await card("C-04").focus();
+  await page.evaluate(() =>
+    (window as unknown as { release(): void }).release(),
+  );
+  await page.waitForFunction(() =>
+    document.activeElement?.ariaLabel?.startsWith("C-04, visitas"),
+  );
   await page.keyboard.press("Enter");
   await panel.getByRole("radio", { name: /^Iván Cruz/ }).check();
   await panel.getByRole("radio", { name: /^vie / }).check();

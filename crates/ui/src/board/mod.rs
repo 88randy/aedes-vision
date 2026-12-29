@@ -95,10 +95,16 @@ fn card_id(source: Source) -> String {
 
 /// Cards are drawn again with each change, and the keyboard has to stay where it was.
 fn keep_focus(id: Option<String>, change: impl FnOnce()) {
-    let id = id.or_else(|| document().active_element().map(|e| e.id()).filter(|id| id.starts_with("card-")));
+    let before = document().active_element();
+    let id = id.or_else(|| before.as_ref().map(web_sys::Element::id).filter(|id| id.starts_with("card-")));
     change();
     let Some(id) = id else { return };
     request_animation_frame(move || {
+        // Whoever already went on to something else stays there.
+        let now = document().active_element();
+        if now != before && now.is_some_and(|e| e.tag_name() != "BODY") {
+            return;
+        }
         if let Some(card) = document().get_element_by_id(&id) {
             let _ = card.unchecked_into::<web_sys::HtmlElement>().focus();
         }
