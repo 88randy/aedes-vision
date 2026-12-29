@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot } from "./browser";
+import { api, enterAsAdmin, open, shot, print } from "./browser";
 import { startPhone } from "./phone";
 import { PASSWORD, startServer } from "./server";
 
@@ -87,6 +87,7 @@ test("an ovitrap and its paddles are followed from the label to the figures", as
   await page.getByRole("button", { name: "Crear etiquetas" }).click();
   await page.getByRole("img", { name: "Código PA-000003" }).waitFor();
   await shot(page, "t1-labels");
+  await print(page, "p5-labels");
 
   const { code } = await api<{ code: string }>(page, "/devices", {
     person_id: person,

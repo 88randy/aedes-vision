@@ -81,7 +81,7 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --ink: #fafafa;
     --ink-soft: #a1a1aa;
@@ -450,7 +450,7 @@ button.row:focus-visible {
   display: none;
 }
 
-@media (max-width: 480px) {
+@media screen and (max-width: 480px) {
   .entry {
     gap: 20px;
     padding: 16px;
@@ -1118,7 +1118,7 @@ input:disabled {
   background: var(--hover);
 }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   main.page {
     padding-block: 24px;
   }
@@ -1185,40 +1185,6 @@ input:disabled {
 
 .labels strong {
   font-size: var(--body);
-}
-
-@media print {
-  .bar,
-  .no-print,
-  .title {
-    display: none !important;
-  }
-
-  :root {
-    background: #ffffff;
-  }
-
-  main.page {
-    width: 100%;
-    padding: 0;
-  }
-
-  .labels {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0;
-  }
-
-  /* The dashed line is where to cut. */
-  .labels li {
-    height: 32mm;
-    border: 1px dashed #81908a;
-    border-radius: 0;
-    break-inside: avoid;
-  }
-
-  .labels svg {
-    width: 24mm;
-  }
 }
 
 /* Lab */
@@ -1753,7 +1719,7 @@ main.page a.primary {
   }
 }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   .trace {
     grid-template-columns: 1fr;
   }
@@ -1794,7 +1760,7 @@ main.page a.primary {
   align-items: center;
 }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   .form-page {
     padding: 16px;
   }
@@ -1813,7 +1779,7 @@ main.page a.primary {
   align-items: start;
 }
 
-@media (min-width: 1000px) and (max-width: 1500px) {
+@media screen and (min-width: 1000px) and (max-width: 1500px) {
   .editor {
     grid-template-columns: 272px minmax(0, 1fr);
   }
@@ -2378,7 +2344,7 @@ kbd {
   overflow-x: auto;
 }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .editor {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2765,7 +2731,7 @@ kbd {
   }
 }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .pill {
     flex-wrap: wrap;
     justify-content: center;
@@ -3034,7 +3000,7 @@ kbd {
   );
 }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .live-map {
     height: auto;
     overflow: visible;
@@ -3416,37 +3382,82 @@ main.page .opens .open {
   text-decoration: line-through;
 }
 
-.voucher {
+.print-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.with-icon {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* A sheet, the same on screen and on paper. */
+.document {
   display: grid;
   gap: 24px;
-  padding: 28px;
+  padding: 32px;
   background: var(--surface);
-  border-radius: var(--radius);
   border: 1px solid var(--edge);
+  border-radius: var(--radius);
 }
 
-.voucher header {
+.document > header {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 12px 20px;
+  align-items: center;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
 }
 
-.voucher dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
+.document > header .two {
+  flex: 1;
+}
+
+.document > header .code {
+  font-size: var(--large);
+}
+
+.document .logo {
+  max-width: 200px;
+  max-height: 56px;
+}
+
+.about {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
   margin: 0;
 }
 
-.voucher dt {
+.about dt {
   font-size: var(--small);
   color: var(--ink-soft);
 }
 
-.voucher dd {
+.about dd {
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.document .ledger {
+  border: 1px solid var(--edge);
+}
+
+.document .ledger thead th {
+  background: var(--hover);
+}
+
+.document > footer {
+  display: flex;
+  gap: 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
 }
 
 /* The organization writes it, with its own paragraphs. */
@@ -3508,30 +3519,6 @@ main.page .opens .open {
 .pad .line {
   stroke: #c4c9d4;
   stroke-width: 2;
-}
-
-@media print {
-  .voucher {
-    padding: 0;
-    color: #000000;
-    background: none;
-    box-shadow: none;
-  }
-
-  .signers {
-    grid-template-columns: 1fr 1fr;
-    break-inside: avoid;
-  }
-
-  .signers .mark {
-    height: 28mm;
-    border-color: #000000;
-  }
-
-  main.page .voucher a {
-    color: inherit;
-    text-decoration: none;
-  }
 }
 
 .lot {
@@ -3691,7 +3678,7 @@ dl.figures .figure {
   margin: 0;
 }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   .answers {
     grid-template-columns: 1fr 1fr;
   }
@@ -3799,7 +3786,7 @@ button.sky-day:hover {
   table-layout: fixed;
 }
 
-@media (min-width: 700px) {
+@media screen and (min-width: 700px) {
   .ledger.even td {
     height: 68px;
   }
@@ -3853,7 +3840,7 @@ weather-map .maplibregl-ctrl-attrib {
   background: var(--glass);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   weather-map {
     --surface: rgba(255, 255, 255, 0.3);
     --ink-soft: #ffffff;
@@ -3980,7 +3967,7 @@ weather-map .maplibregl-ctrl-attrib {
   width: auto;
 }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .sky {
     grid-template-columns: none;
     grid-auto-columns: 148px;
@@ -4020,7 +4007,7 @@ weather-map .maplibregl-ctrl-attrib {
   }
 }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .pages {
     margin-top: -24px;
   }
@@ -4030,7 +4017,7 @@ weather-map .maplibregl-ctrl-attrib {
   }
 }
 
-@media (max-width: 480px) {
+@media screen and (max-width: 480px) {
   .figures {
     grid-template-columns: 1fr 1fr;
   }
@@ -4122,27 +4109,13 @@ button.sky-day:hover,
   }
 }
 
-/* On paper there are no cards. */
-@media print {
-  .voucher,
-  .table-box,
-  .chart,
-  .figure {
-    border: 0;
-  }
-
-  main.page a {
-    color: inherit;
-  }
-}
-
-/* A sheet that can be printed: its numbers do not need a box inside the box. */
-.report dl.figures {
-  display: grid;
+/* Its numbers do not need a box inside the box. */
+.document dl.figures {
   gap: 20px 28px;
+  margin: 0;
 }
 
-.report .figure {
+.document .figure {
   grid-template-rows: auto;
   align-content: start;
   padding: 0;
@@ -4150,15 +4123,8 @@ button.sky-day:hover,
   border-radius: 0;
 }
 
-.report .figure dd {
+.document .figure dd {
   font-weight: 400;
-}
-
-.report footer {
-  display: flex;
-  gap: 32px;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .notice {
@@ -4178,29 +4144,6 @@ button.sky-day:hover,
 
 .legend .known {
   background: var(--ink);
-}
-
-@media print {
-  .report dl.figures {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  .report .figure,
-  .report tr {
-    break-inside: avoid;
-  }
-
-  .report h2 {
-    break-after: avoid;
-  }
-
-  .report .notice {
-    padding: 0;
-  }
-
-  .report .soft {
-    color: #3f3f46;
-  }
 }
 
 /* The board where the week is handed out. */
@@ -4503,7 +4446,7 @@ button.sky-day:hover,
   opacity: 0.5;
 }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .lanes {
     margin-inline: -16px;
     padding-inline: 16px;
@@ -4532,12 +4475,6 @@ button.sky-day:hover,
   max-width: 160px;
   max-height: 28px;
   object-fit: contain;
-}
-
-.voucher .logo {
-  max-width: 220px;
-  max-height: 56px;
-  margin-bottom: 8px;
 }
 
 .logo-box {
@@ -4664,7 +4601,7 @@ details.more > summary {
 }
 
 /* On a sheet it is one more line. */
-.voucher .nothing,
+.document .nothing,
 .form-page .nothing {
   border: 0;
 }
@@ -4713,4 +4650,149 @@ details.more > summary {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+/* On paper. It comes last, so nothing of the screen is left. */
+
+@page {
+  margin: 14mm 14mm 16mm;
+
+  @bottom-right {
+    font:
+      8pt Geist,
+      sans-serif;
+    color: #52525b;
+    content: counter(page) " / " counter(pages);
+  }
+}
+
+@media print {
+  :root {
+    font-size: 12.5px;
+    color-scheme: light;
+    scrollbar-gutter: auto;
+    background: #ffffff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body {
+    display: block;
+    background: none;
+  }
+
+  .bar,
+  .pages,
+  .title .actions,
+  .no-print,
+  [popover],
+  .skip {
+    display: none !important;
+  }
+
+  main.page {
+    display: block;
+    width: 100%;
+    /* The border of a table would fall outside of the sheet. */
+    padding: 0 1px;
+  }
+
+  main.page > * + * {
+    margin-top: 20px;
+  }
+
+  main.page a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .soft,
+  dt {
+    color: #3f3f46 !important;
+  }
+
+  .document {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .document,
+  .document .stack {
+    gap: 18px;
+  }
+
+  .document .logo {
+    max-height: 16mm;
+  }
+
+  .table-box {
+    overflow: visible;
+    border-radius: 0;
+  }
+
+  .ledger,
+  .document .ledger {
+    border: 1px solid #a1a1aa;
+  }
+
+  .ledger tr > :is(th, td, :first-child) {
+    padding: 6px 10px;
+    border: 1px solid #d4d4d8;
+  }
+
+  .ledger thead {
+    display: table-header-group;
+  }
+
+  .document dl.figures {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  tr,
+  .figure,
+  .chart,
+  .row,
+  .signers,
+  .document > footer {
+    break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  .signers {
+    grid-template-columns: 1fr 1fr;
+    padding-top: 12px;
+  }
+
+  .signers .mark {
+    height: 26mm;
+    border-color: #000000;
+  }
+
+  .labels {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+
+  /* The dashed line is where to cut. */
+  .labels li {
+    height: 34mm;
+    padding: 3mm;
+    border: 1px dashed #8a8a94;
+    border-radius: 0;
+    break-inside: avoid;
+  }
+
+  .labels svg {
+    width: 25mm;
+  }
+
+  .labels strong {
+    font-size: 11pt;
+  }
 }

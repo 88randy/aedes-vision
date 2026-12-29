@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { draw, enterAsAdmin, open, shot } from "./browser";
+import { draw, enterAsAdmin, open, shot, print } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -58,9 +58,7 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await page.getByRole("heading", { name: "Carta responsiva" }).waitFor();
   await page.getByText("Recibo la moto en buen estado.").waitFor();
   await shot(page, "m11-paper");
-  await page.emulateMedia({ media: "print" });
-  await shot(page, "m11-paper-print");
-  await page.emulateMedia({ media: "screen" });
+  await print(page, "p3-loan");
 
   // The phone learns about the motorcycle when it sends or asks for something.
   await tap("Iniciar jornada");

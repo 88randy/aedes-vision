@@ -6,6 +6,7 @@ mod brand;
 mod centers;
 mod dates;
 mod developer;
+mod document;
 mod entry;
 mod feedback;
 mod field;

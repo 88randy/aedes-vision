@@ -62,3 +62,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - `--tap` is the height of what is pressed: 40 px with a mouse, 48 px with a finger.
 - The border of a field has a contrast of 3:1, so it is seen as a field.
 - Field app targets are at least 48 px, usable with one hand and in sunlight.
+
+## Paper
+
+What is printed is a `Document` (`document.rs`): who it is from, its folio, its facts and its content. It is the same sheet on screen and on paper, and its button is `PrintButton`. The rules for paper are the last ones of `style.css`; those for small screens and the dark theme are only for screens. The browser tests call `print` to check that a page fits, and with `SCREENSHOTS` they leave the PDF.

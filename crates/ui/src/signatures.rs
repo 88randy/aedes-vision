@@ -144,16 +144,12 @@ pub fn Signers(paper: Paper, folio: i32) -> impl IntoView {
 fn One(signer: Signer, signing: RwSignal<Option<Signer>>) -> impl IntoView {
     let asked = signer.clone();
     let name = signer.signature.as_ref().map(|s| s.by.clone()).or(signer.name);
+    let when = signer.signature.as_ref().map(|signature| {
+        let place = signature.in_front_of.as_ref().map(|name| t!(", en la pantalla de {name}")).unwrap_or_default();
+        view! { <span class="soft">{dates::moment(signature.at)}{place}</span> }
+    });
     let mark = match signer.signature {
-        Some(signature) => {
-            let when = dates::moment(signature.at);
-            let place = signature.in_front_of.map(|name| t!(", en la pantalla de {name}")).unwrap_or_default();
-            view! {
-                <div class="mark"><Ink drawing=signature.drawing /></div>
-                <span class="soft">{when}{place}</span>
-            }
-            .into_any()
-        }
+        Some(signature) => view! { <div class="mark"><Ink drawing=signature.drawing /></div> }.into_any(),
         None if signer.can_sign => {
             let class = if signer.is_awaited { "primary no-print" } else { "secondary no-print" };
             view! { <div class="mark"><button class=class on:click=move |_| signing.set(Some(asked.clone()))>{t!("Firmar")}</button></div> }
@@ -163,8 +159,9 @@ fn One(signer: Signer, signing: RwSignal<Option<Signer>>) -> impl IntoView {
     };
     view! {
         <section>
-            <strong>{format!("{}{}", side_name(signer.side), name.map(|n| format!(": {n}")).unwrap_or_default())}</strong>
             {mark}
+            <strong>{format!("{}{}", side_name(signer.side), name.map(|n| format!(": {n}")).unwrap_or_default())}</strong>
+            {when}
         </section>
     }
 }

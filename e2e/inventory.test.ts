@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SQL } from "bun";
 import { type Browser, chromium, type Page } from "playwright";
-import { draw, enterAsAdmin, open, shot, menu } from "./browser";
+import { draw, enterAsAdmin, open, shot, menu, print } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -159,9 +159,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await receives.getByRole("img", { name: "Firma" }).waitFor();
   await page.getByText(/en la pantalla de/).waitFor();
   await shot(page, "s3-signed");
-  await page.emulateMedia({ media: "print" });
-  await shot(page, "s3-signed-print");
-  await page.emulateMedia({ media: "screen" });
+  await print(page, "p1-voucher");
   await menu(page, "Entregas").click();
   expect(await page.getByRole("heading", { name: "Por firmar" }).count()).toBe(
     0,
@@ -279,8 +277,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.keyboard.press("Tab");
   await page.getByText("Hoja con 6 códigos").waitFor();
   await shot(page, "i10-codes", { fullPage: true });
-  await page.emulateMedia({ media: "print" });
-  await shot(page, "i11-print");
+  await print(page, "p2-codes");
   await page.emulateMedia({ media: "screen", colorScheme: "dark" });
   await menu(page, "Existencias").click();
   await page.getByRole("link", { name: "Larvicida" }).waitFor();
