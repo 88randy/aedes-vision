@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, open, shot, zoomToCity } from "./browser";
 import { startServer } from "./server";
 import { streets } from "./streets";
 
@@ -46,11 +46,15 @@ test("the streets of a new center arrive by themselves, and a failure can be tri
   const panel = page.getByRole("dialog");
   await panel.getByLabel("Nombre").fill("Bogotá");
   await panel.getByLabel("Clave").fill("CO");
-  await panel.getByText("Lo propio de este centro").click();
-  await panel.locator("home-map[data-ready]").waitFor();
-  await panel.getByRole("button", { name: "Acercar" }).click();
-  await panel.getByText("Abre como lo ves aquí").waitFor();
   await panel.getByRole("button", { name: "Agregar centro" }).click();
+
+  // Whoever did not say where it is learns that this is why there are no streets.
+  await page.getByText("Falta decir dónde está Bogotá.").waitFor();
+  await shot(page, "streets-unplaced");
+  await page.getByRole("link", { name: "Ubicar en el mapa" }).click();
+  await zoomToCity(panel);
+  await shot(page, "streets-place");
+  await panel.getByRole("button", { name: "Guardar cambios" }).click();
 
   const coming = page.getByText("Descargando las calles de tu zona");
   await coming.waitFor();
@@ -67,5 +71,18 @@ test("the streets of a new center arrive by themselves, and a failure can be tri
   await Bun.write(`${tools}/go`, "");
   await page.getByText("Las calles ya están en el mapa").waitFor();
   await coming.waitFor({ state: "hidden" });
+  expect(new URL(page.url()).search).toBe("");
+
+  // The extensions of a browser add things of their own to the page, sometimes before the menu.
+  const menu = page.locator(".bar");
+  const before = await menu.boundingBox();
+  await page.evaluate(() =>
+    document.body.prepend(document.createElement("div")),
+  );
+  expect(await menu.boundingBox()).toEqual(before);
+
+  // The name of this file is always the same, so a new version is only seen by asking.
+  const script = await page.request.get("/assets/map/map.js");
+  expect(script.headers()["cache-control"]).toBe("no-cache");
   expect(problems).toEqual([]);
 }, 60_000);

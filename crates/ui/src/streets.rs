@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use aedes_domain::streets::Streets;
 use leptos::prelude::*;
+use leptos_router::components::A;
 
 use crate::words::t;
 use crate::{
@@ -23,7 +24,7 @@ pub fn StreetsNotice(
     let sending = Sending::new(work.state);
     let state = Memo::new(move |_| streets.value());
     let look = move || {
-        if state.get_untracked().is_some_and(|state| state != Streets::Ready) {
+        if matches!(state.get_untracked(), Some(Streets::Coming | Streets::Failed)) {
             streets.reload();
         }
     };
@@ -38,7 +39,7 @@ pub fn StreetsNotice(
     });
     Effect::new(move |before: Option<Option<Streets>>| {
         let now = state.get();
-        if before.flatten() == Some(Streets::Coming) && now == Some(Streets::Ready) {
+        if before.flatten() == Some(Streets::Coming) && !matches!(now, Some(Streets::Coming | Streets::Failed) | None) {
             // The maps that are open draw them.
             if let Ok(event) = web_sys::Event::new("streets") {
                 let _ = window().dispatch_event(&event);
@@ -64,6 +65,13 @@ pub fn StreetsNotice(
                 {work
                     .is_admin()
                     .then(|| view! { <button class="quiet" disabled=sending.busy on:click=retry>{t!("Reintentar")}</button> })}
+            </div>
+        }
+        .into_any(),
+        Some(Streets::Unplaced { id, name }) if work.is_admin() => view! {
+            <div class="hint" role="status">
+                <span>{t!("Falta decir dónde está {name}. Con eso se descargan sus calles.")}</span>
+                <A href=format!("/centros?ubicar={id}") attr:class="quiet">{t!("Ubicar en el mapa")}</A>
             </div>
         }
         .into_any(),

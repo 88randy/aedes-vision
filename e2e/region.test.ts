@@ -8,6 +8,7 @@ import {
   open,
   setUpSecondFactor,
   shot,
+  zoomToCity,
 } from "./browser";
 import { PASSWORD, startServer } from "./server";
 
@@ -80,9 +81,7 @@ test("each organization works with what its country uses", async () => {
   expect(await panel.locator(".chips .chip").allTextContents()).toEqual(
     "lun mar mié jue vie sáb dom".split(" "),
   );
-  await panel.locator("home-map[data-ready]").waitFor();
-  await panel.getByRole("button", { name: "Acercar" }).click();
-  await panel.getByText("Abre como lo ves aquí").waitFor();
+  await zoomToCity(panel);
   await shot(page, "region-center");
   await panel.getByRole("button", { name: "Agregar centro" }).click();
   await page.getByRole("button", { name: "Leticia L-1" }).waitFor();

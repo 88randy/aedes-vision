@@ -76,7 +76,7 @@ New phones install the last version sent to everyone, from Organización, Teléf
 
 ## Street map
 
-The server downloads it by itself: the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city). It looks around the points of each center and the place where its map opens, a moment after someone saves them, and once every three months for the new streets. The file is the same for every organization, and each phone keeps a copy.
+The server downloads it by itself: the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city). It looks around the points of each center and the place that someone marked for it, a moment after they are saved, and once every three months for the new streets. The file is the same for every organization, and each phone keeps a copy. A center without points or a place has no streets, and the interface says so to whoever administers.
 
 It needs to reach `build.protomaps.com`. If it fails, the interface says so and it tries again every minute. The reason is in `docker compose logs server`. Without internet, leave `MAP_TOOL=` empty in `server.env` and maps show the points alone. `MAP_SOURCE` changes the address of the file with the whole world.
 

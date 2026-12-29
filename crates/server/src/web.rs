@@ -25,15 +25,16 @@ pub fn load(directory: &Path) -> io::Result<Web> {
         if uri.path().rsplit('/').next().is_some_and(|name| name.contains('.')) {
             return StatusCode::NOT_FOUND.into_response();
         }
-        ([(header::CACHE_CONTROL, "no-cache")], Html(index)).into_response()
+        Html(index).into_response()
     };
     let files = ServeDir::new(directory)
         .append_index_html_on_directories(false)
         .fallback(axum::handler::HandlerWithoutStateExt::into_service(page));
-    let router = Router::new().fallback_service(files).layer(SetResponseHeaderLayer::if_not_present(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=3600"),
-    ));
+    // Always asked for, and answered in a moment when it is the same. The names of some files do not
+    // change with a new version, and an old one next to the new ones breaks the page.
+    let router = Router::new()
+        .fallback_service(files)
+        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
     Ok(Web { router, script_hashes })
 }
 

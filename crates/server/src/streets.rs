@@ -210,6 +210,19 @@ async fn squares_of(conn: &mut PgConnection) -> sqlx::Result<Squares> {
     Ok(squares)
 }
 
+/// The first center that works and has neither a place nor points.
+async fn unplaced(conn: &mut PgConnection) -> sqlx::Result<Option<(Uuid, String)>> {
+    sqlx::query_as(
+        "select c.id, c.name from center c
+         where c.organization_id = app_organization_id() and c.is_active and c.home_latitude is null
+             and not exists (select from sampling_point where center_id = c.id and is_active)
+             and not exists (select from release_point where center_id = c.id and is_active)
+         order by c.name limit 1",
+    )
+    .fetch_optional(conn)
+    .await
+}
+
 fn around(longitude: f64, latitude: f64) -> Squares {
     #[expect(clippy::cast_possible_truncation, reason = "a circle has few degrees")]
     let square = |degrees: f64| (degrees * f64::from(PER_DEGREE)).floor() as i32;
@@ -237,6 +250,9 @@ async fn read(extract::State(app): extract::State<App>, member: Member) -> Resul
     let mut tx = member.begin(&app).await?;
     let needed = squares_of(&mut tx).await?;
     let is_covered = needed.is_subset(&streets.covered());
+    if is_covered && let Some((id, name)) = unplaced(&mut tx).await? {
+        return Ok(Json(State::Unplaced { id, name }));
+    }
     Ok(Json(match streets.has_failed.load(Ordering::Relaxed) {
         _ if is_covered => State::Ready,
         true => State::Failed,
