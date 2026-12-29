@@ -19,7 +19,7 @@ use aedes_domain::{
 use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
 
-use crate::{dates, parts::count};
+use crate::{dates, feedback::quiet, parts::count};
 use bridge::{call, explain};
 use fuel::Refuel;
 use home::Home;
@@ -61,7 +61,6 @@ struct Shared {
     phone: RwSignal<Option<Phone>>,
     screen: RwSignal<Screen>,
     problem: RwSignal<&'static str>,
-    notice: RwSignal<&'static str>,
     busy: RwSignal<bool>,
     on_map: RwSignal<bool>,
 }
@@ -85,7 +84,7 @@ impl Shared {
         }
         self.busy.set(true);
         self.problem.set("");
-        self.notice.set("");
+        quiet();
         spawn_local(async move {
             if let Err(code) = action.await {
                 self.problem.set(explain(&code));
@@ -98,7 +97,7 @@ impl Shared {
     /// The back button of the phone returns to the list.
     fn open(self, screen: Screen) {
         self.problem.set("");
-        self.notice.set("");
+        quiet();
         if matches!(self.screen.get_untracked(), Screen::Home) {
             let _ = window().history().map(|h| h.push_state_with_url(&"open".into(), "", None));
         }
@@ -130,7 +129,6 @@ pub fn Field() -> impl IntoView {
         phone: RwSignal::new(None),
         screen: RwSignal::new(Screen::Home),
         problem: RwSignal::new(""),
-        notice: RwSignal::new(""),
         busy: RwSignal::new(false),
         on_map: RwSignal::new(false),
     };

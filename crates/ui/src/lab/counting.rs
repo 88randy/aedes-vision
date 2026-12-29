@@ -287,7 +287,7 @@ fn Stage(
         let name = format!("{} ({key})", tool.name());
         view! {
             <button
-                title=name.clone()
+                data-tip=name.clone()
                 aria-label=tool.name()
                 aria-pressed=move || (desk.tool.get() == tool).to_string()
                 on:click=move |_| {
@@ -302,7 +302,7 @@ fn Stage(
     let action = move |name: &'static str, path: &'static str, run: fn(Desk)| {
         view! {
             <button
-                title=name
+                data-tip=name
                 aria-label=name
                 on:click=move |_| {
                     run(desk);
@@ -324,7 +324,7 @@ fn Stage(
     let changes = desk.can_change.then(|| {
         view! {
             <button
-                title="Deshacer (Ctrl+Z)"
+                data-tip="Deshacer (Ctrl+Z)"
                 aria-label="Deshacer"
                 disabled=move || !desk.steps.with(Steps::can_undo)
                 on:click=move |_| {
@@ -335,7 +335,7 @@ fn Stage(
                 <Icon path=UNDO />
             </button>
             <button
-                title="Rehacer (Ctrl+Mayús+Z)"
+                data-tip="Rehacer (Ctrl+Mayús+Z)"
                 aria-label="Rehacer"
                 disabled=move || !desk.steps.with(Steps::can_redo)
                 on:click=move |_| {
@@ -382,7 +382,7 @@ fn Stage(
         <section class="desk" aria-label=label>
             <DeskCanvas desk wish />
             <div class="pill" role="toolbar" aria-label="Herramientas de marcado">
-                <button title="Volver" aria-label="Volver" on:click=back><Icon path=BACK /></button>
+                <button data-tip="Volver" aria-label="Volver" on:click=back><Icon path=BACK /></button>
                 <hr />
                 {tools}
                 <output class="sum" aria-live="polite">{move || count(total.get(), "huevo", "huevos")}</output>
@@ -393,7 +393,7 @@ fn Stage(
                 {action("Ajustar foto", FIT, Desk::fit)}
                 <hr />
                 <button
-                    title="Cuadrícula (G)"
+                    data-tip="Cuadrícula (G)"
                     aria-label="Cuadrícula"
                     aria-pressed=move || desk.look.get().has_grid.to_string()
                     on:click=move |_| {
@@ -404,7 +404,7 @@ fn Stage(
                     <Icon path=GRID />
                 </button>
                 {changes}
-                <button title="Panel (S)" aria-label="Panel" on:click=move |_| open.set(Some(Open::Settings))>
+                <button data-tip="Panel (S)" aria-label="Panel" on:click=move |_| open.set(Some(Open::Settings))>
                     <Icon path=SLIDERS />
                 </button>
                 <More desk code open other_photo />

@@ -6,6 +6,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::{
     api,
+    feedback::tell,
     map::{Mark, PointMap},
     parts::{CenterChoice, Check, Form, Panel, Remote, Sending, TextField, count, matches, number, remote, work},
     spreadsheet::{self, Row},
@@ -155,6 +156,7 @@ fn Edit(center: Uuid, point: Option<Point>, points: Remote<Vec<Point>>, close: C
         sending.run(request, move |()| {
             points.reload();
             close.run(());
+            tell(if is_new { "Punto agregado" } else { "Cambios guardados" });
         });
     };
     view! {
@@ -194,6 +196,7 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
             if report.saved {
                 points.reload();
                 close.run(());
+                tell(count(rows.len(), "punto importado", "puntos importados"));
             } else if report.problems.is_empty() {
                 checked.set(Checked::Ready(rows));
             } else {

@@ -8,7 +8,8 @@ use uuid::Uuid;
 use super::{Expires, amount, lot_name, moves::Undo, read_number, table::MovementTable, unit_name};
 use crate::{
     api,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, remote, work},
+    feedback::tell,
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, remote, work},
     qr::Qr,
 };
 
@@ -26,7 +27,7 @@ pub fn LotPage() -> impl IntoView {
     view! {
         <nav><a href="/existencias">"Volver a existencias"</a></nav>
         {detail
-            .show(move |detail| {
+            .show_after(Shape::Text, move |detail| {
                 let LotDetail { lot, today, held, movements } = detail.clone();
                 let unit = lot.unit;
                 let code = lot.code.clone();
@@ -109,6 +110,7 @@ fn AddMore(detail: LotDetail, done: Callback<()>, close: Callback<()>) -> impl I
         sending.run(async move { api::post::<Saved>("/api/inventory/operations", &body).await }, move |_| {
             done.run(());
             close.run(());
+            tell("Entrada registrada");
         });
     };
     let center = move || {

@@ -11,7 +11,8 @@ use uuid::Uuid;
 use super::{folio, kind_name, table::MovementTable};
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, matches, number, remote, work},
+    feedback::tell,
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, number, remote, work},
 };
 
 #[component]
@@ -101,7 +102,7 @@ pub fn Ledger(
             <p class="message">"Elige un periodo de hasta un año."</p>
         </Show>
         <Show when=move || query().is_some()>
-            {found.show(move |found| {
+            {found.show_after(Shape::Table, move |found| {
                 let has_more = found.has_more;
                 view! {
                     {has_more
@@ -154,6 +155,7 @@ pub fn Undo(id: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoView 
         sending.run(request, move |()| {
             done.run(());
             close.run(());
+            tell("Movimiento deshecho");
         });
     };
     view! {

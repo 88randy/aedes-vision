@@ -10,6 +10,7 @@ use serde_json::json;
 use super::{Problem, Screen, bridge::call, shared};
 use crate::{
     dates,
+    feedback::tell,
     inventory::{amount, kind_name},
     motorcycles::km,
     signatures::{SignaturePad, paper_folio},
@@ -56,7 +57,7 @@ pub fn Sign(paper: FieldPaper) -> impl IntoView {
             let signature = SignPaper { paper: kind, folio, drawing: drawing.get_untracked() };
             call::<()>("sign", &json!({ "today": dates::today(), "signature": signature })).await?;
             shared.finish().await;
-            shared.notice.set("Firma guardada");
+            tell("Firma guardada");
             Ok(())
         });
     };

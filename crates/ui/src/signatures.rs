@@ -6,6 +6,7 @@ use wasm_bindgen::JsCast;
 
 use crate::{
     api, dates,
+    feedback::tell,
     parts::{Ask, Form, Remote, Sending, remote, work},
 };
 
@@ -186,6 +187,7 @@ fn Sign(signer: Signer, path: String, done: Callback<()>, close: Callback<()>) -
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             done.run(());
             close.run(());
+            tell("Firma guardada");
         });
     };
     view! {

@@ -10,7 +10,7 @@ use super::{
     stock::{LotTable, Shelf, States},
     unit_name,
 };
-use crate::parts::{CenterChoice, number};
+use crate::parts::{CenterChoice, Shape, number};
 
 #[component]
 pub fn SupplyPage() -> impl IntoView {
@@ -20,7 +20,7 @@ pub fn SupplyPage() -> impl IntoView {
     view! {
         <nav><a href="/existencias">"Volver a existencias"</a></nav>
         {stock
-            .show(move |stock| {
+            .show_after(Shape::Figures, move |stock| {
                 let Some(shelf) = Shelf::read(&stock).into_iter().find(|s| Some(s.supply.id) == id.get()) else {
                     return view! { <p class="message">"No encontramos ese insumo."</p> }.into_any();
                 };

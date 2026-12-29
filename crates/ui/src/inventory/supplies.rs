@@ -6,7 +6,8 @@ use leptos::prelude::*;
 use super::unit_name;
 use crate::{
     api,
-    parts::{Check, Form, Panel, Remote, Sending, TextField, number, remote, work},
+    feedback::tell,
+    parts::{Check, Form, Panel, Remote, Sending, Shape, TextField, number, remote, work},
 };
 
 #[component]
@@ -19,7 +20,7 @@ pub fn Supplies() -> impl IntoView {
             <h1>"Insumos"</h1>
             <button class="primary" on:click=move |_| open.set(Some(None))>"Agregar insumo"</button>
         </header>
-        {supplies.show(move |supplies| {
+        {supplies.show_after(Shape::Table, move |supplies| {
             if supplies.is_empty() {
                 return view! { <p>"Agrega lo que usa tu equipo: bolsas, papeletas, larvicida."</p> }.into_any();
             }
@@ -85,6 +86,7 @@ fn Edit(supply: Option<Supply>, supplies: Remote<Vec<Supply>>, close: Callback<(
         sending.run(request, move |()| {
             supplies.reload();
             close.run(());
+            tell(if is_new { "Insumo agregado" } else { "Cambios guardados" });
         });
     };
     let units = Unit::ALL

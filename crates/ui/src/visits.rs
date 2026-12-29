@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
+    feedback::tell,
     map::{Mark, PointMap},
     parts::{CenterChoice, Check, Remote, Sending, WeekChoice, count, matches, remote, work},
     points::{self, More, SHOWN},
@@ -155,7 +156,10 @@ fn PointRow(
     let id = point.id;
     let cancel = move |visit: Uuid| {
         let request = async move { api::post::<()>(&format!("/api/assignments/{visit}/cancel"), &()).await };
-        sending.run(request, move |()| visits.reload());
+        sending.run(request, move |()| {
+            visits.reload();
+            tell("Visita cancelada");
+        });
     };
     let assigned = move || {
         // "Sin visita" is only true once the visits are here.

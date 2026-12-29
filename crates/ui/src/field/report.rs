@@ -15,6 +15,7 @@ use super::{
 };
 use crate::{
     dates,
+    feedback::tell,
     incidents::{LongText, kind_name},
     parts::Check,
 };
@@ -35,7 +36,7 @@ pub fn Report() -> impl IntoView {
             let incident = SaveIncident { kind, description, is_urgent, location };
             call::<()>("report", &json!({ "today": dates::today(), "incident": incident })).await?;
             shared.finish().await;
-            shared.notice.set("Reporte guardado");
+            tell("Reporte guardado");
             Ok(())
         });
     };

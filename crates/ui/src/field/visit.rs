@@ -1,5 +1,6 @@
 //! One visit: what happened, whether there are eggs, and which bag.
 
+use crate::feedback::tell;
 use aedes_domain::{
     field::Outcome,
     phone::{Done, SaveVisit, Stop},
@@ -117,7 +118,7 @@ fn Form(point_id: uuid::Uuid, rejected: Option<Done>) -> impl IntoView {
             call::<()>("save_visit", &json!({ "today": dates::today(), "visit": visit })).await?;
             shared.finish().await;
             let located = location.is_some() || corrects.is_some();
-            shared.notice.set(if located { "Visita guardada" } else { "Visita guardada sin ubicación" });
+            tell(if located { "Visita guardada" } else { "Visita guardada sin ubicación" });
             Ok(())
         });
     };

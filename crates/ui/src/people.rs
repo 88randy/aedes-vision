@@ -8,6 +8,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::{
     api,
+    feedback::tell,
     parts::{Check, Form, Panel, Remote, Sending, TextField, remote, work},
 };
 
@@ -228,6 +229,7 @@ fn Edit(person: Person, everyone: Remote<Everyone>, close: Callback<()>) -> impl
         sending.run(request, move |()| {
             everyone.reload();
             close.run(());
+            tell("Cambios guardados");
         });
     };
     let recover = move |_| {
@@ -270,6 +272,7 @@ fn Pending(invitation: Invitation, everyone: Remote<Everyone>, close: Callback<(
         sending.run(request, move |()| {
             everyone.reload();
             close.run(());
+            tell("Invitación cancelada");
         });
     };
     view! {

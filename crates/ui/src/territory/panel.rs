@@ -266,10 +266,10 @@ fn Row(id: Uuid) -> impl IntoView {
             <header>
                 <Icon path=kind_icon(kind) />
                 <strong>{move || item.get().map(|item| row_title(&item))}</strong>
-                <button class="quiet" title="Ver en el mapa" aria-label="Ver en el mapa" on:click=see>
+                <button class="quiet" data-tip="Ver en el mapa" aria-label="Ver en el mapa" on:click=see>
                     <Icon path=LOCATE />
                 </button>
-                <button class="quiet" title=drop_text aria-label=drop_text on:click=move |_| editor.drop(id)>
+                <button class="quiet" data-tip=drop_text aria-label=drop_text on:click=move |_| editor.drop(id)>
                     <Icon path=drop_icon />
                 </button>
             </header>

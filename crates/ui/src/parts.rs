@@ -14,6 +14,7 @@ use crate::{
     State,
     api::{self, Failure},
     dates,
+    feedback::tell,
 };
 
 /// What every screen of an organization shares.
@@ -96,17 +97,62 @@ impl<T: Clone + Send + Sync> Remote<T> {
         self.asked.update(|n| *n += 1);
     }
 
-    /// Shows the skeleton, the problem or the data.
+    /// Shows the skeleton of a list, the problem or the data.
     pub fn show<V: IntoView + 'static>(self, view: impl Fn(T) -> V + Send + 'static) -> impl IntoView {
-        move || {
-            match self.data.get() {
-            None => view! { <div class="rows"><div class="row" aria-label="Cargando"><div class="waiting"></div></div></div> }
-                .into_any(),
+        self.show_after(Shape::List, view)
+    }
+
+    /// The same, for what does not look like a list.
+    pub fn show_after<V: IntoView + 'static>(
+        self,
+        shape: Shape,
+        view: impl Fn(T) -> V + Send + 'static,
+    ) -> impl IntoView {
+        move || match self.data.get() {
+            None => view! { <Skeleton shape /> }.into_any(),
             Some(Err(text)) => view! { <p class="message" role="alert">{text}</p> }.into_any(),
             Some(Ok(data)) => view(data).into_any(),
         }
-        }
     }
+}
+
+/// What a page looks like while its data arrives, so nothing jumps after.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape {
+    List,
+    Table,
+    /// Numbers above and a table below.
+    Figures,
+    /// Numbers beside a map.
+    Board,
+    /// A block of text.
+    Text,
+}
+
+/// The only one. It waits a moment before it appears, because most data is faster than that.
+#[component]
+pub fn Skeleton(shape: Shape) -> impl IntoView {
+    let lines = |n: usize| (0..n).map(|_| view! { <i></i> }).collect_view();
+    let rows = |n: usize| {
+        let row = |_| view! { <div class="row"><span class="two">{lines(2)}</span>{lines(1)}</div> };
+        view! { <div class="rows">{(0..n).map(row).collect_view()}</div> }
+    };
+    let table = |n: usize| {
+        let row = |_| view! { <div class="line">{lines(4)}</div> };
+        view! { <div class="table-box">{(0..n).map(row).collect_view()}</div> }
+    };
+    let tiles = || {
+        let tile = |_| view! { <div class="figure">{lines(3)}</div> };
+        view! { <div class="figures">{(0..4).map(tile).collect_view()}</div> }
+    };
+    let inside = match shape {
+        Shape::List => rows(5).into_any(),
+        Shape::Table => table(7).into_any(),
+        Shape::Figures => view! { {tiles()} {table(6)} }.into_any(),
+        Shape::Board => view! { <div class="board">{tiles()} <div class="block"></div></div> }.into_any(),
+        Shape::Text => view! { <div class="card">{lines(5)}</div> }.into_any(),
+    };
+    view! { <div class="skeleton" role="status" aria-label="Cargando">{inside}</div> }
 }
 
 /// Follows a path that can change. While there is no path there is nothing to ask for.
@@ -246,6 +292,8 @@ pub fn Form(
 pub fn WithReason(
     /// Also the text of the button.
     title: &'static str,
+    /// What is answered once it is done.
+    told: &'static str,
     text: &'static str,
     path: String,
     done: Callback<()>,
@@ -258,6 +306,7 @@ pub fn WithReason(
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             done.run(());
             close.run(());
+            tell(told);
         });
     };
     view! {

@@ -158,7 +158,7 @@ pub fn Settings(desk: Desk, close: Callback<()>, guide: Callback<()>) -> impl In
             view! {
                 <button
                     type="button"
-                    title=*name
+                    data-tip=*name
                     aria-label=*name
                     aria-pressed=move || (look.get().color == i).to_string()
                     style:background=*color

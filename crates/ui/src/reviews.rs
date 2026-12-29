@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
+    feedback::tell,
     parts::{CenterChoice, Form, Remote, Sending, WithReason, count, remote, work},
 };
 
@@ -90,6 +91,7 @@ fn Row(problem: Problem, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
         let body = AcceptProblem { visit_id, kind };
         sending.run(async move { api::post::<()>("/api/problems/accept", &body).await }, move |()| {
             work.problems.reload();
+            tell("Visita aceptada");
         });
     };
     let code = problem.bag_code.clone().unwrap_or_else(|| problem.point_code.clone());
@@ -116,6 +118,7 @@ pub fn VoidVisit(visit: Uuid, done: Callback<()>, close: Callback<()>) -> impl I
     view! {
         <WithReason
             title="Anular visita"
+            told="Visita anulada"
             text="Sale de los resultados y se queda en el historial. Si hay que repetirla, asígnala para otro día."
             path=format!("/api/visits/{visit}/void")
             done
@@ -136,14 +139,12 @@ pub fn Rules() -> impl IntoView {
 #[component]
 fn RulesForm(settings: Settings) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let saved = RwSignal::new(false);
     let distance = RwSignal::new(settings.max_distance_m.to_string());
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
     let terms = RwSignal::new(settings.loan_terms);
     let submit = move || {
-        saved.set(false);
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
         let body = Settings {
             max_distance_m: read(distance),
@@ -152,7 +153,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             route_days: read(routes),
             loan_terms: terms.get_untracked(),
         };
-        sending.run(async move { api::put::<()>("/api/settings", &body).await }, move |()| saved.set(true));
+        sending.run(async move { api::put::<()>("/api/settings", &body).await }, |()| tell("Ajustes guardados."));
     };
     let row = |id: &'static str,
                text: &'static str,
@@ -188,7 +189,6 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 <textarea id="loan-terms" rows="8" minlength="10" maxlength="5000" required bind:value=terms></textarea>
                 <p class="soft">"Se usa en las cartas nuevas. Las que ya se hicieron conservan su texto."</p>
             </div>
-            <Show when=move || saved.get()><p role="status">"Ajustes guardados."</p></Show>
         </Form>
         </div>
     }

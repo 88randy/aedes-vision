@@ -1,6 +1,7 @@
 /* One hand, sunlight, gloves: large targets and the action always at the bottom. */
 :root {
   --title: 1.5rem;
+  --tap: 48px;
   font-size: 18px;
   scrollbar-gutter: auto;
 }
@@ -51,7 +52,8 @@
   gap: 8px;
   margin: auto -20px 0;
   padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
-  background: var(--page);
+  background: var(--page-glass);
+  backdrop-filter: blur(12px);
 }
 
 .phone footer .primary {
@@ -82,7 +84,7 @@
   font-weight: 600;
   text-align: left;
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
@@ -152,4 +154,22 @@
   font-weight: 600;
   background: var(--surface);
   border-radius: var(--radius);
+}
+
+/* The action is at the bottom, so what was done is said at the top. */
+.told:popover-open {
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
+  width: min(520px, calc(100vw - 32px));
+}
+
+/* A finger does not hover, and the last touch would stay marked. */
+@media (hover: none) {
+  .quiet:hover {
+    background: none;
+  }
+
+  .phone .row:hover,
+  .choice:not([aria-pressed="true"]):hover {
+    background: var(--surface);
+  }
 }

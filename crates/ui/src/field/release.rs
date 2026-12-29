@@ -16,7 +16,7 @@ use super::{
     pieces::{Choice, Place},
     shared,
 };
-use crate::{dates, parts::number, releases::skip_name};
+use crate::{dates, feedback::tell, parts::number, releases::skip_name};
 
 #[component]
 pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl IntoView {
@@ -86,7 +86,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             call::<()>("save_release", &json!({ "today": dates::today(), "release": release })).await?;
             shared.finish().await;
             let located = location.is_some() || corrects.is_some();
-            shared.notice.set(if located { "Liberación guardada" } else { "Liberación guardada sin ubicación" });
+            tell(if located { "Liberación guardada" } else { "Liberación guardada sin ubicación" });
             Ok(())
         });
     };

@@ -10,7 +10,10 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, WithReason, count, matches, number, remote, work},
+    feedback::tell,
+    parts::{
+        CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, WithReason, count, matches, number, remote, work,
+    },
     points::SHOWN,
     results::short,
 };
@@ -85,7 +88,7 @@ pub fn SamplesPage() -> impl IntoView {
                 <button class="primary" on:click=move |_| open.set(Some(Open::New))>"Agregar muestra"</button>
             </div>
         </header>
-        {samples.show(move |data| {
+        {samples.show_after(Shape::Table, move |data| {
             if data.samples.is_empty() {
                 return view! { <p>"Agrega la primera muestra para saber cuántos mosquitos tienen Wolbachia."</p> }.into_any();
             }
@@ -142,6 +145,7 @@ pub fn SamplesPage() -> impl IntoView {
                     view! {
                         <WithReason
                             title="Anular muestra"
+                            told="Muestra anulada"
                             text="Deja de contar en la prevalencia. Si el resultado estaba mal, anúlala y agrégala otra vez."
                             path=format!("/api/pcr/samples/{id}/void")
                             done=saved
@@ -293,6 +297,7 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
         sending.run(async move { api::post::<String>("/api/pcr/samples", &body).await }, move |_| {
             saved.run(());
             close.run(());
+            tell("Muestra agregada");
         });
     };
     let options = StoredValue::new(quadrants);
@@ -374,6 +379,7 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, saved: Callback<()>, close
         sending.run(async move { api::post::<String>("/api/pcr/shipments", &body).await }, move |_| {
             saved.run(());
             close.run(());
+            tell("Envío registrado");
         });
     };
     let known = laboratories.into_iter().map(|name| view! { <option value=name></option> }).collect_view();
@@ -468,6 +474,7 @@ fn Results(list: Vec<Sample>, saved: Callback<()>, close: Callback<()>) -> impl 
         sending.run(async move { api::post::<()>("/api/pcr/tests", &body).await }, move |()| {
             saved.run(());
             close.run(());
+            tell("Resultados capturados");
         });
     };
     view! {

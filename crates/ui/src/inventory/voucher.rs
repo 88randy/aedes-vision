@@ -7,7 +7,7 @@ use leptos_router::hooks::use_params_map;
 use super::{amount, folio, holder_name, kind_name};
 use crate::{
     State, dates,
-    parts::{Remote, remote, work},
+    parts::{Remote, Shape, remote, work},
     signatures::Signers,
 };
 
@@ -36,7 +36,7 @@ pub fn VoucherPage() -> impl IntoView {
             <a href="/existencias">"Ver existencias"</a>
         </nav>
         {lines
-            .show(move |lines| {
+            .show_after(Shape::Text, move |lines| {
                 let first = lines.first().cloned()?;
                 let same = lines.iter().all(|m| m.kind == first.kind);
                 let title = if same { kind_name(first.kind) } else { "Cierre del día" };

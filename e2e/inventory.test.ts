@@ -202,7 +202,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByRole("button", { name: "Deshacer" }).click();
   await page.getByLabel("Motivo").fill("Apareció en la mochila");
   await page.getByRole("button", { name: "Deshacer movimiento" }).click();
-  await page.getByText("Deshecho").waitFor();
+  await page.getByText("Deshecho", { exact: true }).waitFor();
 
   await page.getByRole("link", { name: "L-000002" }).click();
   await page.getByText("Lo lleva, de Centro Norte").waitFor();

@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
+    feedback::tell,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, count, matches, number, remote, work},
+    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, count, matches, number, remote, work},
     points::SHOWN,
 };
 
@@ -89,9 +90,9 @@ pub fn Incidents() -> impl IntoView {
             <div class="chips" role="group" aria-label="Ver">{tab(false, "Abiertas")} {tab(true, "Resueltas")}</div>
         </div>
         {move || if closed.get() {
-            solved.show(move |list| table(list, "Todavía no hay incidencias resueltas.")).into_any()
+            solved.show_after(Shape::Table, move |list| table(list, "Todavía no hay incidencias resueltas.")).into_any()
         } else {
-            work.incidents.show(move |list| table(list, "No hay incidencias abiertas.")).into_any()
+            work.incidents.show_after(Shape::Table, move |list| table(list, "No hay incidencias abiertas.")).into_any()
         }}
         {move || {
             let people = work.incidents.value().filter(|_| adding.get())?.people;
@@ -181,6 +182,7 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<String>("/api/incidents", &body).await }, move |code| {
             work.incidents.reload();
             navigate(&format!("/incidencias/{code}"), Default::default());
+            tell("Incidencia agregada");
         });
     };
     let kinds = IncidentKind::ALL
@@ -245,7 +247,7 @@ pub fn IncidentDetail() -> impl IntoView {
         work.incidents.reload();
     });
     view! {
-        {page.show(move |page| view! { <Detail page steps asked done /> })}
+        {page.show_after(Shape::Text, move |page| view! { <Detail page steps asked done /> })}
         {move || {
             asked
                 .get()
@@ -398,6 +400,7 @@ fn Reason(asked: Asked, steps: Signal<String>, done: Callback<()>, close: Callba
         sending.run(async move { api::post::<()>(&path, &step).await }, move |()| {
             done.run(());
             close.run(());
+            tell(if asked == Asked::Close { "Incidencia resuelta" } else { "Incidencia abierta otra vez" });
         });
     };
     view! {
