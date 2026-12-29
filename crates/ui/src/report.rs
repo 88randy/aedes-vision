@@ -7,6 +7,7 @@ use aedes_domain::{
 use leptos::prelude::*;
 use time::{Date, Duration};
 
+use crate::words::t;
 use crate::{
     State, dates,
     inventory::amount,
@@ -66,17 +67,17 @@ pub fn ReportPage() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Reporte"</h1>
+            <h1>{t!("Reporte")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <div class="chips" role="group" aria-label="Periodo">
-                    {span(Span::Week, "Semanal")}
-                    {span(Span::Month, "Mensual")}
+                <div class="chips" role="group" aria-label=t!("Periodo")>
+                    {span(Span::Week, t!("Semanal"))}
+                    {span(Span::Month, t!("Mensual"))}
                 </div>
                 <div class="week">
                     <button
                         class="quiet"
-                        aria-label="Periodo anterior"
+                        aria-label=t!("Periodo anterior")
                         on:click=move |_| on.update(|on| *on = by.get_untracked().before(*on, region::week_start()).0)
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
@@ -84,20 +85,20 @@ pub fn ReportPage() -> impl IntoView {
                     <span aria-live="polite">{period}</span>
                     <button
                         class="quiet"
-                        aria-label="Periodo siguiente"
+                        aria-label=t!("Periodo siguiente")
                         on:click=move |_| on.update(|on| *on = by.get_untracked().after(*on, region::week_start()).0)
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
                     </button>
                 </div>
                 <button class="primary" disabled=move || report.value().is_none() on:click=print>
-                    "Imprimir o guardar PDF"
+                    {t!("Imprimir o guardar PDF")}
                 </button>
             </div>
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
             }
             report.show_after(Shape::Text, move |report| view! { <Sheet report by=by.get_untracked() /> }).into_any()
         }}
@@ -112,8 +113,8 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
         _ => None,
     });
     let (title, period) = match by {
-        Span::Week => ("Reporte semanal", dates::week(report.from)),
-        Span::Month => ("Reporte mensual", format!("{} al {}", dates::full(report.from), dates::full(report.to))),
+        Span::Week => (t!("Reporte semanal"), dates::week(report.from)),
+        Span::Month => (t!("Reporte mensual"), t!("{} al {}", dates::full(report.from), dates::full(report.to))),
     };
     let figures = figures(&report, by);
     // Without a map there is one line, which would only repeat the figures.
@@ -128,19 +129,19 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
                     <h1>{title}</h1>
                 </div>
                 <dl>
-                    <div><dt>"Centro"</dt><dd>{report.center_name}</dd></div>
-                    <div><dt>"Periodo"</dt><dd>{period}</dd></div>
-                    <div><dt>"Consultado"</dt><dd>{dates::full(dates::today())}</dd></div>
+                    <div><dt>{t!("Centro")}</dt><dd>{report.center_name}</dd></div>
+                    <div><dt>{t!("Periodo")}</dt><dd>{period}</dd></div>
+                    <div><dt>{t!("Consultado")}</dt><dd>{dates::full(dates::today())}</dd></div>
                 </dl>
             </header>
-            {(!report.is_over).then(|| view! { <p class="notice">"Este periodo no ha terminado. Las cifras pueden cambiar."</p> })}
+            {(!report.is_over).then(|| view! { <p class="notice">{t!("Este periodo no ha terminado. Las cifras pueden cambiar.")}</p> })}
             <dl class="figures">{figures}</dl>
             {has_quadrants.then(|| view! { <Quadrants lines=report.quadrants /> })}
             {(!report.people.is_empty()).then(|| view! { <People lines=report.people /> })}
             {(!report.supplies.is_empty()).then(|| view! { <Supplies lines=report.supplies /> })}
-            {is_empty.then(|| view! { <p>"No hay trabajo registrado en este periodo."</p> })}
+            {is_empty.then(|| view! { <p>{t!("No hay trabajo registrado en este periodo.")}</p> })}
             <p class="soft">
-                "Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte."
+                {t!("Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte.")}
             </p>
         </article>
     }
@@ -148,62 +149,62 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
 
 fn figures(report: &Report, by: Span) -> impl IntoView + use<> {
     let (now, before) = (&report.now, &report.before);
-    let name = if by == Span::Week { "Semana anterior" } else { "Mes anterior" };
+    let name = if by == Span::Week { t!("Semana anterior") } else { t!("Mes anterior") };
     let figure = |label: &'static str, detail: String, read: &dyn Fn(&Totals) -> Option<String>| {
-        let none = || "Sin datos".to_owned();
+        let none = || t!("Sin datos").to_owned();
         tile(label, read(now).unwrap_or_else(none), detail, format!("{name}: {}", read(before).unwrap_or_else(none)))
     };
     let some = |read: fn(&Totals) -> i64| read(now) + read(before) > 0;
     let visits = now.visits;
     let pending: Vec<_> = [
-        (visits.missed, "sin hacer"),
-        (visits.waiting, "por hacer"),
-        (visits.closed, "con casa cerrada"),
-        (visits.damaged, "con ovitrampa dañada o perdida"),
-        (visits.installed, "para instalar ovitrampa"),
-        (visits.removed, "para retirar ovitrampa"),
-        (visits.uncounted, "sin contar"),
+        (visits.missed, t!("sin hacer")),
+        (visits.waiting, t!("por hacer")),
+        (visits.closed, t!("con casa cerrada")),
+        (visits.damaged, t!("con ovitrampa dañada o perdida")),
+        (visits.installed, t!("para instalar ovitrampa")),
+        (visits.removed, t!("para retirar ovitrampa")),
+        (visits.uncounted, t!("sin contar")),
     ]
     .into_iter()
     .filter(|(n, _)| *n > 0)
     .map(|(n, what)| format!("{} {what}", whole(n)))
     .collect();
-    let of = |counted: Counted| format!("{} de {} contadas", whole(counted.positive), whole(counted.traps));
+    let of = |counted: Counted| t!("{} de {} contadas", whole(counted.positive), whole(counted.traps));
     view! {
-        {figure("Visitas hechas", pending.join(", "), &|t| Some(whole(t.visits.made)))}
-        {figure("Ovitrampas con huevos", of(now.counted), &|t| percent(t.counted.positivity()))}
+        {figure(t!("Visitas hechas"), pending.join(", "), &|t| Some(whole(t.visits.made)))}
+        {figure(t!("Ovitrampas con huevos"), of(now.counted), &|t| percent(t.counted.positivity()))}
         {figure(
-            "Promedio de huevos",
-            count(usize::try_from(now.counted.eggs).unwrap_or(0), "huevo en total", "huevos en total"),
+            t!("Promedio de huevos"),
+            count(usize::try_from(now.counted.eggs).unwrap_or(0), t!("huevo en total"), t!("huevos en total")),
             &|t| t.counted.density().map(short),
         )}
         {some(|t| t.releases_made + t.releases_missed)
             .then(|| {
-                let missed = (now.releases_missed > 0).then(|| format!("{} sin hacer", whole(now.releases_missed)));
-                let eggs = now.released_eggs.filter(|eggs| *eggs > 0).map(|eggs| format!("{} huevos", whole(eggs)));
+                let missed = (now.releases_missed > 0).then(|| t!("{} sin hacer", whole(now.releases_missed)));
+                let eggs = now.released_eggs.filter(|eggs| *eggs > 0).map(|eggs| t!("{} huevos", whole(eggs)));
                 let detail = [eggs, missed].into_iter().flatten().collect::<Vec<_>>().join(", ");
-                figure("Cápsulas liberadas", detail, &|t| Some(whole(t.capsules)))
+                figure(t!("Cápsulas liberadas"), detail, &|t| Some(whole(t.capsules)))
             })}
         {some(|t| t.tested.total())
             .then(|| {
-                let detail = format!("{} de {} mosquitos", whole(now.tested.positive), whole(now.tested.total()));
-                figure("Mosquitos con Wolbachia", detail, &|t| percent(t.tested.prevalence()))
+                let detail = t!("{} de {} mosquitos", whole(now.tested.positive), whole(now.tested.total()));
+                figure(t!("Mosquitos con Wolbachia"), detail, &|t| percent(t.tested.prevalence()))
             })}
         {some(|t| t.incidents)
             .then(|| {
                 let detail = match now.open_incidents {
                     0 => String::new(),
-                    n => format!("{} sin resolver", whole(n)),
+                    n => t!("{} sin resolver", whole(n)),
                 };
-                figure("Incidencias", detail, &|t| Some(whole(t.incidents)))
+                figure(t!("Incidencias"), detail, &|t| Some(whole(t.incidents)))
             })}
         {some(|t| t.fuel_milliliters)
-            .then(|| figure("Gasolina", fuel(now.fuel_milliliters), &|t| Some(money(t.fuel_cents))))}
+            .then(|| figure(t!("Gasolina"), fuel(now.fuel_milliliters), &|t| Some(money(t.fuel_cents))))}
         {report
             .weather
             .map(|(weather, days)| {
                 let all = (report.to - report.from + Duration::DAY).whole_days();
-                let detail = format!(
+                let detail = t!(
                     "De {} a {} {}, {} {} de lluvia",
                     degrees(weather.lowest).round(),
                     degrees(weather.highest).round(),
@@ -211,8 +212,8 @@ fn figures(report: &Report, by: Span) -> impl IntoView + use<> {
                     rain_written(weather.rain_mm),
                     rain_unit(),
                 );
-                let known = if days == all { String::new() } else { format!("Datos de {days} de {all} días") };
-                tile("Temperatura promedio", format!("{} {}", short(degrees(weather.temperature)), degrees_unit()), detail, known)
+                let known = if days == all { String::new() } else { t!("Datos de {days} de {all} días") };
+                tile(t!("Temperatura promedio"), format!("{} {}", short(degrees(weather.temperature)), degrees_unit()), detail, known)
             })}
     }
 }
@@ -235,33 +236,33 @@ fn Quadrants(lines: Vec<QuadrantLine>) -> impl IntoView {
         .into_iter()
         .map(|line| {
             let name = line.code.map_or_else(
-                || view! { "Sin cuadrante" }.into_any(),
+                || view! { t!("Sin cuadrante") }.into_any(),
                 |code| view! { <strong class="code">{code}</strong> }.into_any(),
             );
             view! {
                 <tr>
-                    <td data-label="Cuadrante">{name}</td>
-                    <td data-label="Ovitrampas contadas" class="figures">{whole(line.counted.traps)}</td>
-                    <td data-label="Con huevos" class="figures">{percent(line.counted.positivity()).unwrap_or_else(none)}</td>
-                    <td data-label="Promedio de huevos" class="figures">{line.counted.density().map_or_else(none, short)}</td>
-                    <td data-label="Cápsulas liberadas" class="figures">{whole(line.capsules)}</td>
-                    <td data-label="Con Wolbachia" class="figures">{percent(line.tested.prevalence()).unwrap_or_else(none)}</td>
+                    <td data-label=t!("Cuadrante")>{name}</td>
+                    <td data-label=t!("Ovitrampas contadas") class="figures">{whole(line.counted.traps)}</td>
+                    <td data-label=t!("Con huevos") class="figures">{percent(line.counted.positivity()).unwrap_or_else(none)}</td>
+                    <td data-label=t!("Promedio de huevos") class="figures">{line.counted.density().map_or_else(none, short)}</td>
+                    <td data-label=t!("Cápsulas liberadas") class="figures">{whole(line.capsules)}</td>
+                    <td data-label=t!("Con Wolbachia") class="figures">{percent(line.tested.prevalence()).unwrap_or_else(none)}</td>
                 </tr>
             }
         })
         .collect_view();
     view! {
         <section class="stack">
-            <h2>"Por cuadrante"</h2>
+            <h2>{t!("Por cuadrante")}</h2>
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Cuadrante"</th>
-                        <th scope="col" class="figures">"Ovitrampas contadas"</th>
-                        <th scope="col" class="figures">"Con huevos"</th>
-                        <th scope="col" class="figures">"Promedio de huevos"</th>
-                        <th scope="col" class="figures">"Cápsulas liberadas"</th>
-                        <th scope="col" class="figures">"Con Wolbachia"</th>
+                        <th scope="col">{t!("Cuadrante")}</th>
+                        <th scope="col" class="figures">{t!("Ovitrampas contadas")}</th>
+                        <th scope="col" class="figures">{t!("Con huevos")}</th>
+                        <th scope="col" class="figures">{t!("Promedio de huevos")}</th>
+                        <th scope="col" class="figures">{t!("Cápsulas liberadas")}</th>
+                        <th scope="col" class="figures">{t!("Con Wolbachia")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -277,24 +278,24 @@ fn People(lines: Vec<PersonLine>) -> impl IntoView {
         .map(|line| {
             view! {
                 <tr>
-                    <td data-label="Persona"><strong>{line.name}</strong></td>
-                    <td data-label="Días trabajados" class="figures">{whole(line.days)}</td>
-                    <td data-label="Visitas" class="figures">{whole(line.visits)}</td>
-                    <td data-label="Liberaciones" class="figures">{whole(line.releases)}</td>
+                    <td data-label=t!("Persona")><strong>{line.name}</strong></td>
+                    <td data-label=t!("Días trabajados") class="figures">{whole(line.days)}</td>
+                    <td data-label=t!("Visitas") class="figures">{whole(line.visits)}</td>
+                    <td data-label=t!("Liberaciones") class="figures">{whole(line.releases)}</td>
                 </tr>
             }
         })
         .collect_view();
     view! {
         <section class="stack">
-            <h2>"Por persona"</h2>
+            <h2>{t!("Por persona")}</h2>
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Persona"</th>
-                        <th scope="col" class="figures">"Días trabajados"</th>
-                        <th scope="col" class="figures">"Visitas"</th>
-                        <th scope="col" class="figures">"Liberaciones"</th>
+                        <th scope="col">{t!("Persona")}</th>
+                        <th scope="col" class="figures">{t!("Días trabajados")}</th>
+                        <th scope="col" class="figures">{t!("Visitas")}</th>
+                        <th scope="col" class="figures">{t!("Liberaciones")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -311,26 +312,26 @@ fn Supplies(lines: Vec<SupplyLine>) -> impl IntoView {
             let of = |quantity: i64| if quantity == 0 { "–".to_owned() } else { amount(quantity, line.unit) };
             view! {
                 <tr>
-                    <td data-label="Insumo"><strong>{line.name.clone()}</strong></td>
-                    <td data-label="Entró" class="figures">{of(line.received)}</td>
-                    <td data-label="Se usó" class="figures">{of(line.used)}</td>
-                    <td data-label="Se perdió" class="figures">{of(line.lost)}</td>
-                    <td data-label="A otros centros" class="figures">{of(line.sent)}</td>
+                    <td data-label=t!("Insumo")><strong>{line.name.clone()}</strong></td>
+                    <td data-label=t!("Entró") class="figures">{of(line.received)}</td>
+                    <td data-label=t!("Se usó") class="figures">{of(line.used)}</td>
+                    <td data-label=t!("Se perdió") class="figures">{of(line.lost)}</td>
+                    <td data-label=t!("A otros centros") class="figures">{of(line.sent)}</td>
                 </tr>
             }
         })
         .collect_view();
     view! {
         <section class="stack">
-            <h2>"Insumos"</h2>
+            <h2>{t!("Insumos")}</h2>
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Insumo"</th>
-                        <th scope="col" class="figures">"Entró"</th>
-                        <th scope="col" class="figures">"Se usó"</th>
-                        <th scope="col" class="figures">"Se perdió"</th>
-                        <th scope="col" class="figures">"A otros centros"</th>
+                        <th scope="col">{t!("Insumo")}</th>
+                        <th scope="col" class="figures">{t!("Entró")}</th>
+                        <th scope="col" class="figures">{t!("Se usó")}</th>
+                        <th scope="col" class="figures">{t!("Se perdió")}</th>
+                        <th scope="col" class="figures">{t!("A otros centros")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>

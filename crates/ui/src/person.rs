@@ -8,6 +8,7 @@ use aedes_domain::{
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 
+use crate::words::{ChooseLanguage, t};
 use crate::{
     State, api, dates,
     feedback::tell,
@@ -43,14 +44,14 @@ pub fn PersonPage() -> impl IntoView {
                             <h1>{person.display_name}</h1>
                             <span class="chips">
                                 <span class="soft">{format!("{}, {}", role_name(person.role), person.email)}</span>
-                                {(!person.is_active).then(|| view! { <span class="badge">"Sin acceso"</span> })}
+                                {(!person.is_active).then(|| view! { <span class="badge">{t!("Sin acceso")}</span> })}
                             </span>
                         </div>
                         {work
                             .is_admin()
                             .then(|| {
                                 view! {
-                                    <button class="secondary" on:click=move |_| open.set(Some(Open::Access))>"Cambiar acceso"</button>
+                                    <button class="secondary" on:click=move |_| open.set(Some(Open::Access))>{t!("Cambiar acceso")}</button>
                                 }
                             })}
                     </header>
@@ -81,17 +82,17 @@ fn Record(record: PersonRecord) -> impl IntoView {
             }
         })
     };
-    let recent = format!("Últimos {RECORD_DAYS} días");
+    let recent = t!("Últimos {RECORD_DAYS} días");
     let figures = [
-        figure(is_field, "Días trabajados", record.days_worked, recent.clone()),
-        figure(is_field, "Visitas", record.visits, recent.clone()),
-        figure(false, "Liberaciones", record.releases, recent.clone()),
-        figure(record.person.role == Role::Lab, "Bolsas contadas", record.counts, recent),
-        figure(is_field, "Visitas por hacer", record.planned, "Desde hoy".to_owned()),
+        figure(is_field, t!("Días trabajados"), record.days_worked, recent.clone()),
+        figure(is_field, t!("Visitas"), record.visits, recent.clone()),
+        figure(false, t!("Liberaciones"), record.releases, recent.clone()),
+        figure(record.person.role == Role::Lab, t!("Bolsas contadas"), record.counts, recent),
+        figure(is_field, t!("Visitas por hacer"), record.planned, t!("Desde hoy").to_owned()),
     ];
     let has_figures = figures.iter().any(Option::is_some);
     let centers = if record.person.role.covers_every_center() {
-        "Todos los centros".to_owned()
+        t!("Todos los centros").to_owned()
     } else {
         record.centers.join(", ")
     };
@@ -99,7 +100,7 @@ fn Record(record: PersonRecord) -> impl IntoView {
         .phones
         .into_iter()
         .map(|phone| match phone.last_seen_at {
-            Some(at) => format!("{}, última conexión {}", phone.name, dates::moment(at)),
+            Some(at) => t!("{}, última conexión {}", phone.name, dates::moment(at)),
             None => phone.name,
         })
         .collect::<Vec<_>>()
@@ -108,21 +109,21 @@ fn Record(record: PersonRecord) -> impl IntoView {
         let code = good.lot.code;
         let place = opens.then(|| format!("/existencias/{code}"));
         let name = good.lot.supply_name;
-        let detail = format!("{code}, desde el {}", dates::moment(good.since));
+        let detail = t!("{code}, desde el {}", dates::moment(good.since));
         line(place, name, detail, amount(good.quantity, good.lot.unit))
     });
     let motorcycles = record.motorcycles.into_iter().map(|motorcycle| {
         let place = opens.then(|| format!("/motos/{}", motorcycle.id));
-        let detail = format!("{}, desde el {}", motorcycle.plate, dates::full(dates::day_of(motorcycle.since)));
-        line(place, motorcycle.name, detail, "Moto")
+        let detail = t!("{}, desde el {}", motorcycle.plate, dates::full(dates::day_of(motorcycle.since)));
+        line(place, motorcycle.name, detail, t!("Moto"))
     });
     let held: Vec<_> = motorcycles.chain(goods).collect();
     view! {
         {has_figures.then(|| view! { <dl class="figures">{figures.into_iter().collect_view()}</dl> })}
         <section class="stack">
-            <h2>"A su cargo"</h2>
+            <h2>{t!("A su cargo")}</h2>
             {if held.is_empty() {
-                view! { <p class="soft">"No tiene insumos ni moto."</p> }.into_any()
+                view! { <p class="soft">{t!("No tiene insumos ni moto.")}</p> }.into_any()
             } else {
                 view! { <ul class="rows">{held}</ul> }.into_any()
             }}
@@ -130,16 +131,16 @@ fn Record(record: PersonRecord) -> impl IntoView {
         {(!record.papers.is_empty()).then(|| view! { <Papers papers=record.papers opens /> })}
         {(!record.last_visits.is_empty()).then(|| view! { <LastVisits visits=record.last_visits opens /> })}
         <section class="stack">
-            <h2>"Datos"</h2>
+            <h2>{t!("Datos")}</h2>
             <dl class="facts plain">
-                <dt>"Centros"</dt>
+                <dt>{t!("Centros")}</dt>
                 <dd>{centers}</dd>
-                <dt>"Entró el"</dt>
+                <dt>{t!("Entró el")}</dt>
                 <dd>{dates::full(dates::day_of(record.joined_at))}</dd>
                 {(is_field || !phones.is_empty())
                     .then(|| {
-                        let phones = if phones.is_empty() { "Sin conectar".to_owned() } else { phones };
-                        view! { <dt>"Teléfono"</dt><dd>{phones}</dd> }
+                        let phones = if phones.is_empty() { t!("Sin conectar").to_owned() } else { phones };
+                        view! { <dt>{t!("Teléfono")}</dt><dd>{phones}</dd> }
                     })}
             </dl>
         </section>
@@ -165,26 +166,26 @@ fn Papers(papers: Vec<PersonPaper>, opens: bool) -> impl IntoView {
         .map(|paper| {
             let folder = if paper.paper == Paper::Voucher { "/movimientos" } else { "/motos/carta" };
             let name = match (paper.paper, paper.side) {
-                (Paper::Voucher, Side::Gives) => "Devolución de insumos",
-                (Paper::Voucher, _) => "Entrega de insumos",
-                (Paper::Loan, _) => "Carta responsiva de moto",
-                (Paper::Return, _) => "Devolución de moto",
+                (Paper::Voucher, Side::Gives) => t!("Devolución de insumos"),
+                (Paper::Voucher, _) => t!("Entrega de insumos"),
+                (Paper::Loan, _) => t!("Carta responsiva de moto"),
+                (Paper::Return, _) => t!("Devolución de moto"),
             };
             let place = opens.then(|| format!("{folder}/{}", paper.folio));
             let detail = format!("{}, {}", paper_folio(paper.paper, paper.folio), dates::moment(paper.at));
             let (signed_at, is_awaited) = (paper.signed_at, paper.is_awaited);
             let end = match signed_at {
                 Some(at) => {
-                    let text = format!("Firmó el {}", dates::full(dates::day_of(at)));
+                    let text = t!("Firmó el {}", dates::full(dates::day_of(at)));
                     view! { <span class="soft">{text}</span> }.into_any()
                 }
-                None if is_awaited => view! { <span class="badge warn">"Por firmar"</span> }.into_any(),
-                None => view! { <span class="soft">"Sin firma"</span> }.into_any(),
+                None if is_awaited => view! { <span class="badge warn">{t!("Por firmar")}</span> }.into_any(),
+                None => view! { <span class="soft">{t!("Sin firma")}</span> }.into_any(),
             };
             line(place, name.to_owned(), detail, end)
         })
         .collect_view();
-    view! { <section class="stack"><h2>"Documentos"</h2><ul class="rows">{rows}</ul></section> }
+    view! { <section class="stack"><h2>{t!("Documentos")}</h2><ul class="rows">{rows}</ul></section> }
 }
 
 #[component]
@@ -194,11 +195,11 @@ fn LastVisits(visits: Vec<PersonVisit>, opens: bool) -> impl IntoView {
         .map(|visit| {
             let place = opens.then(|| format!("/historial/{}", visit.point_code));
             let detail = format!("{}, {}", visit.point_code, dates::moment(visit.at));
-            let end = visit.bag_code.map_or("Sin bolsa".to_owned(), |code| format!("Bolsa {code}"));
+            let end = visit.bag_code.map_or(t!("Sin bolsa").to_owned(), |code| t!("Bolsa {code}"));
             line(place, visit.point_name, detail, end)
         })
         .collect_view();
-    view! { <section class="stack"><h2>"Últimas visitas"</h2><ul class="rows">{rows}</ul></section> }
+    view! { <section class="stack"><h2>{t!("Últimas visitas")}</h2><ul class="rows">{rows}</ul></section> }
 }
 
 /// Everyone has this page, whatever they do.
@@ -214,7 +215,7 @@ pub fn AccountPage() -> impl IntoView {
     let close_others = move |_| {
         sending.run(async { api::post::<()>("/api/me/sessions/close", &()).await }, move |()| {
             account.reload();
-            tell("Las otras sesiones se cerraron");
+            tell(t!("Las otras sesiones se cerraron"));
         });
     };
     let (name, email) = (me.display_name.clone(), me.email.clone());
@@ -226,52 +227,59 @@ pub fn AccountPage() -> impl IntoView {
             <div class="two"><h1>{name}</h1><span class="soft">{email}</span></div>
         </header>
         <section class="stack">
-            <h2>"Seguridad"</h2>
+            <h2>{t!("Seguridad")}</h2>
             {account
                 .show(move |account| {
                     let others = usize::try_from(account.other_sessions).unwrap_or(0);
                     let second = if account.has_second_factor {
-                        view! { <span class="soft">"Activo"</span> }.into_any()
+                        view! { <span class="soft">{t!("Activo")}</span> }.into_any()
                     } else {
-                        view! { <button class="secondary" on:click=protect>"Activar"</button> }.into_any()
+                        view! { <button class="secondary" on:click=protect>{t!("Activar")}</button> }.into_any()
                     };
                     view! {
                         <ul class="rows">
                             <li class="row">
                                 <span class="two">
-                                    <span>"Contraseña"</span>
-                                    <span class="soft">"Al cambiarla se cierran tus otras sesiones"</span>
+                                    <span>{t!("Contraseña")}</span>
+                                    <span class="soft">{t!("Al cambiarla se cierran tus otras sesiones")}</span>
                                 </span>
                                 <button
                                     class="secondary"
-                                    aria-label="Cambiar contraseña"
+                                    aria-label=t!("Cambiar contraseña")
                                     on:click=move |_| open.set(Some(Open::Password))
                                 >
-                                    "Cambiar"
+                                    {t!("Cambiar")}
                                 </button>
                             </li>
                             <li class="row">
                                 <span class="two">
-                                    <span>"Código al entrar"</span>
-                                    <span class="soft">"Además de tu contraseña, pide un código de una app en tu teléfono"</span>
+                                    <span>{t!("Código al entrar")}</span>
+                                    <span class="soft">{t!("Además de tu contraseña, pide un código de una app en tu teléfono")}</span>
                                 </span>
                                 {second}
                             </li>
                             <li class="row">
                                 <span class="two">
-                                    <span>"Otras sesiones"</span>
+                                    <span>{t!("Idioma")}</span>
+                                    <span class="soft">{t!("Solo cambia en este navegador")}</span>
+                                </span>
+                                <div class="language"><ChooseLanguage nothing=t!("El de la organización") /></div>
+                            </li>
+                            <li class="row">
+                                <span class="two">
+                                    <span>{t!("Otras sesiones")}</span>
                                     <span class="soft">
                                         {if others == 0 {
-                                            "Tu cuenta solo está abierta aquí".to_owned()
+                                            t!("Tu cuenta solo está abierta aquí").to_owned()
                                         } else {
-                                            count(others, "sesión abierta en otro lugar", "sesiones abiertas en otros lugares")
+                                            count(others, t!("sesión abierta en otro lugar"), t!("sesiones abiertas en otros lugares"))
                                         }}
                                     </span>
                                 </span>
                                 {(others > 0)
                                     .then(|| {
                                         view! {
-                                            <button class="secondary" disabled=sending.busy on:click=close_others>"Cerrarlas"</button>
+                                            <button class="secondary" disabled=sending.busy on:click=close_others>{t!("Cerrarlas")}</button>
                                         }
                                     })}
                             </li>
@@ -296,15 +304,15 @@ fn ChangePassword(account: Remote<Account>, close: Callback<()>) -> impl IntoVie
         sending.run(async move { api::post::<()>("/api/me/password", &body).await }, move |()| {
             account.reload();
             close.run(());
-            tell("Contraseña cambiada");
+            tell(t!("Contraseña cambiada"));
         });
     };
     view! {
-        <Panel title="Cambiar contraseña" close>
-            <Form sending action="Cambiar contraseña" submit>
-                <TextField label="Contraseña actual" value=current kind="password" complete="current-password" />
-                <TextField label="Contraseña nueva" value=new kind="password" complete="new-password" />
-                <p class="soft">"Al menos 12 caracteres. Una frase larga es más fácil de recordar."</p>
+        <Panel title=t!("Cambiar contraseña") close>
+            <Form sending action=t!("Cambiar contraseña") submit>
+                <TextField label=t!("Contraseña actual") value=current kind="password" complete="current-password" />
+                <TextField label=t!("Contraseña nueva") value=new kind="password" complete="new-password" />
+                <p class="soft">{t!("Al menos 12 caracteres. Una frase larga es más fácil de recordar.")}</p>
             </Form>
         </Panel>
     }

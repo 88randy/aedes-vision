@@ -14,6 +14,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
+use crate::words::t;
 use crate::{
     dates,
     measures::{about, count},
@@ -42,9 +43,9 @@ fn now() -> OffsetDateTime {
 /// `hace 4 min`
 fn ago(passed: Duration) -> String {
     match passed.whole_minutes() {
-        ..1 => "hace un momento".to_owned(),
-        minutes @ 1..60 => format!("hace {minutes} min"),
-        minutes => format!("hace {} h {} min", minutes / 60, minutes % 60),
+        ..1 => t!("hace un momento").to_owned(),
+        minutes @ 1..60 => t!("hace {minutes} min"),
+        minutes => t!("hace {} h {} min", minutes / 60, minutes % 60),
     }
 }
 
@@ -56,13 +57,13 @@ fn initials(name: &str) -> String {
 fn told(outcome: &Outcome) -> String {
     match outcome {
         Outcome::Collected { has_eggs, bag_code } => {
-            format!("Papeleta {}, bolsa {bag_code}", if *has_eggs { "con huevos" } else { "sin huevos" })
+            t!("Papeleta {}, bolsa {bag_code}", if *has_eggs { t!("con huevos") } else { t!("sin huevos") })
         }
-        Outcome::Closed => "Casa cerrada".to_owned(),
-        Outcome::Damaged => "Ovitrampa dañada".to_owned(),
-        Outcome::Lost => "Ovitrampa perdida".to_owned(),
-        Outcome::Installed => "Ovitrampa instalada".to_owned(),
-        Outcome::Removed => "Ovitrampa retirada".to_owned(),
+        Outcome::Closed => t!("Casa cerrada").to_owned(),
+        Outcome::Damaged => t!("Ovitrampa dañada").to_owned(),
+        Outcome::Lost => t!("Ovitrampa perdida").to_owned(),
+        Outcome::Installed => t!("Ovitrampa instalada").to_owned(),
+        Outcome::Removed => t!("Ovitrampa retirada").to_owned(),
     }
 }
 
@@ -202,13 +203,13 @@ pub fn Live() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Recorridos"</h1>
+            <h1>{t!("Recorridos")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <input type="date" aria-label="Día" max=dates::today().to_string() bind:value=on />
+                <input type="date" aria-label=t!("Día") max=dates::today().to_string() bind:value=on />
             </div>
         </header>
-        <section class="live-map" aria-label="Recorridos en el mapa">
+        <section class="live-map" aria-label=t!("Recorridos en el mapa")>
             <live-map prop:scene=move || json.get() on:pick=pick></live-map>
             <div class="sheet">
                 {move || {
@@ -306,16 +307,16 @@ fn Everyone(
 ) -> impl IntoView {
     let working = move || known.with(|days| days.iter().filter(|day| day.is_open).count());
     let title = move || match (is_today.get(), working()) {
-        (false, _) => count(known.with(Vec::len), "jornada", "jornadas"),
-        (true, 0) => "Nadie está en campo ahora".to_owned(),
-        (true, 1) => "1 persona en campo".to_owned(),
-        (true, people) => format!("{people} personas en campo"),
+        (false, _) => count(known.with(Vec::len), t!("jornada"), t!("jornadas")),
+        (true, 0) => t!("Nadie está en campo ahora").to_owned(),
+        (true, 1) => t!("1 persona en campo").to_owned(),
+        (true, people) => t!("{people} personas en campo"),
     };
     view! {
         <h2>{title}</h2>
         {move || days.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
         <Show when=move || known.with(Vec::is_empty) && days.value().is_some()>
-            <p class="soft">"Nadie inició jornada este día."</p>
+            <p class="soft">{t!("Nadie inició jornada este día.")}</p>
         </Show>
         <ul class="people">
             <For each=move || known.get() key=|day| day.id let:day>
@@ -328,19 +329,19 @@ fn Everyone(
 /// `Última posición hace 4 min`
 fn position(day: &WorkdaySummary, now: OffsetDateTime) -> String {
     match (day.is_open, day.last, day.ended_at) {
-        (true, Some(seen), _) => format!("Última posición {}", ago(now - seen.at)),
-        (true, None, _) => "Aún no hay una posición".to_owned(),
-        (false, _, Some(end)) => format!("{} a {}", dates::hour(day.started_at), dates::hour(end)),
-        (false, _, None) => format!("Desde las {}, sin terminar", dates::hour(day.started_at)),
+        (true, Some(seen), _) => t!("Última posición {}", ago(now - seen.at)),
+        (true, None, _) => t!("Aún no hay una posición").to_owned(),
+        (false, _, Some(end)) => t!("{} a {}", dates::hour(day.started_at), dates::hour(end)),
+        (false, _, None) => t!("Desde las {}, sin terminar", dates::hour(day.started_at)),
     }
 }
 
 /// The visits outside the plan also count as work.
 fn progress(day: &WorkdaySummary) -> String {
     if day.planned == 0 {
-        return count(day.visits.unsigned_abs() as usize, "visita", "visitas");
+        return count(day.visits.unsigned_abs() as usize, t!("visita"), t!("visitas"));
     }
-    format!("{} de {} puntos", day.planned - day.pending, day.planned)
+    t!("{} de {} puntos", day.planned - day.pending, day.planned)
 }
 
 #[component]
@@ -397,35 +398,34 @@ fn OnePerson(
     let headline = move || {
         let (day, way) = (day.get()?, way.get()?);
         if let Some(at) = trip.moment.get() {
-            return Some((format!("A las {}", dates::hour(at)), "Repetición del recorrido".to_owned()));
+            return Some((t!("A las {}", dates::hour(at)), t!("Repetición del recorrido").to_owned()));
         }
         let from = trip.track.with(|track| track.last().map(|seen| seen.place)).or_else(|| Some(day.last?.place));
         Some(match (day.is_open, nearest(from, &way.pending)) {
-            (false, _) => ("Jornada terminada".to_owned(), progress(&day)),
-            (true, Some((stop, far))) => (
-                format!("Punto pendiente más cercano: {}", stop.point_name),
-                format!("A {} en línea recta", about(far)),
-            ),
-            (true, None) if way.pending.is_empty() && day.planned > 0 => {
-                ("Visitó todos sus puntos".to_owned(), "La jornada sigue abierta".to_owned())
+            (false, _) => (t!("Jornada terminada").to_owned(), progress(&day)),
+            (true, Some((stop, far))) => {
+                (t!("Punto pendiente más cercano: {}", stop.point_name), t!("A {} en línea recta", about(far)))
             }
-            (true, None) => ("En campo".to_owned(), progress(&day)),
+            (true, None) if way.pending.is_empty() && day.planned > 0 => {
+                (t!("Visitó todos sus puntos").to_owned(), t!("La jornada sigue abierta").to_owned())
+            }
+            (true, None) => (t!("En campo").to_owned(), progress(&day)),
         })
     };
     let note = move || {
         let way = way.get()?;
         match (way.is_whole, way.track.is_empty()) {
-            (false, _) => Some("También visitó otro centro. Aquí solo ves sus visitas en los tuyos."),
-            (true, true) if way.stops.is_empty() => Some("Todavía no hay visitas ni posiciones."),
-            (true, true) => Some("Este teléfono solo comparte el lugar de cada visita, no el recorrido."),
+            (false, _) => Some(t!("También visitó otro centro. Aquí solo ves sus visitas en los tuyos.")),
+            (true, true) if way.stops.is_empty() => Some(t!("Todavía no hay visitas ni posiciones.")),
+            (true, true) => Some(t!("Este teléfono solo comparte el lugar de cada visita, no el recorrido.")),
             (true, false) => None,
         }
     };
     view! {
         <div class="line">
-            <button class="button" on:click=move |_| open.set(None)><Icon path=BACK />"Todos"</button>
-            <button class="button" data-tip="Centrar el mapa" on:click=move |_| trip.framed.update(|n| *n += 1)>
-                <Icon path=CENTER />"Centrar"
+            <button class="button" on:click=move |_| open.set(None)><Icon path=BACK />{t!("Todos")}</button>
+            <button class="button" data-tip=t!("Centrar el mapa") on:click=move |_| trip.framed.update(|n| *n += 1)>
+                <Icon path=CENTER />{t!("Centrar")}
             </button>
         </div>
         <div class="driver">
@@ -440,7 +440,7 @@ fn OnePerson(
                 <span class="soft">{with(position)}</span>
                 <span class="soft">
                     {with(|day, now| match day.connected_at {
-                        Some(at) => format!("Teléfono conectado {}", ago(now - at)),
+                        Some(at) => t!("Teléfono conectado {}", ago(now - at)),
                         None => String::new(),
                     })}
                 </span>
@@ -501,7 +501,7 @@ fn Player(trip: Trip) -> impl IntoView {
         };
         trip.moment.set((value < STEPS).then(|| first + (last - first) * value / STEPS));
     };
-    let name = move || if trip.is_playing.get() { "Pausar" } else { "Repetir el recorrido" };
+    let name = move || if trip.is_playing.get() { t!("Pausar") } else { t!("Repetir el recorrido") };
     view! {
         <Show when=move || trip.ends().is_some()>
             <div class="player">
@@ -512,8 +512,8 @@ fn Player(trip: Trip) -> impl IntoView {
                     type="range"
                     min=0
                     max=STEPS
-                    aria-label="Momento del recorrido"
-                    aria-valuetext=move || trip.moment.get().map_or_else(|| "Lo más reciente".to_owned(), dates::hour)
+                    aria-label=t!("Momento del recorrido")
+                    aria-valuetext=move || trip.moment.get().map_or_else(|| t!("Lo más reciente").to_owned(), dates::hour)
                     prop:value=value
                     on:input=slide
                 />
@@ -551,7 +551,7 @@ fn Timeline(day: Memo<Option<WorkdaySummary>>, way: Memo<Option<WorkdayRoute>>, 
                 <li class="later">
                     <i aria-hidden="true"></i>
                     <div><strong>{stop.point_name}</strong><span class="soft">{stop.point_code}</span></div>
-                    <span class="soft">"Pendiente"</span>
+                    <span class="soft">{t!("Pendiente")}</span>
                 </li>
             }
         });
@@ -559,13 +559,13 @@ fn Timeline(day: Memo<Option<WorkdaySummary>>, way: Memo<Option<WorkdayRoute>>, 
     };
     view! {
         <ol class="way">
-            <li class="mark"><i aria-hidden="true"></i><div>"Inició jornada"</div><time>{move || started.get().map(dates::hour)}</time></li>
+            <li class="mark"><i aria-hidden="true"></i><div>{t!("Inició jornada")}</div><time>{move || started.get().map(dates::hour)}</time></li>
             {done}
             {move || {
                 ended
                     .get()
                     .map(|at| {
-                        view! { <li class="mark"><i aria-hidden="true"></i><div>"Terminó jornada"</div><time>{dates::hour(at)}</time></li> }
+                        view! { <li class="mark"><i aria-hidden="true"></i><div>{t!("Terminó jornada")}</div><time>{dates::hour(at)}</time></li> }
                     })
             }}
             {left}

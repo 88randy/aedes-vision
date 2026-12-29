@@ -3,12 +3,30 @@
 use time::{Date, Duration, Month, OffsetDateTime};
 
 use crate::region::{self, here};
+use crate::words::t;
 
-const MONTHS: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const DAYS: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+fn months() -> [&'static str; 12] {
+    [
+        t!("ene"),
+        t!("feb"),
+        t!("mar|month"),
+        t!("abr"),
+        t!("may"),
+        t!("jun"),
+        t!("jul"),
+        t!("ago"),
+        t!("sep"),
+        t!("oct"),
+        t!("nov"),
+        t!("dic"),
+    ]
+}
+fn weekdays() -> [&'static str; 7] {
+    [t!("lun"), t!("mar"), t!("mié"), t!("jue"), t!("vie"), t!("sáb"), t!("dom")]
+}
 
 pub fn month(date: Date) -> &'static str {
-    MONTHS[usize::from(u8::from(date.month())) - 1]
+    months()[usize::from(u8::from(date.month())) - 1]
 }
 
 /// `dic 2026`
@@ -18,7 +36,7 @@ pub fn whole_month(date: Date) -> String {
 
 /// `mar 29 dic`
 pub fn day(date: Date) -> String {
-    format!("{} {} {}", DAYS[usize::from(date.weekday().number_days_from_monday())], date.day(), month(date))
+    format!("{} {} {}", weekdays()[usize::from(date.weekday().number_days_from_monday())], date.day(), month(date))
 }
 
 /// `29 dic 2026`
@@ -33,7 +51,7 @@ pub fn day_of(at: OffsetDateTime) -> Date {
 
 /// `Semana 53, 28 dic 2025 al 3 ene 2026`
 pub fn week(start: Date) -> String {
-    format!("Semana {}, {}", region::week_start().week(start).number, days(start))
+    t!("Semana {}, {}", region::week_start().week(start).number, days(start))
 }
 
 /// `28 dic 2025 al 3 ene 2026`, without repeating what both dates share.
@@ -41,11 +59,11 @@ fn days(start: Date) -> String {
     let last = start + Duration::days(6);
     let end = format!("{} {} {}", last.day(), month(last), last.year());
     if start.year() != last.year() {
-        format!("{} {} {} al {end}", start.day(), month(start), start.year())
+        t!("{} {} {} al {end}", start.day(), month(start), start.year())
     } else if start.month() != last.month() {
-        format!("{} {} al {end}", start.day(), month(start))
+        t!("{} {} al {end}", start.day(), month(start))
     } else {
-        format!("{} al {end}", start.day())
+        t!("{} al {end}", start.day())
     }
 }
 

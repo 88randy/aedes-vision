@@ -12,6 +12,7 @@ use super::{
     Expires, amount, load, unit_name,
     warehouses::{WarehouseChoice, active},
 };
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -29,13 +30,15 @@ enum What {
     Count,
 }
 
-const CHOICES: [(What, &str, &str, &str); 5] = [
-    (What::HandOut, "entrega", "Entregar a una persona", "Entregar"),
-    (What::Transfer, "traslado", "Trasladar a otro almacén o centro", "Trasladar"),
-    (What::Use, "uso", "Usar en el centro", "Registrar uso"),
-    (What::Lose, "perdida", "Pérdida o caducado", "Registrar pérdida"),
-    (What::Count, "conteo", "Corregir con un conteo", "Guardar conteo"),
-];
+fn uses() -> [(What, &'static str, &'static str, &'static str); 5] {
+    [
+        (What::HandOut, "entrega", t!("Entregar a una persona"), t!("Entregar")),
+        (What::Transfer, "traslado", t!("Trasladar a otro almacén o centro"), t!("Trasladar")),
+        (What::Use, "uso", t!("Usar en el centro"), t!("Registrar uso")),
+        (What::Lose, "perdida", t!("Pérdida o caducado"), t!("Registrar pérdida")),
+        (What::Count, "conteo", t!("Corregir con un conteo"), t!("Guardar conteo")),
+    ]
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct Line {
@@ -61,7 +64,7 @@ pub fn Move() -> impl IntoView {
     let params = use_params_map();
     let asked = params.with_untracked(|p| p.get("what")).unwrap_or_default();
     let what =
-        RwSignal::new(CHOICES.iter().find(|(_, slug, _, _)| *slug == asked).map_or(What::HandOut, |(what, ..)| *what));
+        RwSignal::new(uses().iter().find(|(_, slug, _, _)| *slug == asked).map_or(What::HandOut, |(what, ..)| *what));
     let lines = RwSignal::new(Vec::<Line>::new());
     let typed = RwSignal::new(String::new());
     let message = RwSignal::new("");
@@ -97,7 +100,7 @@ pub fn Move() -> impl IntoView {
     let add = move |lot: &StockLot, today| {
         let expired = expiry(lot.lot.expires_on, today) == Expiry::Expired;
         if expired && !matches!(what.get_untracked(), What::Lose | What::Count) {
-            message.set("Este lote ya venció. Solo se puede registrar como pérdida.");
+            message.set(t!("Este lote ya venció. Solo se puede registrar como pérdida."));
             return;
         }
         message.set("");
@@ -116,12 +119,12 @@ pub fn Move() -> impl IntoView {
     };
     let find = move |code: &str| {
         let Some(stock) = untrack(stock) else {
-            message.set("Primero elige de qué almacén sale.");
+            message.set(t!("Primero elige de qué almacén sale."));
             return;
         };
         match stock.lots.iter().find(|l| l.lot.code.eq_ignore_ascii_case(code) && l.here > 0) {
             Some(lot) => add(lot, stock.today),
-            None => message.set("Ese código no tiene existencias aquí."),
+            None => message.set(t!("Ese código no tiene existencias aquí.")),
         }
     };
     let found = Callback::new(move |code: String| {
@@ -163,11 +166,11 @@ pub fn Move() -> impl IntoView {
             // Counting what was already right has nothing to show.
             let after = saved.folio.map_or("/movimientos".to_owned(), |folio| format!("/movimientos/{folio}"));
             navigate(&after, Default::default());
-            tell("Movimiento registrado");
+            tell(t!("Movimiento registrado"));
         });
     };
 
-    let choices = CHOICES.map(|(value, _, text, _)| {
+    let choices = uses().map(|(value, _, text, _)| {
         view! {
             <label class="choice">
                 <input
@@ -185,24 +188,24 @@ pub fn Move() -> impl IntoView {
         }
     });
     let action = Signal::derive(move || {
-        let name = CHOICES.iter().find(|(value, ..)| *value == what.get()).map_or("", |(.., name)| *name);
+        let name = uses().iter().find(|(value, ..)| *value == what.get()).map_or("", |(.., name)| *name);
         match lines.with(Vec::len) {
             0 => name.to_owned(),
-            total => format!("{name}: {}", count(total, "lote", "lotes")),
+            total => format!("{name}: {}", count(total, "lote", t!("lotes"))),
         }
     });
     let destination = move || {
         let (id, label, empty, options): (_, _, _, Vec<(String, String)>) = match what.get() {
             What::HandOut => (
                 "to-person",
-                "¿A quién?",
-                "Este centro no tiene personal de campo. Invita a alguien desde Personas.",
+                t!("¿A quién?"),
+                t!("Este centro no tiene personal de campo. Invita a alguien desde Personas."),
                 people.value()?.into_iter().map(|p| (p.id.to_string(), p.display_name)).collect(),
             ),
             What::Transfer => (
                 "to-place",
-                "¿A dónde?",
-                "No hay a dónde enviarlo. Agrega otro almacén u otro centro.",
+                t!("¿A dónde?"),
+                t!("No hay a dónde enviarlo. Agrega otro almacén u otro centro."),
                 places(&full.value()?, work.center()?, warehouse.get()),
             ),
             _ => return None,
@@ -222,7 +225,7 @@ pub fn Move() -> impl IntoView {
                 <div class="field">
                     <label for=id>{label}</label>
                     <select id=id required on:change=choose>
-                        <option value="">"Elige"</option>
+                        <option value="">{t!("Elige")}</option>
                         {options}
                     </select>
                 </div>
@@ -232,16 +235,16 @@ pub fn Move() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Registrar salida"</h1>
+            <h1>{t!("Registrar salida")}</h1>
             <div class="actions"><CenterChoice /></div>
         </header>
         <fieldset class="choices">
-            <legend>"¿Qué pasa con el insumo?"</legend>
+            <legend>{t!("¿Qué pasa con el insumo?")}</legend>
             {choices}
         </fieldset>
         <section class="narrow">
-            <WarehouseChoice stock=full chosen=warehouse label="¿De qué almacén sale?" />
-            <Scan label="Escanea cada caja" action="Agregar" value=typed found message focus=true />
+            <WarehouseChoice stock=full chosen=warehouse label=t!("¿De qué almacén sale?") />
+            <Scan label=t!("Escanea cada caja") action=t!("Agregar") value=typed found message focus=true />
             {full.show(move |_| {
                 let add = Callback::new(move |(lot, today): (StockLot, _)| add(&lot, today));
                 stock().map(|stock| view! { <Pick stock lines add /> })
@@ -253,7 +256,7 @@ pub fn Move() -> impl IntoView {
                 }}
                 {destination}
                 <Show when=move || matches!(what.get(), What::Lose | What::Count)>
-                    <TextField label="Motivo" value=reason />
+                    <TextField label=t!("Motivo") value=reason />
                 </Show>
             </Form>
         </section>
@@ -280,7 +283,7 @@ fn Pick(stock: Stock, lines: RwSignal<Vec<Line>>, add: Callback<(StockLot, time:
     let today = stock.today;
     let lots: Vec<_> = stock.lots.into_iter().filter(|l| l.here > 0).collect();
     if lots.is_empty() {
-        return view! { <p>"Aquí no hay existencias. Primero registra una entrada."</p> }.into_any();
+        return view! { <p>{t!("Aquí no hay existencias. Primero registra una entrada.")}</p> }.into_any();
     }
     let options = {
         let lots = lots.clone();
@@ -306,9 +309,9 @@ fn Pick(stock: Stock, lines: RwSignal<Vec<Line>>, add: Callback<(StockLot, time:
     };
     view! {
         <div class="field">
-            <label for="pick">"O elígelo de la lista"</label>
+            <label for="pick">{t!("O elígelo de la lista")}</label>
             <select id="pick" on:change=choose>
-                <option value="">"Elige un lote"</option>
+                <option value="">{t!("Elige un lote")}</option>
                 {options}
             </select>
         </div>
@@ -325,12 +328,12 @@ fn Lines(stock: Stock, lines: RwSignal<Vec<Line>>, is_count: bool) -> impl IntoV
             .into_iter()
             .filter_map(|line| Some((line, stock.lots.iter().find(|l| l.lot.id == line.lot)?.clone())))
             .map(|(line, StockLot { lot, here, .. })| {
-                let label = format!("Cantidad de {} {}", lot.supply_name, lot.code);
+                let label = t!("Cantidad de {} {}", lot.supply_name, lot.code);
                 view! {
                     <li class="row">
                         <span class="two">
                             <strong>{lot.supply_name}</strong>
-                            <span class="soft"><span class="code">{lot.code}</span>{format!(", hay {}", amount(here, lot.unit))}</span>
+                            <span class="soft"><span class="code">{lot.code}</span>{t!(", hay {}", amount(here, lot.unit))}</span>
                             <Expires on=lot.expires_on today />
                         </span>
                         <span class="end">
@@ -348,7 +351,7 @@ fn Lines(stock: Stock, lines: RwSignal<Vec<Line>>, is_count: bool) -> impl IntoV
                                 class="quiet"
                                 on:click=move |_| lines.update(|lines| lines.retain(|l| l.lot != line.lot))
                             >
-                                "Quitar"
+                                {t!("Quitar")}
                             </button>
                         </span>
                     </li>
@@ -356,7 +359,7 @@ fn Lines(stock: Stock, lines: RwSignal<Vec<Line>>, is_count: bool) -> impl IntoV
             })
             .collect();
         if rows.is_empty() {
-            view! { <p class="soft">"Aquí aparecen los lotes que agregues."</p> }.into_any()
+            view! { <p class="soft">{t!("Aquí aparecen los lotes que agregues.")}</p> }.into_any()
         } else {
             view! { <ul class="rows">{rows}</ul> }.into_any()
         }

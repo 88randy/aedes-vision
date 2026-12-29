@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use time::Date;
 
+use crate::words::{language, t};
 use crate::{
     dates,
     map::{Mark, PointMap},
@@ -44,18 +45,18 @@ pub fn Results() -> impl IntoView {
     let downloading = RwSignal::new(false);
     view! {
         <header class="title">
-            <h1>"Resultados"</h1>
+            <h1>{t!("Resultados")}</h1>
             <div class="actions">
                 <CenterChoice />
                 <WeekChoice start />
-                <button class="quiet" on:click=move |_| downloading.set(true)>"Descargar"</button>
+                <button class="quiet" on:click=move |_| downloading.set(true)>{t!("Descargar")}</button>
             </div>
         </header>
         <FirstSteps />
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
                 // For an admin, the first steps already say it.
-                return (!work.is_admin()).then(|| view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }).into_any();
+                return (!work.is_admin()).then(|| view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }).into_any();
             }
             results.show_after(Shape::Board, move |week| view! { <OneWeek week start /> }).into_any()
         }}
@@ -73,7 +74,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
     let of = |which: Only| week.rows.iter().filter(|r| which.takes(r.reading)).count();
     let (missed, uncounted) = (of(Only::Missed), of(Only::Uncounted));
     let planned = week.rows.iter().filter(|r| r.reading == Reading::Planned).count();
-    let made = count(week.rows.len() - planned - missed, "visita hecha", "visitas hechas");
+    let made = count(week.rows.len() - planned - missed, t!("visita hecha"), t!("visitas hechas"));
     let is_empty = week.rows.is_empty();
     let figure = move |which: Only, value: String, label: &'static str, detail: String| {
         view! {
@@ -88,30 +89,30 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
             </button>
         }
     };
-    let none = || "Sin datos".to_owned();
+    let none = || t!("Sin datos").to_owned();
     let figures = view! {
         <div class="figures">
             {figure(
                 Only::WithEggs,
                 totals.positivity().map_or_else(none, |v| format!("{} %", short(v))),
-                "Ovitrampas con huevos",
-                format!("{} de {} contadas", number(totals.positive as usize), number(totals.traps as usize)),
+                t!("Ovitrampas con huevos"),
+                t!("{} de {} contadas", number(totals.positive as usize), number(totals.traps as usize)),
             )}
             {figure(
                 Only::WithEggs,
                 totals.density().map_or_else(none, short),
-                "Promedio de huevos",
+                t!("Promedio de huevos"),
                 match totals.positive {
                     0 => String::new(),
-                    n => format!("{} en {}", count(totals.eggs as usize, "huevo", "huevos"), count(n as usize, "ovitrampa", "ovitrampas")),
+                    n => t!("{} en {}", count(totals.eggs as usize, t!("huevo"), t!("huevos")), count(n as usize, t!("ovitrampa"), t!("ovitrampas"))),
                 },
             )}
-            {figure(Only::Uncounted, number(uncounted), "Bolsas sin contar", String::new())}
+            {figure(Only::Uncounted, number(uncounted), t!("Bolsas sin contar"), String::new())}
             {figure(
                 Only::Missed,
                 number(missed),
-                "Puntos sin visitar",
-                if planned > 0 { format!("{made}, {} por hacer", number(planned)) } else { made },
+                t!("Puntos sin visitar"),
+                if planned > 0 { t!("{made}, {} por hacer", number(planned)) } else { made },
             )}
         </div>
     };
@@ -137,15 +138,15 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                     <figure class="results-map">
                         <PointMap marks=Signal::stored(marks) pick />
                         <figcaption class="legend">
-                            <span><i class="alert"></i>"Con huevos"</span>
-                            <span><i></i>"Sin huevos"</span>
-                            <span><i class="unknown"></i>"Sin conteo"</span>
+                            <span><i class="alert"></i>{t!("Con huevos")}</span>
+                            <span><i></i>{t!("Sin huevos")}</span>
+                            <span><i class="unknown"></i>{t!("Sin conteo")}</span>
                         </figcaption>
                     </figure>
                     </div>
                 }
             })}
-        {is_empty.then(|| view! { <p>"No hay visitas en esta semana."</p> })}
+        {is_empty.then(|| view! { <p>{t!("No hay visitas en esta semana.")}</p> })}
         <Trend weeks=week.trend start />
         {(!is_empty)
             .then(|| {
@@ -153,19 +154,19 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                     <div class="filters">
                         <input
                             type="search"
-                            aria-label="Buscar punto"
-                            placeholder="Buscar por código o nombre"
+                            aria-label=t!("Buscar punto")
+                            placeholder=t!("Buscar por código o nombre")
                             bind:value=search
                         />
                         <Show when=move || only.get() != Only::All>
-                            <button class="quiet" on:click=move |_| only.set(Only::All)>"Ver todas"</button>
+                            <button class="quiet" on:click=move |_| only.set(Only::All)>{t!("Ver todas")}</button>
                         </Show>
                     </div>
                     {move || {
                         let shown = shown.get();
                         let total = shown.len();
                         if total == 0 {
-                            return view! { <p>"Ninguna visita coincide."</p> }.into_any();
+                            return view! { <p>{t!("Ninguna visita coincide.")}</p> }.into_any();
                         }
                         let rows = shown.into_iter().take(SHOWN).map(|row| view! { <Row row /> }).collect_view();
                         view! { <ul class="rows">{rows}</ul><More total /> }.into_any()
@@ -203,16 +204,16 @@ fn marks(rows: &[ResultRow]) -> Vec<Mark> {
 #[component]
 fn Row(row: ResultRow) -> impl IntoView {
     let reading = match row.reading {
-        Reading::Planned => "Por visitar".to_owned(),
-        Reading::Missed => "Sin visitar".to_owned(),
-        Reading::Closed => "Casa cerrada".to_owned(),
-        Reading::Damaged => "Ovitrampa dañada".to_owned(),
-        Reading::Lost => "Ovitrampa perdida".to_owned(),
-        Reading::Installed => "Ovitrampa instalada".to_owned(),
-        Reading::Removed => "Ovitrampa retirada".to_owned(),
-        Reading::Uncounted => "Sin contar".to_owned(),
-        Reading::Counted { eggs: 0 } => "Sin huevos".to_owned(),
-        Reading::Counted { eggs } => count(eggs as usize, "huevo", "huevos"),
+        Reading::Planned => t!("Por visitar").to_owned(),
+        Reading::Missed => t!("Sin visitar").to_owned(),
+        Reading::Closed => t!("Casa cerrada").to_owned(),
+        Reading::Damaged => t!("Ovitrampa dañada").to_owned(),
+        Reading::Lost => t!("Ovitrampa perdida").to_owned(),
+        Reading::Installed => t!("Ovitrampa instalada").to_owned(),
+        Reading::Removed => t!("Ovitrampa retirada").to_owned(),
+        Reading::Uncounted => t!("Sin contar").to_owned(),
+        Reading::Counted { eggs: 0 } => t!("Sin huevos").to_owned(),
+        Reading::Counted { eggs } => count(eggs as usize, t!("huevo"), t!("huevos")),
     };
     let code = row.bag_code.unwrap_or_else(|| row.point_code.clone());
     view! {
@@ -235,7 +236,7 @@ fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
         return None;
     }
     let value =
-        |value: Option<f64>, unit: &str| value.map_or("Sin datos".to_owned(), |v| format!("{}{unit}", short(v)));
+        |value: Option<f64>, unit: &str| value.map_or(t!("Sin datos").to_owned(), |v| format!("{}{unit}", short(v)));
     let table = weeks
         .iter()
         .map(|w| {
@@ -253,19 +254,19 @@ fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
         view! { <Bars title unit top values start /> }
     };
     Some(view! {
-        <section class="stack" aria-label="Últimas 12 semanas">
+        <section class="stack" aria-label=t!("Últimas 12 semanas")>
             <div class="charts">
-                {chart("Ovitrampas con huevos", " %", Some(100.0), Counted::positivity)}
-                {chart("Promedio de huevos en ellas", "", None, Counted::density)}
+                {chart(t!("Ovitrampas con huevos"), " %", Some(100.0), Counted::positivity)}
+                {chart(t!("Promedio de huevos en ellas"), "", None, Counted::density)}
             </div>
             <details>
-                <summary>"Ver las 12 semanas en una tabla"</summary>
+                <summary>{t!("Ver las 12 semanas en una tabla")}</summary>
                 <table>
                     <thead>
                         <tr>
-                            <th scope="col">"Semana"</th>
-                            <th scope="col">"Ovitrampas con huevos"</th>
-                            <th scope="col">"Promedio de huevos en ellas"</th>
+                            <th scope="col">{t!("Semana")}</th>
+                            <th scope="col">{t!("Ovitrampas con huevos")}</th>
+                            <th scope="col">{t!("Promedio de huevos en ellas")}</th>
                         </tr>
                     </thead>
                     <tbody>{table}</tbody>
@@ -291,7 +292,7 @@ pub fn Bars(
     let bars = values
         .into_iter()
         .map(|(week_start, value)| {
-            let text = value.map_or("Sin datos".to_owned(), |v| match unit {
+            let text = value.map_or(t!("Sin datos").to_owned(), |v| match unit {
                 "" if v >= 1000.0 => number(v as usize),
                 "" => short(v),
                 _ => format!("{} {}", decimals(v, if v < 1.0 { 2 } else { 1 }), unit.trim()),
@@ -319,7 +320,7 @@ pub fn Bars(
         .collect_view();
     view! {
         <figure class="chart">
-            <figcaption>{title}<span class="soft">{if by_month { " por mes" } else { " por semana" }}</span></figcaption>
+            <figcaption>{title}<span class="soft">{if by_month { t!(" por mes") } else { t!(" por semana") }}</span></figcaption>
             <div class="bars">{bars}</div>
         </figure>
     }
@@ -336,27 +337,27 @@ fn Download(close: Callback<()>) -> impl IntoView {
         let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
         let is_valid = first <= last && last - first <= time::Duration::days(366);
         let center = work.center().filter(|_| is_valid)?;
-        Some(format!("/api/results.csv?center_id={center}&from={first}&to={last}"))
+        Some(format!("/api/results.csv?center_id={center}&from={first}&to={last}&language={}", language().as_str()))
     };
     view! {
-        <Panel title="Descargar resultados" close>
+        <Panel title=t!("Descargar resultados") close>
             <div class="stack">
                 <div class="pair">
                     <div class="field">
-                        <label for="from">"Desde"</label>
+                        <label for="from">{t!("Desde")}</label>
                         <input id="from" type="date" bind:value=from />
                     </div>
                     <div class="field">
-                        <label for="to">"Hasta"</label>
+                        <label for="to">{t!("Hasta")}</label>
                         <input id="to" type="date" bind:value=to />
                     </div>
                 </div>
                 {move || match link() {
                     Some(link) => {
-                        view! { <a class="primary" href=link download="resultados.csv" rel="external">"Descargar para Excel"</a> }
+                        view! { <a class="primary" href=link download=t!("resultados.csv") rel="external">{t!("Descargar para Excel")}</a> }
                             .into_any()
                     }
-                    None => view! { <p class="message">"Elige un periodo de hasta un año."</p> }.into_any(),
+                    None => view! { <p class="message">{t!("Elige un periodo de hasta un año.")}</p> }.into_any(),
                 }}
             </div>
         </Panel>

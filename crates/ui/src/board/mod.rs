@@ -10,6 +10,7 @@ use leptos_router::components::A;
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::{tell, tell_with_undo},
@@ -63,26 +64,26 @@ struct Desk {
 }
 
 fn points(value: i32) -> String {
-    count(usize::try_from(value).unwrap_or(0), "punto", "puntos")
+    count(usize::try_from(value).unwrap_or(0), t!("punto"), t!("puntos"))
 }
 
 fn quadrant(code: Option<&str>) -> String {
-    code.map_or_else(|| "Sin cuadrante".to_owned(), str::to_owned)
+    code.map_or_else(|| t!("Sin cuadrante").to_owned(), str::to_owned)
 }
 
 fn work_name(work: Work) -> &'static str {
     match work {
-        Work::Visit => "Visitas",
-        Work::Release => "Liberaciones",
+        Work::Visit => t!("Visitas"),
+        Work::Release => t!("Liberaciones"),
     }
 }
 
 fn absence_name(kind: AbsenceKind) -> &'static str {
     match kind {
-        AbsenceKind::Rest => "Descanso",
-        AbsenceKind::Vacation => "Vacaciones",
-        AbsenceKind::Sick => "Incapacidad",
-        AbsenceKind::Other => "Ausencia",
+        AbsenceKind::Rest => t!("Descanso"),
+        AbsenceKind::Vacation => t!("Vacaciones"),
+        AbsenceKind::Sick => t!("Incapacidad"),
+        AbsenceKind::Other => t!("Ausencia"),
     }
 }
 
@@ -149,10 +150,9 @@ impl Desk {
             match api::post::<Moved>("/api/board/moves", &job.body).await {
                 Ok(Moved { skipped: 0, .. }) => tell_with_undo(job.told, move || self.undo(id)),
                 Ok(Moved { skipped, .. }) => {
-                    let skipped = count(usize::try_from(skipped).unwrap_or(0), "punto ya tenía", "puntos ya tenían");
-                    tell_with_undo(format!("{} {skipped} algo ese día y no se movieron.", job.told), move || {
-                        self.undo(id)
-                    });
+                    let skipped =
+                        count(usize::try_from(skipped).unwrap_or(0), t!("punto ya tenía"), t!("puntos ya tenían"));
+                    tell_with_undo(t!("{} {skipped} algo ese día y no se movieron.", job.told), move || self.undo(id));
                 }
                 Err(failure) => {
                     // What came after counted on this one.
@@ -169,7 +169,7 @@ impl Desk {
     fn undo(self, id: Uuid) {
         spawn_local(async move {
             match api::post::<()>(&format!("/api/board/changes/{id}/undo"), &()).await {
-                Ok(()) => tell("Todo quedó como estaba"),
+                Ok(()) => tell(t!("Todo quedó como estaba")),
                 Err(failure) => tell(failure.text()),
             }
             self.asked.reload();
@@ -218,10 +218,10 @@ impl Desk {
         }
         let code = self.code(source);
         let told = match to {
-            None => format!("{code} quedó sin asignar."),
+            None => t!("{code} quedó sin asignar."),
             Some(slot) => {
                 let name = self.board.with_untracked(|b| b.as_ref()?.person(slot.person_id).map(|p| p.name.clone()));
-                format!("{code} quedó con {}, {}.", name.unwrap_or_default(), dates::day(slot.due_on))
+                t!("{code} quedó con {}, {}.", name.unwrap_or_default(), dates::day(slot.due_on))
             }
         };
         self.send(vec![step], told);
@@ -285,8 +285,8 @@ pub fn Assignments() -> impl IntoView {
             None => view! { <Skeleton shape=Shape::Board /> }.into_any(),
             Some(board) if board.people.is_empty() => view! {
                 <p>
-                    "Este centro no tiene personal de campo. " {work.is_admin()
-                        .then(|| view! { <A href="/personas">"Invitar a alguien"</A> })}
+                    {t!("Este centro no tiene personal de campo. ")} {work.is_admin()
+                        .then(|| view! { <A href="/personas">{t!("Invitar a alguien")}</A> })}
                 </p>
             }
             .into_any(),
@@ -303,22 +303,22 @@ pub fn Assignments() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Asignación"</h1>
+            <h1>{t!("Asignación")}</h1>
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         <div class="toolbar">
-            <div class="segments" role="group" aria-label="Qué trabajo">
-                {only("Todo", None)} {only("Visitas", Some(Work::Visit))} {only("Liberaciones", Some(Work::Release))}
+            <div class="segments" role="group" aria-label=t!("Qué trabajo")>
+                {only(t!("Todo"), None)} {only(t!("Visitas"), Some(Work::Visit))} {only(t!("Liberaciones"), Some(Work::Release))}
             </div>
-            <div class="segments" role="group" aria-label="Cómo verlo">{look("Por persona", false)} {look("Por día", true)}</div>
-            <input type="search" aria-label="Buscar cuadrante" placeholder="Buscar cuadrante" bind:value=desk.search />
+            <div class="segments" role="group" aria-label=t!("Cómo verlo")>{look(t!("Por persona"), false)} {look(t!("Por día"), true)}</div>
+            <input type="search" aria-label=t!("Buscar cuadrante") placeholder=t!("Buscar cuadrante") bind:value=desk.search />
             <div class="end">
-                <button class="quiet" on:click=show(Open::Changes)>"Cambios"</button>
+                <button class="quiet" on:click=show(Open::Changes)>{t!("Cambios")}</button>
                 <Show when=move || has_previous() && !is_over()>
-                    <button class="secondary" on:click=show(Open::Repeat)>"Repetir semana"</button>
+                    <button class="secondary" on:click=show(Open::Repeat)>{t!("Repetir semana")}</button>
                 </Show>
                 <Show when=move || has_free() && !is_over()>
-                    <button class="primary" on:click=show(Open::Share)>"Repartir"</button>
+                    <button class="primary" on:click=show(Open::Share)>{t!("Repartir")}</button>
                 </Show>
             </div>
         </div>
@@ -326,12 +326,12 @@ pub fn Assignments() -> impl IntoView {
             {move || Some(desk.message.get()).filter(|text| !text.is_empty()).map(|text| view! { <p class="message">{text}</p> })}
         </div>
         <Show when=move || desk.board.with(Option::is_some) && is_over()>
-            <p class="soft">"Esta semana ya pasó. Aquí ves cómo quedó."</p>
+            <p class="soft">{t!("Esta semana ya pasó. Aquí ves cómo quedó.")}</p>
         </Show>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
                 return view! {
-                    <NextStep text="Para asignar trabajo primero agrega un centro." href="/centros" link="Ir a Centros" />
+                    <NextStep text=t!("Para asignar trabajo primero agrega un centro.") href="/centros" link=t!("Ir a Centros") />
                 }
                 .into_any();
             }
@@ -382,10 +382,10 @@ fn nobody(desk: Desk, board: &Board) -> impl IntoView + use<> {
                 let notes = view! {
                     {(free.missed > 0)
                         .then(|| {
-                            let text = if free.missed == 1 { "quedó sin hacer" } else { "quedaron sin hacer" };
+                            let text = if free.missed == 1 { t!("quedó sin hacer") } else { t!("quedaron sin hacer") };
                             view! { <span class="badge warn">{format!("{} {text}", points(free.missed))}</span> }
                         })}
-                    {last.map(|(_, name)| view! { <span class="soft">{format!("Antes: {name}")}</span> })}
+                    {last.map(|(_, name)| view! { <span class="soft">{t!("Antes: {name}")}</span> })}
                 };
                 card(desk, free.source(), free.code.as_deref(), points(free.points), can_drag, notes.into_any())
             })
@@ -400,11 +400,11 @@ fn nobody(desk: Desk, board: &Board) -> impl IntoView + use<> {
             on:drop=leave
         >
             <header>
-                <h2 id="lane-nobody">"Sin asignar"</h2>
+                <h2 id="lane-nobody">{t!("Sin asignar")}</h2>
                 <span class="soft">{total}</span>
             </header>
             <ul>{cards}</ul>
-            {is_empty.then(|| view! { <p class="soft">"Todo tiene a alguien esta semana."</p> })}
+            {is_empty.then(|| view! { <p class="soft">{t!("Todo tiene a alguien esta semana.")}</p> })}
         </section>
     }
 }
@@ -422,15 +422,15 @@ fn lane(desk: Desk, board: &Board, person: &Member) -> impl IntoView + use<> {
     let notes = view! {
         {(over_days > 0)
             .then(|| {
-                let text = format!("{} arriba de la meta", count(over_days, "día", "días"));
+                let text = t!("{} arriba de la meta", count(over_days, t!("día"), t!("días")));
                 view! { <span class="badge warn"><Icon path=ALERT />{text}</span> }
             })}
         {(stranded > 0)
             .then(|| {
-                let text = format!("{} por reasignar", points(stranded));
+                let text = t!("{} por reasignar", points(stranded));
                 view! { <span class="badge bad"><Icon path=ALERT />{text}</span> }
             })}
-        {(!person.is_active).then(|| view! { <span class="badge">"Ya no está en el centro"</span> })}
+        {(!person.is_active).then(|| view! { <span class="badge">{t!("Ya no está en el centro")}</span> })}
     };
     let days = board.days().map(|day| slot_view(desk, board, slot(day))).collect_view();
     let (enter, leave) = drops(desk, Over::Person(id));
@@ -445,7 +445,7 @@ fn lane(desk: Desk, board: &Board, person: &Member) -> impl IntoView + use<> {
         >
             <header>
                 <h2 id=title.clone()>
-                    <button data-tip="Descansos y pendientes" on:click=move |_| desk.open.set(Some(Open::Person(id)))>
+                    <button data-tip=t!("Descansos y pendientes") on:click=move |_| desk.open.set(Some(Open::Person(id)))>
                         {person.name.clone()}
                     </button>
                 </h2>
@@ -476,16 +476,16 @@ fn slot_view(desk: Desk, board: &Board, slot: Slot) -> impl IntoView + use<> {
                     {group
                         .quantity
                         .map(|n| {
-                            let each = count(usize::try_from(n).unwrap_or(0), "cápsula", "cápsulas");
-                            view! { <span class="soft">{format!("{each} en cada uno")}</span> }
+                            let each = count(usize::try_from(n).unwrap_or(0), t!("cápsula"), t!("cápsulas"));
+                            view! { <span class="soft">{t!("{each} en cada uno")}</span> }
                         })}
                     {match (left, group.done) {
-                        (0, _) => Some(view! { <span class="badge good">"Terminado"</span> }.into_any()),
+                        (0, _) => Some(view! { <span class="badge good">{t!("Terminado")}</span> }.into_any()),
                         _ if is_past => {
-                            Some(view! { <span class="badge warn">{format!("Faltaron {left}")}</span> }.into_any())
+                            Some(view! { <span class="badge warn">{t!("Faltaron {left}")}</span> }.into_any())
                         }
                         (_, 0) => None,
-                        (_, done) => Some(view! { <span class="soft">{format!("{done} de {}", group.points)}</span> }.into_any()),
+                        (_, done) => Some(view! { <span class="soft">{t!("{done} de {}", group.points)}</span> }.into_any()),
                     }}
                 };
                 card(desk, group.source, group.code.as_deref(), points(group.points), left > 0, notes.into_any())
@@ -511,7 +511,7 @@ fn slot_view(desk: Desk, board: &Board, slot: Slot) -> impl IntoView + use<> {
                 {match away {
                     Some(text) => view! { <span class="soft">{text}</span> }.into_any(),
                     None => {
-                        let text = if load > 0 { format!("{load} de {goal}") } else { "Libre".to_owned() };
+                        let text = if load > 0 { t!("{load} de {goal}") } else { t!("Libre").to_owned() };
                         view! { <span class="soft">{text}</span> }.into_any()
                     }
                 }}

@@ -3,6 +3,7 @@
 use aedes_domain::{
     access::Role,
     inventory::Unit,
+    region::Language,
     text,
     traps::{
         Counting, EmptyPoint, End, LabelKind, PaddleRow, Paddles, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps,
@@ -269,6 +270,9 @@ struct Period {
     center_id: Uuid,
     from: Date,
     to: Date,
+    /// Of the words in the file.
+    #[serde(default)]
+    language: Language,
 }
 
 /// Placed in these days, and all the ones still waiting.
@@ -303,35 +307,36 @@ async fn paddles(State(app): State<App>, member: Member, Query(period): Query<Pe
     Ok(Json(Paddles { rows, is_cut }))
 }
 
-/// A file for people, so its words are in Spanish.
+/// A file for people, so its words are in the language on screen.
 async fn export(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+    let say = |es, en| period.language.pick(es, en);
     let rows = read(&app, &member, &period, MAX_ROWS).await?;
     let now = OffsetDateTime::now_utc();
     let failed = |_| ApiError::Internal("csv");
     let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
     let header = [
-        "Papeleta",
-        "Punto",
-        "Nombre",
-        "Ovitrampa",
-        "Puesta (UTC)",
-        "Puesta por",
-        "Terminó (UTC)",
-        "Cómo terminó",
-        "Días",
-        "Bolsa",
-        "Huevos",
+        say("Papeleta", "Paddle"),
+        say("Punto", "Point"),
+        say("Nombre", "Name"),
+        say("Ovitrampa", "Ovitrap"),
+        say("Puesta (UTC)", "Placed (UTC)"),
+        say("Puesta por", "Placed by"),
+        say("Terminó (UTC)", "Ended (UTC)"),
+        say("Cómo terminó", "How it ended"),
+        say("Días", "Days"),
+        say("Bolsa", "Bag"),
+        say("Huevos", "Eggs"),
     ];
     file.write_record(header).map_err(failed)?;
     let time = |at: OffsetDateTime| format!("{} {:02}:{:02}", at.date(), at.hour(), at.minute());
     for row in rows {
         let ended = match row.ended_by {
-            None => "En el punto",
-            Some(End::Collected) => "Recolectada",
-            Some(End::Damaged) => "Ovitrampa dañada",
-            Some(End::Lost) => "Ovitrampa perdida",
-            Some(End::Removed) => "Ovitrampa retirada",
-            Some(End::Replaced | End::Moved) => "Ovitrampa cambiada",
+            None => say("En el punto", "At the point"),
+            Some(End::Collected) => say("Recolectada", "Collected"),
+            Some(End::Damaged) => say("Ovitrampa dañada", "Ovitrap damaged"),
+            Some(End::Lost) => say("Ovitrampa perdida", "Ovitrap missing"),
+            Some(End::Removed) => say("Ovitrampa retirada", "Ovitrap removed"),
+            Some(End::Replaced | End::Moved) => say("Ovitrampa cambiada", "Ovitrap changed"),
         };
         let days = row.days(now).to_string();
         file.write_record([
@@ -356,7 +361,10 @@ async fn export(State(app): State<App>, member: Member, Query(period): Query<Per
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"papeletas.csv\""),
+            (
+                header::CONTENT_DISPOSITION,
+                say("attachment; filename=\"papeletas.csv\"", "attachment; filename=\"paddles.csv\""),
+            ),
         ],
         file,
     ))

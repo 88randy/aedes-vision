@@ -4,6 +4,7 @@ use aedes_domain::{
 };
 use leptos::prelude::*;
 
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -20,12 +21,12 @@ pub fn Centers() -> impl IntoView {
     let close = Callback::new(move |()| open.set(None));
     view! {
         <header class="title">
-            <h1>"Centros"</h1>
-            <button class="primary" on:click=move |_| open.set(Some(None))>"Agregar centro"</button>
+            <h1>{t!("Centros")}</h1>
+            <button class="primary" on:click=move |_| open.set(Some(None))>{t!("Agregar centro")}</button>
         </header>
         {work.centers.show(move |centers| {
             if centers.is_empty() {
-                return view! { <p>"Agrega el primer centro para empezar."</p> }.into_any();
+                return view! { <p>{t!("Agrega el primer centro para empezar.")}</p> }.into_any();
             }
             let rows = centers
                 .into_iter()
@@ -36,7 +37,7 @@ pub fn Centers() -> impl IntoView {
                             <button class="row" on:click=move |_| open.set(Some(Some(edit.clone())))>
                                 <span>{center.name}</span>
                                 <span class="end">
-                                    {(!center.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
+                                    {(!center.is_active).then(|| view! { <span class="badge">{t!("Inactivo")}</span> })}
                                     <span class="code soft">{center.code}</span>
                                 </span>
                             </button>
@@ -85,24 +86,24 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
         sending.run(request, move |()| {
             work.centers.reload();
             close.run(());
-            tell(if is_new { "Centro agregado" } else { "Cambios guardados" });
+            tell(if is_new { t!("Centro agregado") } else { t!("Cambios guardados") });
         });
     };
     view! {
-        <Panel title=if is_new { "Agregar centro" } else { "Centro" } close>
-            <Form sending action=if is_new { "Agregar centro" } else { "Guardar cambios" } submit>
-                <TextField label="Nombre" value=name />
-                <TextField label="Clave" value=code disabled=!is_new />
+        <Panel title=if is_new { t!("Agregar centro") } else { t!("Centro") } close>
+            <Form sending action=if is_new { t!("Agregar centro") } else { t!("Guardar cambios") } submit>
+                <TextField label=t!("Nombre") value=name />
+                <TextField label=t!("Clave") value=code disabled=!is_new />
                 <details class="more" open=!is_new>
-                    <summary>"Lo propio de este centro"</summary>
+                    <summary>{t!("Lo propio de este centro")}</summary>
                     <div class="stack">
                         <div class="field">
-                            <label for="center-zone">"Zona horaria"</label>
+                            <label for="center-zone">{t!("Zona horaria")}</label>
                             <select id="center-zone" on:change=move |e| zone.set(event_target_value(&e))>
                                 <option value="" selected=move || zone.with(String::is_empty)>
                                     {move || {
                                         let own = region.get().map(|r| format!(": {}", zone_name(&r.time_zone)));
-                                        format!("La de la organización{}", own.unwrap_or_default())
+                                        t!("La de la organización{}", own.unwrap_or_default())
                                     }}
                                 </option>
                                 <ZoneOptions
@@ -112,11 +113,11 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                             </select>
                         </div>
                         <div class="hinted">
-                            <TextField label="Puntos por persona al día" value=goal kind="number" optional=true />
-                        <span class="soft">"Si lo dejas vacío, usa la meta de Ajustes."</span>
+                            <TextField label=t!("Puntos por persona al día") value=goal kind="number" optional=true />
+                        <span class="soft">{t!("Si lo dejas vacío, usa la meta de Ajustes.")}</span>
                         </div>
                         <Check
-                            label="Trabaja otros días que la organización"
+                            label=t!("Trabaja otros días que la organización")
                             checked=has_own_days
                             change=Callback::new(move |v| has_own_days.set(v))
                         />
@@ -125,7 +126,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                     </div>
                 </details>
                 {(!is_new)
-                    .then(|| view! { <Check label="Activo" checked=active change=Callback::new(move |v| active.set(v)) /> })}
+                    .then(|| view! { <Check label=t!("Activo") checked=active change=Callback::new(move |v| active.set(v)) /> })}
             </Form>
         </Panel>
     }

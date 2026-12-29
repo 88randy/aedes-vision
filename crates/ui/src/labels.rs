@@ -3,6 +3,7 @@
 use aedes_domain::{field::NewLabels, traps::LabelKind};
 use leptos::prelude::*;
 
+use crate::words::t;
 use crate::{
     api,
     parts::{CenterChoice, Form, Sending, TextField, matches, work},
@@ -10,11 +11,13 @@ use crate::{
     qr::Qr,
 };
 
-const MADE: [(LabelKind, &str, &str); 3] = [
-    (LabelKind::Trap, "Ovitrampas", "Cuántas ovitrampas"),
-    (LabelKind::Paddle, "Papeletas", "Cuántas papeletas"),
-    (LabelKind::Bag, "Bolsas", "Cuántas bolsas"),
-];
+fn kinds() -> [(LabelKind, &'static str, &'static str); 3] {
+    [
+        (LabelKind::Trap, t!("Ovitrampas"), t!("Cuántas ovitrampas")),
+        (LabelKind::Paddle, t!("Papeletas"), t!("Cuántas papeletas")),
+        (LabelKind::Bag, t!("Bolsas"), t!("Cuántas bolsas")),
+    ]
+}
 
 #[component]
 pub fn Labels() -> impl IntoView {
@@ -29,13 +32,13 @@ pub fn Labels() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Etiquetas"</h1>
+            <h1>{t!("Etiquetas")}</h1>
             <div class="actions no-print"><Show when=move || made.get().is_none()><CenterChoice /></Show></div>
         </header>
-        <div class="chips no-print" role="group" aria-label="Para qué">
-            {choice(None, "Puntos")} {MADE.map(|(kind, text, _)| choice(Some(kind), text))}
+        <div class="chips no-print" role="group" aria-label=t!("Para qué")>
+            {choice(None, t!("Puntos"))} {kinds().map(|(kind, text, _)| choice(Some(kind), text))}
         </div>
-        {move || match MADE.into_iter().find(|(kind, ..)| Some(*kind) == made.get()) {
+        {move || match kinds().into_iter().find(|(kind, ..)| Some(*kind) == made.get()) {
             Some((kind, _, question)) => view! { <NewCodes kind question /> }.into_any(),
             None => view! { <OfPoints /> }.into_any(),
         }}
@@ -64,8 +67,8 @@ fn OfPoints() -> impl IntoView {
                 <input
                     class="no-print"
                     type="search"
-                    aria-label="Buscar punto"
-                    placeholder="Buscar por código o nombre"
+                    aria-label=t!("Buscar punto")
+                    placeholder=t!("Buscar por código o nombre")
                     bind:value=search
                 />
                 {sheet}
@@ -88,7 +91,7 @@ fn NewCodes(kind: LabelKind, question: &'static str) -> impl IntoView {
         if codes.is_empty() {
             return view! {
                 <div class="narrow">
-                    <Form sending action="Crear etiquetas" submit>
+                    <Form sending action=t!("Crear etiquetas") submit>
                         <TextField label=question value=count kind="number" />
                     </Form>
                 </div>
@@ -120,14 +123,14 @@ pub fn Sheet(labels: Vec<Label>) -> impl IntoView {
         .map(|Label { code, name, detail }| {
             view! {
                 <li>
-                    <Qr text=code.clone() label=format!("Código {code}") />
+                    <Qr text=code.clone() label=t!("Código {code}") />
                     <span class="two"><strong class="code">{code}</strong><span>{name}</span><span class="soft">{detail}</span></span>
                 </li>
             }
         })
         .collect_view();
     view! {
-        <div class="no-print"><button class="primary" on:click=print>"Imprimir"</button></div>
+        <div class="no-print"><button class="primary" on:click=print>{t!("Imprimir")}</button></div>
         <ul class="labels">{labels}</ul>
     }
     .into_any()

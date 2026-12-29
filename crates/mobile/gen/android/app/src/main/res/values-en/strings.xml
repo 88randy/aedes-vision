@@ -1,0 +1,4 @@
+<resources>
+    <string name="route_title">Workday open</string>
+    <string name="route_text">Your route is recorded until you end the workday.</string>
+</resources>

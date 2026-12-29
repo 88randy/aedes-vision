@@ -101,6 +101,7 @@ name = "aedes-ui"
 version = "0.1.0"
 dependencies = [
  "aedes-domain",
+ "aedes-words",
  "calamine",
  "console_error_panic_hook",
  "csv",
@@ -118,6 +119,10 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
 ]
+
+[[package]]
+name = "aedes-words"
+version = "0.1.0"
 
 [[package]]
 name = "aho-corasick"

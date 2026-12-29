@@ -4,6 +4,7 @@ use aedes_domain::access::{CodeRequest, Enrollment, LoginRequest, Me, SecondFact
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use serde::Serialize;
 
+use crate::words::{ChooseLanguage, t};
 use crate::{State, api, organization::CreateOrganization, parts::Sending, qr::Qr};
 
 /// Every form here answers with who the person is now.
@@ -40,11 +41,11 @@ pub fn SignIn(state: RwSignal<State>, #[prop(default = "Aedes Vision".to_owned()
             <h1>{title}</h1>
             <form class="stack" on:submit=submit>
                 <div class="field">
-                    <label for="email">"Correo"</label>
+                    <label for="email">{t!("Correo")}</label>
                     <input id="email" type="email" autocomplete="username" required bind:value=email />
                 </div>
                 <div class="field">
-                    <label for="password">"Contraseña"</label>
+                    <label for="password">{t!("Contraseña")}</label>
                     <input
                         id="password"
                         type="password"
@@ -54,8 +55,9 @@ pub fn SignIn(state: RwSignal<State>, #[prop(default = "Aedes Vision".to_owned()
                     />
                 </div>
                 <p class="message" role="alert">{form.message}</p>
-                <button class="primary" disabled=form.busy>"Entrar"</button>
+                <button class="primary" disabled=form.busy>{t!("Entrar")}</button>
             </form>
+            <div class="language"><ChooseLanguage /></div>
         </Entry>
     }
 }
@@ -85,20 +87,20 @@ pub fn SecondStep(
     };
     view! {
         <Entry>
-            <h1>{if enrolling { "Protege tu cuenta" } else { "Escribe tu código" }}</h1>
+            <h1>{if enrolling { t!("Protege tu cuenta") } else { t!("Escribe tu código") }}</h1>
             <Show when=move || enrolling>
-                <p>"Escanea esta imagen con una app de códigos, como Google Authenticator."</p>
+                <p>{t!("Escanea esta imagen con una app de códigos, como Google Authenticator.")}</p>
                 <div class="qr">
-                    {move || enrollment.get().map(|e| view! { <Qr text=e.url label="Código para tu app" /> })}
+                    {move || enrollment.get().map(|e| view! { <Qr text=e.url label=t!("Código para tu app") /> })}
                 </div>
                 <div class="field">
-                    <span class="soft">"Si no puedes escanear, escribe esta clave en la app:"</span>
+                    <span class="soft">{t!("Si no puedes escanear, escribe esta clave en la app:")}</span>
                     <span class="code secret">{move || enrollment.get().map(|e| e.secret)}</span>
                 </div>
             </Show>
             <form class="stack" on:submit=submit>
                 <div class="field">
-                    <label for="code">"Código de 6 dígitos de tu app"</label>
+                    <label for="code">{t!("Código de 6 dígitos de tu app")}</label>
                     <input
                         id="code"
                         inputmode="numeric"
@@ -110,9 +112,9 @@ pub fn SecondStep(
                     />
                 </div>
                 <p class="message" role="alert">{form.message}</p>
-                <button class="primary" disabled=form.busy>"Confirmar código"</button>
+                <button class="primary" disabled=form.busy>{t!("Confirmar código")}</button>
             </form>
-            {back.map(|me| view! { <button class="quiet" on:click=move |_| state.set(State::In(me.clone()))>"Ahora no"</button> })}
+            {back.map(|me| view! { <button class="quiet" on:click=move |_| state.set(State::In(me.clone()))>{t!("Ahora no")}</button> })}
         </Entry>
     }
 }
@@ -139,14 +141,14 @@ pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
         .collect_view();
     view! {
         <Entry>
-            <h1>{if none { "Todavía no tienes una organización" } else { "¿En cuál organización vas a trabajar?" }}</h1>
+            <h1>{if none { t!("Todavía no tienes una organización") } else { t!("¿En cuál organización vas a trabajar?") }}</h1>
             <Show when=move || none && !can_create>
-                <p>"Pide acceso a quien administra la tuya."</p>
+                <p>{t!("Pide acceso a quien administra la tuya.")}</p>
             </Show>
             <ul class="rows">{rows}</ul>
             <p class="message" role="alert">{form.message}</p>
             {can_create
-                .then(|| view! { <button class="secondary" on:click=move |_| creating.set(true)>"Crear organización"</button> })}
+                .then(|| view! { <button class="secondary" on:click=move |_| creating.set(true)>{t!("Crear organización")}</button> })}
             <Show when=move || creating.get()>
                 <CreateOrganization state close=Callback::new(move |()| creating.set(false)) />
             </Show>

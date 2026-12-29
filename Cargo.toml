@@ -6,12 +6,14 @@ members = [
   "crates/mobile",
   "crates/server",
   "crates/ui",
+  "crates/words",
 ]
 default-members = [
   "crates/domain",
   "crates/field",
   "crates/server",
   "crates/ui",
+  "crates/words",
 ]
 
 [workspace.package]

@@ -6,6 +6,7 @@ import type {
   SourceSpecification,
 } from "maplibre-gl";
 import { layers, streets } from "./streets";
+import { say } from "./words";
 
 export type Library = typeof import("maplibre-gl");
 export type Color = (name: string) => string;
@@ -37,11 +38,17 @@ export async function open(
       pitchWithRotate: false,
       ...home(host),
       locale: {
-        "Map.Title": "Mapa",
-        "GeolocateControl.FindMyLocation": "Ir a donde estoy",
-        "GeolocateControl.LocationNotAvailable": "Ubicación no disponible",
-        "NavigationControl.ZoomIn": "Acercar",
-        "NavigationControl.ZoomOut": "Alejar",
+        "Map.Title": say("Mapa", "Map"),
+        "GeolocateControl.FindMyLocation": say(
+          "Ir a donde estoy",
+          "Go to where I am",
+        ),
+        "GeolocateControl.LocationNotAvailable": say(
+          "Ubicación no disponible",
+          "Location not available",
+        ),
+        "NavigationControl.ZoomIn": say("Acercar", "Zoom in"),
+        "NavigationControl.ZoomOut": say("Alejar", "Zoom out"),
       },
       style: {
         version: 8,

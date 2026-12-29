@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
+    region::Language,
     results::{Counted, Reading, ResultRow, TrendWeek, WeekResults},
 };
 use axum::{
@@ -174,10 +175,14 @@ struct Period {
     center_id: Uuid,
     from: Date,
     to: Date,
+    /// Of the words in the file.
+    #[serde(default)]
+    language: Language,
 }
 
-/// A file for people, so its words are in Spanish.
+/// A file for people, so its words are in the language on screen.
 async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+    let say = |es, en| period.language.pick(es, en);
     member.require(READERS)?;
     let valid = (2000..2200).contains(&period.from.year()) && (2000..2200).contains(&period.to.year());
     if !valid || period.to < period.from || period.to - period.from > Duration::days(366) {
@@ -191,21 +196,34 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     tx.commit().await?;
     // The mark at the start tells Excel that accents are UTF-8.
     let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
-    let header =
-        ["Semana", "Año", "Fecha", "Código", "Punto", "Latitud", "Longitud", "Persona", "Bolsa", "Resultado", "Huevos"];
+    let header = [
+        say("Semana", "Week"),
+        say("Año", "Year"),
+        say("Fecha", "Date"),
+        say("Código", "Code"),
+        say("Punto", "Point"),
+        say("Latitud", "Latitude"),
+        say("Longitud", "Longitude"),
+        say("Persona", "Person"),
+        say("Bolsa", "Bag"),
+        say("Resultado", "Result"),
+        say("Huevos", "Eggs"),
+    ];
     file.write_record(header).map_err(|_| ApiError::Internal("csv"))?;
     for row in rows {
         let week = first_day.week(row.on);
         let (reading, eggs) = match row.reading {
-            Reading::Planned => ("Por visitar", None),
-            Reading::Missed => ("Sin visitar", None),
-            Reading::Closed => ("Casa cerrada", None),
-            Reading::Damaged => ("Ovitrampa dañada", None),
-            Reading::Lost => ("Ovitrampa perdida", None),
-            Reading::Installed => ("Ovitrampa instalada", None),
-            Reading::Removed => ("Ovitrampa retirada", None),
-            Reading::Uncounted => ("Sin contar", None),
-            Reading::Counted { eggs } => (if eggs > 0 { "Con huevos" } else { "Sin huevos" }, Some(eggs)),
+            Reading::Planned => (say("Por visitar", "To visit"), None),
+            Reading::Missed => (say("Sin visitar", "Not visited"), None),
+            Reading::Closed => (say("Casa cerrada", "House closed"), None),
+            Reading::Damaged => (say("Ovitrampa dañada", "Ovitrap damaged"), None),
+            Reading::Lost => (say("Ovitrampa perdida", "Ovitrap missing"), None),
+            Reading::Installed => (say("Ovitrampa instalada", "Ovitrap installed"), None),
+            Reading::Removed => (say("Ovitrampa retirada", "Ovitrap removed"), None),
+            Reading::Uncounted => (say("Sin contar", "Not counted"), None),
+            Reading::Counted { eggs } => {
+                (if eggs > 0 { say("Con huevos", "With eggs") } else { say("Sin huevos", "No eggs") }, Some(eggs))
+            }
         };
         file.write_record([
             week.number.to_string(),
@@ -226,7 +244,10 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"resultados.csv\""),
+            (
+                header::CONTENT_DISPOSITION,
+                say("attachment; filename=\"resultados.csv\"", "attachment; filename=\"results.csv\""),
+            ),
         ],
         file,
     ))

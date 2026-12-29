@@ -9,6 +9,7 @@ use leptos_router::components::A;
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -96,13 +97,13 @@ pub fn Visits() -> impl IntoView {
             {move || visits.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
             <PointMap marks pick />
             <div class="filters">
-                <input type="search" aria-label="Buscar punto" placeholder="Buscar por código o nombre" bind:value=search />
+                <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") bind:value=search />
                 <Show when=move || visits.value().is_some()>
-                    <Check label="Solo sin visita" checked=only_free change=Callback::new(move |v| only_free.set(v)) />
+                    <Check label=t!("Solo sin visita") checked=only_free change=Callback::new(move |v| only_free.set(v)) />
                 </Show>
             </div>
             <div class="rows">
-                <div class="row"><Check label="Elegir todos" checked=all change=toggle_all /></div>
+                <div class="row"><Check label=t!("Elegir todos") checked=all change=toggle_all /></div>
                 <ul>
                     <For each=move || shown.get().into_iter().take(SHOWN) key=|p| p.id let:point>
                         <PointRow point selected toggle by_point visits />
@@ -117,12 +118,12 @@ pub fn Visits() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Visitas"</h1>
+            <h1>{t!("Visitas")}</h1>
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para planear visitas primero agrega un centro." href="/centros" link="Ir a Centros" /> }
+                return view! { <NextStep text=t!("Para planear visitas primero agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }
                     .into_any();
             }
             points
@@ -130,7 +131,7 @@ pub fn Visits() -> impl IntoView {
                     if list.iter().any(|p| p.is_active) {
                         plan().into_any()
                     } else {
-                        view! { <NextStep text="Este centro todavía no tiene puntos." href="/puntos" link="Ir a Puntos" /> }
+                        view! { <NextStep text=t!("Este centro todavía no tiene puntos.") href="/puntos" link=t!("Ir a Puntos") /> }
                             .into_any()
                     }
                 })
@@ -158,7 +159,7 @@ fn PointRow(
         let request = async move { api::post::<()>(&format!("/api/assignments/{visit}/cancel"), &()).await };
         sending.run(request, move |()| {
             visits.reload();
-            tell("Visita cancelada");
+            tell(t!("Visita cancelada"));
         });
     };
     let assigned = move || {
@@ -166,18 +167,18 @@ fn PointRow(
         visits.value()?;
         let list = by_point.get().get(&id).cloned().unwrap_or_default();
         if list.is_empty() {
-            return Some(view! { <span class="soft">"Sin visita"</span> }.into_any());
+            return Some(view! { <span class="soft">{t!("Sin visita")}</span> }.into_any());
         }
         let list = list
             .into_iter()
             .map(|visit| {
                 let text = format!("{}, {}", visit.person_name, dates::day(visit.due_on));
-                let label = format!("Quitar visita de {text}");
+                let label = t!("Quitar visita de {text}");
                 view! {
                     <span class="visit">
                         {text}
                         <button class="quiet" aria-label=label disabled=sending.busy on:click=move |_| cancel(visit.id)>
-                            "Quitar"
+                            {t!("Quitar")}
                         </button>
                     </span>
                 }
@@ -220,7 +221,7 @@ pub fn Assign(
     let date = RwSignal::new(start.get_untracked().max(today).to_string());
     let weeks = RwSignal::new(1_u8);
     let quantity = RwSignal::new(String::new());
-    let (one, many) = if releases { ("liberación", "liberaciones") } else { ("visita", "visitas") };
+    let (one, many) = if releases { (t!("liberación"), t!("liberaciones")) } else { (t!("visita"), t!("visitas")) };
     let notice = RwSignal::new(String::new());
 
     let submit = move |event: leptos::ev::SubmitEvent| {
@@ -248,23 +249,23 @@ pub fn Assign(
             if result.skipped == 0 {
                 selected.set(HashSet::new());
             } else {
-                notice.set(format!(
+                notice.set(t!(
                     "Se asignaron {}. {} ya tenían {one} ese día y quedaron igual.",
                     count(result.created, one, many),
-                    count(result.skipped, "punto", "puntos"),
+                    count(result.skipped, t!("punto"), t!("puntos")),
                 ));
             }
         });
     };
     let nobody = move || people.value().is_some_and(|list| list.is_empty());
     let repeat = (2..=MAX_WEEKS)
-        .map(|n| view! { <option value=n.to_string()>{format!("Cada semana, {n} semanas")}</option> })
+        .map(|n| view! { <option value=n.to_string()>{t!("Cada semana, {n} semanas")}</option> })
         .collect_view();
     view! {
         <form class="assign" on:submit=submit>
-            <strong aria-live="polite">{move || count(selected.get().len(), "punto elegido", "puntos elegidos")}</strong>
-            <select aria-label="Persona" required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
-                <option value="">"Elige a la persona"</option>
+            <strong aria-live="polite">{move || count(selected.get().len(), t!("punto elegido"), t!("puntos elegidos"))}</strong>
+            <select aria-label=t!("Persona") required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
+                <option value="">{t!("Elige a la persona")}</option>
                 {move || {
                     people
                         .value()
@@ -274,9 +275,9 @@ pub fn Assign(
                         .collect_view()
                 }}
             </select>
-            <input type="date" aria-label="Fecha" required min=today.to_string() bind:value=date />
-            <select aria-label="Repetir" on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(1))>
-                <option value="1">"Solo ese día"</option>
+            <input type="date" aria-label=t!("Fecha") required min=today.to_string() bind:value=date />
+            <select aria-label=t!("Repetir") on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(1))>
+                <option value="1">{t!("Solo ese día")}</option>
                 {repeat}
             </select>
             {releases
@@ -287,15 +288,15 @@ pub fn Assign(
                             min="1"
                             max=MAX_RELEASE.to_string()
                             required
-                            aria-label="Cápsulas por punto"
-                            placeholder="Cápsulas por punto"
+                            aria-label=t!("Cápsulas por punto")
+                            placeholder=t!("Cápsulas por punto")
                             bind:value=quantity
                         />
                     }
                 })}
-            <button class="primary" disabled=sending.busy>{format!("Asignar {many}")}</button>
+            <button class="primary" disabled=sending.busy>{t!("Asignar {many}")}</button>
             <Show when=nobody>
-                <p>"Este centro no tiene personal de campo. Invita a alguien desde Personas."</p>
+                <p>{t!("Este centro no tiene personal de campo. Invita a alguien desde Personas.")}</p>
             </Show>
             <p class="problem" role="alert">{sending.message}</p>
             <p role="status">{notice}</p>

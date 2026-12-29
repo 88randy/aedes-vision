@@ -1,5 +1,6 @@
 //! What the application answers after an action, and the names of the buttons that only have an icon.
 
+use crate::words::t;
 use std::{cell::Cell, sync::Arc, time::Duration};
 
 use leptos::{ev, html, leptos_dom::helpers::TimeoutHandle, prelude::*};
@@ -73,7 +74,7 @@ pub fn Feedback() -> impl IntoView {
                                     quiet();
                                     undo();
                                 };
-                                view! { <button class="quiet" on:click=press>"Deshacer"</button> }
+                                view! { <button class="quiet" on:click=press>{t!("Deshacer")}</button> }
                             });
                         view! { <p><crate::parts::Icon path=DONE /><span>{text}</span>{undo}</p> }
                     })

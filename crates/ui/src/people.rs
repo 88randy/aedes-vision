@@ -6,21 +6,24 @@ use leptos::{prelude::*, task::spawn_local};
 use uuid::Uuid;
 use wasm_bindgen_futures::JsFuture;
 
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
     parts::{Check, Form, Panel, Remote, Sending, TextField, remote, work},
 };
 
-const ROLES: [(Role, &str, &str); 4] = [
-    (Role::Field, "Campo", "Visita los puntos con el teléfono"),
-    (Role::Lab, "Laboratorio", "Recibe bolsas y cuenta huevos"),
-    (Role::Supervisor, "Supervisión", "Asigna visitas y revisa resultados"),
-    (Role::Admin, "Administración", "Administra centros, personas y puntos"),
-];
+fn roles() -> [(Role, &'static str, &'static str); 4] {
+    [
+        (Role::Field, t!("Campo"), t!("Visita los puntos con el teléfono")),
+        (Role::Lab, t!("Laboratorio"), t!("Recibe bolsas y cuenta huevos")),
+        (Role::Supervisor, t!("Supervisión"), t!("Asigna visitas y revisa resultados")),
+        (Role::Admin, t!("Administración"), t!("Administra centros, personas y puntos")),
+    ]
+}
 
 pub fn role_name(role: Role) -> &'static str {
-    ROLES.iter().find(|(r, ..)| *r == role).map_or("", |(_, name, _)| name)
+    roles().iter().find(|(r, ..)| *r == role).map_or("", |(_, name, _)| name)
 }
 
 #[derive(Clone)]
@@ -36,10 +39,10 @@ pub fn People() -> impl IntoView {
     let close = Callback::new(move |()| open.set(None));
     view! {
         <header class="title">
-            <h1>"Personas"</h1>
+            <h1>{t!("Personas")}</h1>
             {work()
                 .is_admin()
-                .then(|| view! { <button class="primary" on:click=move |_| open.set(Some(Open::Invite))>"Invitar persona"</button> })}
+                .then(|| view! { <button class="primary" on:click=move |_| open.set(Some(Open::Invite))>{t!("Invitar persona")}</button> })}
         </header>
         {everyone.show(move |everyone| {
             let members = everyone
@@ -53,7 +56,7 @@ pub fn People() -> impl IntoView {
                                     name=person.display_name
                                     email=person.email
                                     role=person.role
-                                    badge=if person.is_active { "" } else { "Sin acceso" }
+                                    badge=if person.is_active { "" } else { t!("Sin acceso") }
                                 />
                             </a>
                         </li>
@@ -72,7 +75,7 @@ pub fn People() -> impl IntoView {
                                     name=invitation.display_name
                                     email=invitation.email
                                     role=invitation.role
-                                    badge="Invitación enviada"
+                                    badge=t!("Invitación enviada")
                                 />
                             </button>
                         </li>
@@ -106,7 +109,7 @@ fn Who(name: String, email: String, role: Role, badge: &'static str) -> impl Int
 #[component]
 fn Access(role: RwSignal<Role>, centers: RwSignal<Vec<Uuid>>) -> impl IntoView {
     let work = work();
-    let roles = ROLES
+    let roles = roles()
         .iter()
         .map(|(value, name, about)| {
             let value = *value;
@@ -136,9 +139,9 @@ fn Access(role: RwSignal<Role>, centers: RwSignal<Vec<Uuid>>) -> impl IntoView {
             .collect_view()
     };
     view! {
-        <fieldset><legend>"Qué hace"</legend>{roles}</fieldset>
+        <fieldset><legend>{t!("Qué hace")}</legend>{roles}</fieldset>
         <Show when=move || !role.get().covers_every_center()>
-            <fieldset><legend>"Dónde trabaja"</legend>{choices}</fieldset>
+            <fieldset><legend>{t!("Dónde trabaja")}</legend>{choices}</fieldset>
         </Show>
     }
 }
@@ -167,16 +170,16 @@ fn Invite(everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
         });
     };
     view! {
-        <Panel title="Invitar persona" close>
+        <Panel title=t!("Invitar persona") close>
             {move || match link.get() {
                 Some(token) => {
-                    let days = "El enlace sirve una vez y vence en 7 días.";
-                    view! { <Link token text=format!("Envía este enlace a {}. {days}", name.get_untracked()) /> }.into_any()
+                    let days = t!("El enlace sirve una vez y vence en 7 días.");
+                    view! { <Link token text=t!("Envía este enlace a {}. {days}", name.get_untracked()) /> }.into_any()
                 }
                 None => view! {
-                    <Form sending action="Crear invitación" submit>
-                        <TextField label="Nombre" value=name />
-                        <TextField label="Correo" value=email kind="email" />
+                    <Form sending action=t!("Crear invitación") submit>
+                        <TextField label=t!("Nombre") value=name />
+                        <TextField label=t!("Correo") value=email kind="email" />
                         <Access role centers />
                     </Form>
                 }
@@ -203,7 +206,7 @@ fn Link(token: String, text: String) -> impl IntoView {
             <p>{text}</p>
             <p class="code secret">{url}</p>
             <button class="primary" on:click=copy>
-                <span aria-live="polite">{move || if copied.get() { "Enlace copiado" } else { "Copiar enlace" }}</span>
+                <span aria-live="polite">{move || if copied.get() { t!("Enlace copiado") } else { t!("Copiar enlace") }}</span>
             </button>
         </div>
     }
@@ -227,7 +230,7 @@ pub fn Edit(person: Person, done: Callback<()>, close: Callback<()>) -> impl Int
         sending.run(request, move |()| {
             done.run(());
             close.run(());
-            tell("Cambios guardados");
+            tell(t!("Cambios guardados"));
         });
     };
     let recover = move |_| {
@@ -236,29 +239,30 @@ pub fn Edit(person: Person, done: Callback<()>, close: Callback<()>) -> impl Int
     };
     let was_active = person.is_active;
     view! {
-        <Panel title=person.display_name.clone() close>
-            {move || match link.get() {
-                Some(token) => {
-                    let text = "Envía este enlace a la persona para que elija una contraseña nueva. \
-                                Sirve una vez y vence en 1 día.";
-                    view! { <Link token text=text.to_owned() /> }.into_any()
-                }
-                None => view! {
-                    <Form sending action="Guardar cambios" submit>
-                        <Access role centers />
-                        <Check label="Tiene acceso" checked=active change=Callback::new(move |v| active.set(v)) />
-                    </Form>
-                    {was_active
-                        .then(|| {
-                            view! {
-                                <button class="quiet" on:click=recover>"Crear enlace para recuperar la cuenta"</button>
-                            }
-                        })}
-                }
-                .into_any(),
-            }}
-        </Panel>
-    }
+            <Panel title=person.display_name.clone() close>
+                {move || match link.get() {
+                    Some(token) => {
+                        let text = t!(
+    "Envía este enlace a la persona para que elija una contraseña nueva. Sirve una vez y vence en 1 día."
+    );
+                        view! { <Link token text=text.to_owned() /> }.into_any()
+                    }
+                    None => view! {
+                        <Form sending action=t!("Guardar cambios") submit>
+                            <Access role centers />
+                            <Check label=t!("Tiene acceso") checked=active change=Callback::new(move |v| active.set(v)) />
+                        </Form>
+                        {was_active
+                            .then(|| {
+                                view! {
+                                    <button class="quiet" on:click=recover>{t!("Crear enlace para recuperar la cuenta")}</button>
+                                }
+                            })}
+                    }
+                    .into_any(),
+                }}
+            </Panel>
+        }
 }
 
 #[component]
@@ -270,13 +274,13 @@ fn Pending(invitation: Invitation, everyone: Remote<Everyone>, close: Callback<(
         sending.run(request, move |()| {
             everyone.reload();
             close.run(());
-            tell("Invitación cancelada");
+            tell(t!("Invitación cancelada"));
         });
     };
     view! {
         <Panel title=invitation.display_name.clone() close>
-            <Form sending action="Cancelar invitación" submit>
-                <p>"Todavía no usa su enlace. Si lo perdió, invita a la misma persona otra vez y recibirás uno nuevo."</p>
+            <Form sending action=t!("Cancelar invitación") submit>
+                <p>{t!("Todavía no usa su enlace. Si lo perdió, invita a la misma persona otra vez y recibirás uno nuevo.")}</p>
             </Form>
         </Panel>
     }

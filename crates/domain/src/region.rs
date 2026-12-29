@@ -7,9 +7,10 @@ use crate::week::WeekStart;
 /// A PNG for the screen and for printed pages.
 pub const MAX_LOGO_BYTES: usize = 512 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
+    #[default]
     Es,
     En,
 }
@@ -26,6 +27,22 @@ impl Language {
 
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|language| language.as_str() == value)
+    }
+
+    /// The words for this language, for the few texts the server writes.
+    pub fn pick(self, es: &'static str, en: &'static str) -> &'static str {
+        match self {
+            Self::Es => es,
+            Self::En => en,
+        }
+    }
+
+    /// What a paper of responsibility says until the organization writes its own words.
+    pub fn loan_terms(self) -> &'static str {
+        self.pick(
+            "Recibo esta moto para mi trabajo. Me comprometo a cuidarla, a usarla solo para el trabajo, a avisar de cualquier daño o falla y a devolverla cuando se me pida.",
+            "I receive this motorcycle for my work. I will take care of it, use it only for work, report any damage or failure, and return it when asked.",
+        )
     }
 
     /// From a tag such as `en-US`, as devices say it.

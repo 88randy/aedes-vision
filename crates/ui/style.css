@@ -4160,3 +4160,13 @@ details.more > summary {
   display: grid;
   gap: 6px;
 }
+
+/* The language, before and after entering */
+
+.language {
+  justify-self: center;
+}
+
+.row .language select {
+  min-height: 40px;
+}

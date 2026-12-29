@@ -16,6 +16,7 @@ use super::{
     pieces::{Choice, Place},
     shared,
 };
+use crate::words::t;
 use crate::{dates, feedback::tell, measures::number, releases::skip_name};
 
 #[component]
@@ -27,15 +28,15 @@ pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl In
     let body = match stop.done {
         Some(done) if !is_wrong => view! {
             <p>{released(&done)}</p>
-            <footer><button class="quiet" on:click=move |_| shared.back()>"Volver"</button></footer>
+            <footer><button class="quiet" on:click=move |_| shared.back()>{t!("Volver")}</button></footer>
         }
         .into_any(),
         None if !working => view! {
-            <p>{format!("Planeadas: {}", capsules(planned))}</p>
+            <p>{t!("Planeadas: {}", capsules(planned))}</p>
             <footer>
                 <Problem />
-                <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>"Iniciar jornada"</button>
-                <button class="quiet" on:click=move |_| shared.back()>"Volver"</button>
+                <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>{t!("Iniciar jornada")}</button>
+                <button class="quiet" on:click=move |_| shared.back()>{t!("Volver")}</button>
             </footer>
         }
         .into_any(),
@@ -86,7 +87,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             call::<()>("save_release", &json!({ "today": dates::today(), "release": release })).await?;
             shared.finish().await;
             let located = location.is_some() || corrects.is_some();
-            tell(if located { "Liberación guardada" } else { "Liberación guardada sin ubicación" });
+            tell(if located { t!("Liberación guardada") } else { t!("Liberación guardada sin ubicación") });
             Ok(())
         });
     };
@@ -94,7 +95,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
         .into_iter()
         .map(|l| {
             let left = number(usize::try_from(l.left).unwrap_or(0));
-            let text = format!("{}, quedan {left}", l.code);
+            let text = t!("{}, quedan {left}", l.code);
             view! { <option value=l.id.to_string() selected=move || lot.get() == Some(l.id)>{text}</option> }
         })
         .collect_view();
@@ -110,20 +111,20 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
     };
     view! {
         {reason.map(|text| view! { <p class="problem">{text}</p> })}
-        <div class="choices" role="group" aria-label="Qué pasó">
-            <Choice text="Liberé las cápsulas" chosen=is(true) choose=set(true) />
-            <Choice text="No pude liberar" chosen=is(false) choose=set(false) />
+        <div class="choices" role="group" aria-label=t!("Qué pasó")>
+            <Choice text=t!("Liberé las cápsulas") chosen=is(true) choose=set(true) />
+            <Choice text=t!("No pude liberar") chosen=is(false) choose=set(false) />
         </div>
         <div class="stack" hidden=move || made.get() != Some(true)>
             {if has_lots {
                 view! {
                     <div class="field">
-                        <label for="quantity">"Cuántas cápsulas"</label>
+                        <label for="quantity">{t!("Cuántas cápsulas")}</label>
                         <input id="quantity" type="number" min="1" bind:value=quantity />
-                        <span class="soft">{format!("Planeadas: {}", capsules(planned))}</span>
+                        <span class="soft">{t!("Planeadas: {}", capsules(planned))}</span>
                     </div>
                     <div class="field">
-                        <label for="lot">"Lote"</label>
+                        <label for="lot">{t!("Lote")}</label>
                         <select id="lot" on:change=move |e| lot.set(event_target_value(&e).parse().ok())>
                             {options}
                         </select>
@@ -131,12 +132,12 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
                 }
                     .into_any()
             } else {
-                view! { <p>"Tu centro no tiene lotes de cápsulas abiertos. Avisa a tu supervisor."</p> }.into_any()
+                view! { <p>{t!("Tu centro no tiene lotes de cápsulas abiertos. Avisa a tu supervisor.")}</p> }.into_any()
             }}
         </div>
         <Show when=move || made.get() == Some(false)>
             <div class="field">
-                <h2 id="why">"¿Por qué?"</h2>
+                <h2 id="why">{t!("¿Por qué?")}</h2>
                 <div class="choices" role="group" aria-labelledby="why">{reasons()}</div>
             </div>
         </Show>
@@ -144,9 +145,9 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
             <Problem />
             <p role="status">{move || place.message()}</p>
             <button class="primary" disabled=move || outcome().is_none() || shared.busy.get() on:click=save>
-                "Guardar liberación"
+                {t!("Guardar liberación")}
             </button>
-            <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
+            <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>{t!("Volver")}</button>
         </footer>
     }
 }

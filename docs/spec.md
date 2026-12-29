@@ -21,6 +21,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 
 - Each organization chooses its country, time zone, units, currency and the day its weeks start. The country fills in the rest, and each thing can be changed. Its logo goes in the menu and on every printed paper.
 - Each center can have its own time zone, daily goal, work days and place where its map opens.
+- **Language.** Spanish and English. On the web it is the one of the organization, unless the person chooses another in Mi cuenta, and that choice stays in that browser. Before signing in it is the one of the browser. The phone uses its own language when the application has it, and otherwise the one of the organization. Printed papers and downloaded files come in the language on screen. What people write is never translated.
 - **Days** are the ones of the center: what is due today, what is late and which week a count belongs to follow the clock of the center, not the one of the server or of the computer. The phone uses its own clock, because it is where the points are.
 - **Quantities** are stored in metric units and hundredths of the currency, and converted when they are shown or written. Changing the units or the country changes no record.
 - **Weeks** start on Sunday in the Americas and on Monday elsewhere until the organization says otherwise. This is an assumption to confirm with each program.

@@ -9,6 +9,7 @@ use leptos_router::{components::A, hooks::use_navigate};
 use uuid::Uuid;
 
 use super::{amount, load, read_number, unit_name, warehouses::WarehouseChoice};
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -26,10 +27,10 @@ pub fn Carried() -> impl IntoView {
     let close = Callback::new(move |()| closing.set(None));
     view! {
         <header class="title">
-            <h1>"Entregas"</h1>
+            <h1>{t!("Entregas")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <A href="/existencias/registrar/entrega" attr:class="primary">"Entregar insumos"</A>
+                <A href="/existencias/registrar/entrega" attr:class="primary">{t!("Entregar insumos")}</A>
             </div>
         </header>
         <ToSign papers=&[Paper::Voucher] />
@@ -37,8 +38,8 @@ pub fn Carried() -> impl IntoView {
             if carriers.is_empty() {
                 return view! {
                     <section class="empty">
-                        <h2>"Todo está en su lugar"</h2>
-                        <p>"Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día."</p>
+                        <h2>{t!("Todo está en su lugar")}</h2>
+                        <p>{t!("Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día.")}</p>
                     </section>
                 }
                 .into_any();
@@ -71,8 +72,8 @@ pub fn Carried() -> impl IntoView {
                         <section class="card carrier">
                             <header>
                                 <h2><a href=format!("/personas/{}", carrier.person_id)>{carrier.person_name.clone()}</a></h2>
-                                {late.map(|since| view! { <span class="badge warn">{format!("Sin cerrar desde el {}", dates::day(since))}</span> })}
-                                <button class="secondary" on:click=move |_| closing.set(Some(chosen.clone()))>"Cerrar su día"</button>
+                                {late.map(|since| view! { <span class="badge warn">{t!("Sin cerrar desde el {}", dates::day(since))}</span> })}
+                                <button class="secondary" on:click=move |_| closing.set(Some(chosen.clone()))>{t!("Cerrar su día")}</button>
                             </header>
                             <ul>{lots}</ul>
                         </section>
@@ -152,7 +153,7 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |saved| {
             let after = saved.folio.map_or("/movimientos".to_owned(), |folio| format!("/movimientos/{folio}"));
             navigate(&after, Default::default());
-            tell("Día cerrado");
+            tell(t!("Día cerrado"));
         });
     };
     let any = move |field: fn(&Answers) -> RwSignal<String>| {
@@ -174,13 +175,13 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
                 }
             };
             let balance = move || match answers.missing() {
-                0 => view! { <span class="badge good">"Cuadra"</span> }.into_any(),
+                0 => view! { <span class="badge good">{t!("Cuadra")}</span> }.into_any(),
                 missing if missing > 0 => {
-                    let text = format!("{} {} sin explicar", if missing == 1 { "Falta" } else { "Faltan" }, amount(missing, unit));
+                    let text = t!("{} {} sin explicar", if missing == 1 { t!("Falta") } else { t!("Faltan") }, amount(missing, unit));
                     view! { <span class="badge warn">{text}</span> }.into_any()
                 }
                 extra => {
-                    let text = format!("Sobran {}. Revisa las cantidades", amount(-extra, unit));
+                    let text = t!("Sobran {}. Revisa las cantidades", amount(-extra, unit));
                     view! { <span class="badge bad">{text}</span> }.into_any()
                 }
             };
@@ -190,12 +191,12 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
                         <strong>{lot.supply_name.clone()}</strong>
                         <span class="soft">
                             <span class="code">{lot.code.clone()}</span>
-                            {format!(", se llevó {} {}", number(answers.had as usize), unit_name(unit, answers.had != 1))}
+                            {t!(", se llevó {} {}", number(answers.had as usize), unit_name(unit, answers.had != 1))}
                         </span>
                     </legend>
-                    <div class="three">{field("Usó", answers.used)}{field("Regresó", answers.returned)}{field("Perdió", answers.lost)}</div>
+                    <div class="three">{field(t!("Usó"), answers.used)}{field(t!("Regresó"), answers.returned)}{field(t!("Perdió"), answers.lost)}</div>
                     {(reported > 0)
-                        .then(|| view! { <p class="hint">{format!("Sus visitas registraron {} en el teléfono.", amount(reported, unit))}</p> })}
+                        .then(|| view! { <p class="hint">{t!("Sus visitas registraron {} en el teléfono.", amount(reported, unit))}</p> })}
                     <p aria-live="polite">{balance}</p>
                 </fieldset>
             }
@@ -203,14 +204,14 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
         .collect_view();
     let pending = move || answers.get_value().iter().filter(|a| a.missing() > 0).count();
     view! {
-        <Panel title=format!("Cerrar el día de {}", carrier.person_name) close>
-            <Form sending action="Cerrar día" submit>
+        <Panel title=t!("Cerrar el día de {}", carrier.person_name) close>
+            <Form sending action=t!("Cerrar día") submit>
                 {rows}
-                <Show when=returned><WarehouseChoice stock chosen=warehouse label="¿Dónde se guarda lo que regresó?" /></Show>
-                <Show when=lost><TextField label="¿Qué pasó con lo perdido?" value=reason /></Show>
+                <Show when=returned><WarehouseChoice stock chosen=warehouse label=t!("¿Dónde se guarda lo que regresó?") /></Show>
+                <Show when=lost><TextField label=t!("¿Qué pasó con lo perdido?") value=reason /></Show>
                 <Show when=move || { pending() > 0 }>
                     <p class="hint">
-                        {move || format!("Lo que no expliques en {} seguirá a su nombre.", count(pending(), "insumo", "insumos"))}
+                        {move || t!("Lo que no expliques en {} seguirá a su nombre.", count(pending(), t!("insumo"), t!("insumos")))}
                     </p>
                 </Show>
             </Form>

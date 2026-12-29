@@ -12,6 +12,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     State, api, dates,
     feedback::tell,
@@ -26,14 +27,14 @@ use crate::{
 
 /// What is closest to happen, by distance or by date.
 fn due_text(due: Due) -> String {
-    let part = |left: i64, what: String| if left < 0 { format!("hace {what}") } else { format!("en {what}") };
-    let days = |d: i64| count(usize::try_from(d.unsigned_abs()).unwrap_or(0), "día", "días");
+    let part = |left: i64, what: String| if left < 0 { t!("hace {what}") } else { t!("en {what}") };
+    let days = |d: i64| count(usize::try_from(d.unsigned_abs()).unwrap_or(0), t!("día"), t!("días"));
     let by_km = due.km.map(|left| part(left.into(), road(left.abs())));
-    let by_days = due.days.map(|left| if left == 0 { "hoy".to_owned() } else { part(left, days(left)) });
+    let by_days = due.days.map(|left| if left == 0 { t!("hoy").to_owned() } else { part(left, days(left)) });
     match (by_km, by_days) {
         (Some(km), Some(_)) if due.km < Some(0) && due.days >= Some(0) => km,
         (Some(_), Some(days)) if due.days < Some(0) && due.km >= Some(0) => days,
-        (Some(km), Some(days)) => format!("{km} o {days}"),
+        (Some(km), Some(days)) => t!("{km} o {days}"),
         (Some(one), None) | (None, Some(one)) => one,
         (None, None) => String::new(),
     }
@@ -43,8 +44,8 @@ fn due_text(due: Due) -> String {
 fn DueCell(due: Option<Due>) -> impl IntoView {
     due.map(|due| {
         let badge = match due.state() {
-            DueState::Late => Some(view! { <span class="badge bad">"Vencido"</span> }),
-            DueState::Soon => Some(view! { <span class="badge warn">"Ya casi toca"</span> }),
+            DueState::Late => Some(view! { <span class="badge bad">{t!("Vencido")}</span> }),
+            DueState::Soon => Some(view! { <span class="badge warn">{t!("Ya casi toca")}</span> }),
             DueState::Later => None,
         };
         view! { <span class="two"><span>{due_text(due)}</span>{badge}</span> }
@@ -60,16 +61,16 @@ pub fn Motorcycles() -> impl IntoView {
     let search = RwSignal::new(String::new());
     view! {
         <header class="title">
-            <h1>"Motos"</h1>
+            <h1>{t!("Motos")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <button class="primary" on:click=move |_| adding.set(true)>"Agregar moto"</button>
+                <button class="primary" on:click=move |_| adding.set(true)>{t!("Agregar moto")}</button>
             </div>
         </header>
         <ToSign papers=&[Paper::Loan, Paper::Return] />
         {list.show_after(Shape::Table, move |list| {
             if list.is_empty() {
-                return view! { <p>"Agrega la primera moto para entregarla, llevar sus servicios y su gasolina."</p> }.into_any();
+                return view! { <p>{t!("Agrega la primera moto para entregarla, llevar sus servicios y su gasolina.")}</p> }.into_any();
             }
             let list = StoredValue::new(list);
             let rows = move || {
@@ -82,16 +83,16 @@ pub fn Motorcycles() -> impl IntoView {
                 })
             };
             view! {
-                <input type="search" aria-label="Buscar moto" placeholder="Buscar por placa, moto o persona" bind:value=search />
+                <input type="search" aria-label=t!("Buscar moto") placeholder=t!("Buscar por placa, moto o persona") bind:value=search />
                 <div class="table-box">
                     <table class="ledger opens">
                         <thead>
                             <tr>
-                                <th scope="col">"Moto"</th>
-                                <th scope="col">"La tiene"</th>
-                                <th scope="col">"Próximo servicio"</th>
-                                <th scope="col" class="figures">"Kilometraje"</th>
-                                <th scope="col" class="figures">"Rendimiento"</th>
+                                <th scope="col">{t!("Moto")}</th>
+                                <th scope="col">{t!("La tiene")}</th>
+                                <th scope="col">{t!("Próximo servicio")}</th>
+                                <th scope="col" class="figures">{t!("Kilometraje")}</th>
+                                <th scope="col" class="figures">{t!("Rendimiento")}</th>
                             </tr>
                         </thead>
                         <tbody>{rows}</tbody>
@@ -111,25 +112,25 @@ fn Row(motorcycle: Motorcycle) -> impl IntoView {
     let is_retired = motorcycle.retired.is_some();
     view! {
         <tr class:undone=is_retired>
-            <td data-label="Moto">
+            <td data-label=t!("Moto")>
                 <span class="two">
                     <a class="code open" href=format!("/motos/{}", motorcycle.id)>{motorcycle.plate}</a>
                     <span class="soft">{motorcycle.name}</span>
                 </span>
             </td>
-            <td data-label="La tiene">
+            <td data-label=t!("La tiene")>
                 {match motorcycle.holder {
                     Some(name) => name.into_any(),
-                    None if is_retired => view! { <span class="badge">"Dada de baja"</span> }.into_any(),
-                    None => view! { <span class="soft">"Disponible"</span> }.into_any(),
+                    None if is_retired => view! { <span class="badge">{t!("Dada de baja")}</span> }.into_any(),
+                    None => view! { <span class="soft">{t!("Disponible")}</span> }.into_any(),
                 }}
             </td>
-            <td data-label="Próximo servicio"><DueCell due=motorcycle.due /></td>
+            <td data-label=t!("Próximo servicio")><DueCell due=motorcycle.due /></td>
             <td data-label=odometer_label(false) class="figures">{road(motorcycle.odometer)}</td>
-            <td data-label="Rendimiento" class="figures">
+            <td data-label=t!("Rendimiento") class="figures">
                 {match motorcycle.rate {
-                    Some(_) => motorcycle.rate.map_or("Sin datos".to_owned(), economy).into_any(),
-                    None => view! { <span class="soft">"Sin datos"</span> }.into_any(),
+                    Some(_) => motorcycle.rate.map_or(t!("Sin datos").to_owned(), economy).into_any(),
+                    None => view! { <span class="soft">{t!("Sin datos")}</span> }.into_any(),
                 }}
             </td>
         </tr>
@@ -177,14 +178,14 @@ fn NewOne(close: Callback<()>) -> impl IntoView {
         let navigate = navigate.clone();
         sending.run(async move { api::post::<Uuid>("/api/motorcycles", &body).await }, move |id| {
             navigate(&format!("/motos/{id}"), Default::default());
-            tell("Moto agregada");
+            tell(t!("Moto agregada"));
         });
     };
     view! {
-        <Panel title="Agregar moto" close>
-            <Form sending action="Agregar moto" submit>
-                <TextField label="Placa" value=plate />
-                <TextField label="Marca y modelo" value=name />
+        <Panel title=t!("Agregar moto") close>
+            <Form sending action=t!("Agregar moto") submit>
+                <TextField label=t!("Placa") value=plate />
+                <TextField label=t!("Marca y modelo") value=name />
                 <TextField label=odometer_label(true) value=odometer kind="number" />
                 <Plan service_km service_days />
             </Form>
@@ -194,10 +195,10 @@ fn NewOne(close: Callback<()>) -> impl IntoView {
 
 fn odometer_label(is_current: bool) -> &'static str {
     match (is_imperial(), is_current) {
-        (false, false) => "Kilometraje",
-        (false, true) => "Kilometraje actual",
-        (true, false) => "Millaje",
-        (true, true) => "Millaje actual",
+        (false, false) => t!("Kilometraje"),
+        (false, true) => t!("Kilometraje actual"),
+        (true, false) => t!("Millaje"),
+        (true, true) => t!("Millaje actual"),
     }
 }
 
@@ -205,10 +206,10 @@ fn odometer_label(is_current: bool) -> &'static str {
 #[component]
 fn Plan(service_km: RwSignal<String>, service_days: RwSignal<String>) -> impl IntoView {
     view! {
-        <p class="soft">"Servicio de mantenimiento, lo que ocurra primero:"</p>
+        <p class="soft">{t!("Servicio de mantenimiento, lo que ocurra primero:")}</p>
         <div class="pair">
-            <TextField label=if is_imperial() { "Cada cuántas millas" } else { "Cada cuántos km" } value=service_km kind="number" optional=true />
-            <TextField label="Cada cuántos días" value=service_days kind="number" optional=true />
+            <TextField label=if is_imperial() { t!("Cada cuántas millas") } else { t!("Cada cuántos km") } value=service_km kind="number" optional=true />
+            <TextField label=t!("Cada cuántos días") value=service_days kind="number" optional=true />
         </div>
     }
 }
@@ -245,9 +246,9 @@ pub fn MotorcycleDetail() -> impl IntoView {
                 Open::Change => view! { <Change motorcycle path done close /> }.into_any(),
                 Open::Retire => view! {
                     <WithReason
-                        title="Dar de baja"
-                        told="Moto dada de baja"
-                        text="Ya no se podrá entregar. Su historial se conserva."
+                        title=t!("Dar de baja")
+                        told=t!("Moto dada de baja")
+                        text=t!("Ya no se podrá entregar. Su historial se conserva.")
                         path=format!("{path}/retire")
                         done
                         close
@@ -259,7 +260,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
                 Open::Service => view! { <ServiceForm motorcycle path done close /> }.into_any(),
                 Open::Fuel => view! { <FuelForm motorcycle path done close /> }.into_any(),
                 Open::Void(path, title) => view! {
-                    <WithReason title told="Registro anulado" text="Deja de contar y se conserva tachado." path done close />
+                    <WithReason title told=t!("Registro anulado") text=t!("Deja de contar y se conserva tachado.") path done close />
                 }
                 .into_any(),
             })
@@ -275,22 +276,22 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
     let ask = move |what: Open| move |_| open.set(Some(what.clone()));
     let holder = match (&motorcycle.holder, motorcycle.loan_folio) {
         (Some(name), Some(folio)) => {
-            view! { <span class="two"><strong>{name.clone()}</strong><a href=format!("/motos/carta/{folio}")>"Ver carta responsiva"</a></span> }
+            view! { <span class="two"><strong>{name.clone()}</strong><a href=format!("/motos/carta/{folio}")>{t!("Ver carta responsiva")}</a></span> }
                 .into_any()
         }
-        _ if is_used => view! { <strong>"Disponible"</strong> }.into_any(),
-        _ => view! { <strong>"Dada de baja"</strong> }.into_any(),
+        _ if is_used => view! { <strong>{t!("Disponible")}</strong> }.into_any(),
+        _ => view! { <strong>{t!("Dada de baja")}</strong> }.into_any(),
     };
     let actions = is_used.then(|| {
         view! {
             <div class="actions">
                 {(!is_lent)
-                    .then(|| view! { <button class="quiet" on:click=ask(Open::Retire)>"Dar de baja"</button> })}
-                <button class="quiet" on:click=ask(Open::Change)>"Editar"</button>
+                    .then(|| view! { <button class="quiet" on:click=ask(Open::Retire)>{t!("Dar de baja")}</button> })}
+                <button class="quiet" on:click=ask(Open::Change)>{t!("Editar")}</button>
                 {if is_lent {
-                    view! { <button class="primary" on:click=ask(Open::Return)>"Recibir de vuelta"</button> }.into_any()
+                    view! { <button class="primary" on:click=ask(Open::Return)>{t!("Recibir de vuelta")}</button> }.into_any()
                 } else {
-                    view! { <button class="primary" on:click=ask(Open::Lend)>"Entregar moto"</button> }.into_any()
+                    view! { <button class="primary" on:click=ask(Open::Lend)>{t!("Entregar moto")}</button> }.into_any()
                 }}
             </div>
         }
@@ -301,45 +302,45 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
                 <h1>{motorcycle.name}</h1>
                 <span class="chips">
                     <span class="code soft">{motorcycle.plate}</span>
-                    {motorcycle.retired.map(|why| view! { <span class="soft">{format!("Dada de baja: {why}")}</span> })}
+                    {motorcycle.retired.map(|why| view! { <span class="soft">{t!("Dada de baja: {why}")}</span> })}
                 </span>
             </div>
             {actions}
         </header>
         <dl class="figures">
-            <div class="figure"><dt>"La tiene"</dt><dd>{holder}</dd></div>
+            <div class="figure"><dt>{t!("La tiene")}</dt><dd>{holder}</dd></div>
             <div class="figure"><dt>{odometer_label(false)}</dt><dd><strong>{road(motorcycle.odometer)}</strong></dd></div>
             <div class="figure">
-                <dt>"Próximo servicio"</dt>
+                <dt>{t!("Próximo servicio")}</dt>
                 <dd>
                     {match motorcycle.due {
                         Some(due) => view! { <DueCell due=Some(due) /> }.into_any(),
-                        None => view! { <span class="soft">"Sin programar"</span> }.into_any(),
+                        None => view! { <span class="soft">{t!("Sin programar")}</span> }.into_any(),
                     }}
                 </dd>
             </div>
-            <div class="figure"><dt>"Rendimiento, 90 días"</dt><dd><strong>{motorcycle.rate.map_or("Sin datos".to_owned(), economy)}</strong></dd></div>
+            <div class="figure"><dt>{t!("Rendimiento, 90 días")}</dt><dd><strong>{motorcycle.rate.map_or(t!("Sin datos").to_owned(), economy)}</strong></dd></div>
         </dl>
         <section class="stack">
             <header class="title">
-                <h2>"Servicios"</h2>
-                {is_used.then(|| view! { <button class="secondary" on:click=ask(Open::Service)>"Registrar servicio"</button> })}
+                <h2>{t!("Servicios")}</h2>
+                {is_used.then(|| view! { <button class="secondary" on:click=ask(Open::Service)>{t!("Registrar servicio")}</button> })}
             </header>
             <Services services open />
         </section>
         <section class="stack">
             <header class="title">
-                <h2>"Gasolina"</h2>
-                {is_used.then(|| view! { <button class="secondary" on:click=ask(Open::Fuel)>"Registrar gasolina"</button> })}
+                <h2>{t!("Gasolina")}</h2>
+                {is_used.then(|| view! { <button class="secondary" on:click=ask(Open::Fuel)>{t!("Registrar gasolina")}</button> })}
             </header>
             {if fuel.is_empty() {
-                view! { <p class="soft">"Quien tenga la moto registra sus cargas desde el teléfono."</p> }.into_any()
+                view! { <p class="soft">{t!("Quien tenga la moto registra sus cargas desde el teléfono.")}</p> }.into_any()
             } else {
                 view! { <FuelTable loads=fuel open with_plate=false /> }.into_any()
             }}
         </section>
         <section class="stack">
-            <h2>"Entregas"</h2>
+            <h2>{t!("Entregas")}</h2>
             <Loans loans />
         </section>
     }
@@ -348,7 +349,7 @@ fn Detail(page: MotorcyclePage, open: RwSignal<Option<Open>>) -> impl IntoView {
 #[component]
 fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoView {
     if services.is_empty() {
-        return view! { <p class="soft">"Todavía no hay servicios."</p> }.into_any();
+        return view! { <p class="soft">{t!("Todavía no hay servicios.")}</p> }.into_any();
     }
     let rows = services
         .into_iter()
@@ -356,23 +357,23 @@ fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoVi
             let is_void = service.void_reason.is_some();
             let path = format!("/api/motorcycle-services/{}/void", service.id);
             let kind = match service.kind {
-                ServiceKind::Maintenance => "Mantenimiento",
-                ServiceKind::Repair => "Reparación",
+                ServiceKind::Maintenance => t!("Mantenimiento"),
+                ServiceKind::Repair => t!("Reparación"),
             };
             view! {
                 <tr class:undone=is_void>
-                    <td data-label="Día">{dates::full(service.done_on)}</td>
-                    <td data-label="Servicio">
+                    <td data-label=t!("Día")>{dates::full(service.done_on)}</td>
+                    <td data-label=t!("Servicio")>
                         <span class="two"><strong>{kind}</strong><span class="said">{service.note}</span></span>
                     </td>
-                    <td data-label="Registró">
+                    <td data-label=t!("Registró")>
                         <span class="two">
                             <span>{service.person_name}</span>
-                            {service.void_reason.map(|why| view! { <span class="soft">{format!("Anulado: {why}")}</span> })}
+                            {service.void_reason.map(|why| view! { <span class="soft">{t!("Anulado: {why}")}</span> })}
                         </span>
                     </td>
                     <td data-label=odometer_label(false) class="figures">{road(service.odometer)}</td>
-                    <td data-label="Costo" class="figures what">
+                    <td data-label=t!("Costo") class="figures what">
                         {service.cost_cents.map_or("–".to_owned(), |cents| money(cents.into()))}
                     </td>
                     <td>
@@ -381,9 +382,9 @@ fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoVi
                                 view! {
                                     <button
                                         class="quiet"
-                                        on:click=move |_| open.set(Some(Open::Void(path.clone(), "Anular servicio")))
+                                        on:click=move |_| open.set(Some(Open::Void(path.clone(), t!("Anular servicio"))))
                                     >
-                                        "Anular"
+                                        {t!("Anular")}
                                     </button>
                                 }
                             })}
@@ -397,12 +398,12 @@ fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoVi
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Día"</th>
-                        <th scope="col">"Servicio"</th>
-                        <th scope="col">"Registró"</th>
-                        <th scope="col" class="figures">"Kilometraje"</th>
-                        <th scope="col" class="figures">"Costo"</th>
-                        <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        <th scope="col">{t!("Día")}</th>
+                        <th scope="col">{t!("Servicio")}</th>
+                        <th scope="col">{t!("Registró")}</th>
+                        <th scope="col" class="figures">{t!("Kilometraje")}</th>
+                        <th scope="col" class="figures">{t!("Costo")}</th>
+                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -420,35 +421,35 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
             let is_void = load.void_reason.is_some();
             let path = format!("/api/fuel/{}/void", load.id);
             let doubt = load.doubt.map(|doubt| match doubt {
-                Doubt::Odometer => "Kilometraje menor al anterior",
-                Doubt::Rate => "Rendimiento poco común",
+                Doubt::Odometer => t!("Kilometraje menor al anterior"),
+                Doubt::Rate => t!("Rendimiento poco común"),
             });
             view! {
                 <tr class:undone=is_void>
-                    <td data-label="Día">{dates::moment(load.at)}</td>
+                    <td data-label=t!("Día")>{dates::moment(load.at)}</td>
                     {with_plate
                         .then(|| {
                             view! {
-                                <td data-label="Moto">
+                                <td data-label=t!("Moto")>
                                     <a class="code" href=format!("/motos/{}", load.motorcycle_id)>{load.plate}</a>
                                 </td>
                             }
                         })}
-                    <td data-label="Registró">
+                    <td data-label=t!("Registró")>
                         <span class="two">
                             <span>{load.person_name}</span>
-                            {load.void_reason.map(|why| view! { <span class="soft">{format!("Anulada: {why}")}</span> })}
+                            {load.void_reason.map(|why| view! { <span class="soft">{t!("Anulada: {why}")}</span> })}
                         </span>
                     </td>
                     <td data-label=odometer_label(false) class="figures">{road(load.fuel.odometer)}</td>
                     <td data-label=fuel_unit() class="figures what">
                         <span class="two">
                             <span>{fuel(load.fuel.milliliters.into())}</span>
-                            {(!load.fuel.is_full).then(|| view! { <span class="soft">"Tanque sin llenar"</span> })}
+                            {(!load.fuel.is_full).then(|| view! { <span class="soft">{t!("Tanque sin llenar")}</span> })}
                         </span>
                     </td>
-                    <td data-label="Importe" class="figures what">{money(load.fuel.cost_cents.into())}</td>
-                    <td data-label="Rendimiento" class="figures">
+                    <td data-label=t!("Importe") class="figures what">{money(load.fuel.cost_cents.into())}</td>
+                    <td data-label=t!("Rendimiento") class="figures">
                         <span class="two">
                             <span>{load.trip.map_or("–".to_owned(), |trip| economy(rate(trip)))}</span>
                             {doubt.map(|text| view! { <span class="badge warn">{text}</span> })}
@@ -460,9 +461,9 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
                                 view! {
                                     <button
                                         class="quiet"
-                                        on:click=move |_| open.set(Some(Open::Void(path.clone(), "Anular carga")))
+                                        on:click=move |_| open.set(Some(Open::Void(path.clone(), t!("Anular carga"))))
                                     >
-                                        "Anular"
+                                        {t!("Anular")}
                                     </button>
                                 }
                             })}
@@ -476,14 +477,14 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Día"</th>
-                        {with_plate.then(|| view! { <th scope="col">"Moto"</th> })}
-                        <th scope="col">"Registró"</th>
-                        <th scope="col" class="figures">"Kilometraje"</th>
-                        <th scope="col" class="figures">"Litros"</th>
-                        <th scope="col" class="figures">"Importe"</th>
-                        <th scope="col" class="figures">"Rendimiento"</th>
-                        <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        <th scope="col">{t!("Día")}</th>
+                        {with_plate.then(|| view! { <th scope="col">{t!("Moto")}</th> })}
+                        <th scope="col">{t!("Registró")}</th>
+                        <th scope="col" class="figures">{t!("Kilometraje")}</th>
+                        <th scope="col" class="figures">{t!("Litros")}</th>
+                        <th scope="col" class="figures">{t!("Importe")}</th>
+                        <th scope="col" class="figures">{t!("Rendimiento")}</th>
+                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -495,7 +496,7 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
 #[component]
 fn Loans(loans: Vec<Loan>) -> impl IntoView {
     if loans.is_empty() {
-        return view! { <p class="soft">"Todavía no se ha entregado."</p> }.into_any();
+        return view! { <p class="soft">{t!("Todavía no se ha entregado.")}</p> }.into_any();
     }
     let rows = loans
         .into_iter()
@@ -503,13 +504,13 @@ fn Loans(loans: Vec<Loan>) -> impl IntoView {
             let used = loan.returned.as_ref().map(|r| road(r.odometer - loan.given_odometer));
             view! {
                 <tr>
-                    <td data-label="Carta"><a class="code" href=format!("/motos/carta/{}", loan.folio)>{folio(loan.folio)}</a></td>
-                    <td data-label="Persona">{loan.person_name}</td>
-                    <td data-label="Entrega">{dates::full(dates::day_of(loan.given_at))}</td>
-                    <td data-label="Devolución">
-                        {loan.returned.map_or("La tiene".to_owned(), |r| dates::full(dates::day_of(r.at)))}
+                    <td data-label=t!("Carta")><a class="code" href=format!("/motos/carta/{}", loan.folio)>{folio(loan.folio)}</a></td>
+                    <td data-label=t!("Persona")>{loan.person_name}</td>
+                    <td data-label=t!("Entrega")>{dates::full(dates::day_of(loan.given_at))}</td>
+                    <td data-label=t!("Devolución")>
+                        {loan.returned.map_or(t!("La tiene").to_owned(), |r| dates::full(dates::day_of(r.at)))}
                     </td>
-                    <td data-label="Recorrió" class="figures">{used.unwrap_or("–".to_owned())}</td>
+                    <td data-label=t!("Recorrió") class="figures">{used.unwrap_or("–".to_owned())}</td>
                 </tr>
             }
         })
@@ -519,11 +520,11 @@ fn Loans(loans: Vec<Loan>) -> impl IntoView {
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Carta"</th>
-                        <th scope="col">"Persona"</th>
-                        <th scope="col">"Entrega"</th>
-                        <th scope="col">"Devolución"</th>
-                        <th scope="col" class="figures">"Recorrió"</th>
+                        <th scope="col">{t!("Carta")}</th>
+                        <th scope="col">{t!("Persona")}</th>
+                        <th scope="col">{t!("Entrega")}</th>
+                        <th scope="col">{t!("Devolución")}</th>
+                        <th scope="col" class="figures">{t!("Recorrió")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -566,13 +567,13 @@ fn Change(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callb
             service_km: optional_road(service_km),
             service_days: optional(service_days),
         };
-        send(sending, path.clone(), body, done, close, "Cambios guardados");
+        send(sending, path.clone(), body, done, close, t!("Cambios guardados"));
     };
     view! {
-        <Panel title="Editar moto" close>
-            <Form sending action="Guardar" submit>
-                <TextField label="Placa" value=plate />
-                <TextField label="Marca y modelo" value=name />
+        <Panel title=t!("Editar moto") close>
+            <Form sending action=t!("Guardar") submit>
+                <TextField label=t!("Placa") value=plate />
+                <TextField label=t!("Marca y modelo") value=name />
                 <Plan service_km service_days />
             </Form>
         </Panel>
@@ -593,23 +594,23 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
         // Straight to the paper, which is what comes next.
         sending.run(async move { api::post::<i32>(&path, &body).await }, move |folio| {
             navigate(&format!("/motos/carta/{folio}"), Default::default());
-            tell("Moto entregada");
+            tell(t!("Moto entregada"));
         });
     };
     let options =
         people.into_iter().map(|(id, name)| view! { <option value=id.to_string()>{name}</option> }).collect_view();
     view! {
-        <Panel title="Entregar moto" close>
-            <Form sending action="Entregar moto" submit>
+        <Panel title=t!("Entregar moto") close>
+            <Form sending action=t!("Entregar moto") submit>
                 <div class="field">
-                    <label for="rider">"A quién"</label>
+                    <label for="rider">{t!("A quién")}</label>
                     <select id="rider" required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
-                        <option value="">"Elige a la persona"</option>
+                        <option value="">{t!("Elige a la persona")}</option>
                         {options}
                     </select>
                 </div>
                 <TextField label=odometer_label(false) value=odometer kind="number" />
-                <LongText label="Cómo se entrega (opcional)" value=note optional=true />
+                <LongText label=t!("Cómo se entrega (opcional)") value=note optional=true />
             </Form>
         </Panel>
     }
@@ -628,15 +629,15 @@ fn ReturnForm(motorcycle: Motorcycle, path: String, close: Callback<()>) -> impl
         // The person is still there, so signing comes next.
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             navigate(&folio.map_or("/motos".to_owned(), |folio| format!("/motos/carta/{folio}")), Default::default());
-            tell("Moto recibida");
+            tell(t!("Moto recibida"));
         });
     };
     view! {
-        <Panel title="Recibir de vuelta" close>
-            <Form sending action="Recibir de vuelta" submit>
-                <p>{format!("La devuelve {}.", motorcycle.holder.unwrap_or_default())}</p>
+        <Panel title=t!("Recibir de vuelta") close>
+            <Form sending action=t!("Recibir de vuelta") submit>
+                <p>{t!("La devuelve {}.", motorcycle.holder.unwrap_or_default())}</p>
                 <TextField label=odometer_label(false) value=odometer kind="number" />
-                <LongText label="Cómo se recibe (opcional)" value=note optional=true />
+                <LongText label=t!("Cómo se recibe (opcional)") value=note optional=true />
             </Form>
         </Panel>
     }
@@ -660,27 +661,27 @@ fn ServiceForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: 
             cost_cents: (!cost.trim().is_empty()).then(|| decimal(&cost, 2).unwrap_or(-1)),
             note: note.get_untracked(),
         };
-        send(sending, format!("{path}/services"), body, done, close, "Servicio registrado");
+        send(sending, format!("{path}/services"), body, done, close, t!("Servicio registrado"));
     };
     view! {
-        <Panel title="Registrar servicio" close>
-            <Form sending action="Registrar servicio" submit>
+        <Panel title=t!("Registrar servicio") close>
+            <Form sending action=t!("Registrar servicio") submit>
                 <div class="field">
-                    <label for="service-kind">"Tipo"</label>
+                    <label for="service-kind">{t!("Tipo")}</label>
                     <select
                         id="service-kind"
                         on:change=move |e| {
                             kind.set(if event_target_value(&e) == "repair" { ServiceKind::Repair } else { ServiceKind::Maintenance });
                         }
                     >
-                        <option value="maintenance">"Mantenimiento, cuenta para el próximo"</option>
-                        <option value="repair">"Reparación"</option>
+                        <option value="maintenance">{t!("Mantenimiento, cuenta para el próximo")}</option>
+                        <option value="repair">{t!("Reparación")}</option>
                     </select>
                 </div>
-                <TextField label="Día" value=day kind="date" />
+                <TextField label=t!("Día") value=day kind="date" />
                 <TextField label=odometer_label(false) value=odometer kind="number" />
-                <TextField label="Costo (opcional)" value=cost kind="number" step="0.01" optional=true />
-                <LongText label="Qué se hizo" value=note />
+                <TextField label=t!("Costo (opcional)") value=cost kind="number" step="0.01" optional=true />
+                <LongText label=t!("Qué se hizo") value=note />
             </Form>
         </Panel>
     }
@@ -720,13 +721,13 @@ impl FuelFields {
         view! {
             <div class="pair">
                 <TextField label=fuel_unit() value=self.liters kind="number" step="0.001" />
-                <TextField label="Importe" value=self.cost kind="number" step="0.01" />
+                <TextField label=t!("Importe") value=self.cost kind="number" step="0.01" />
             </div>
             <div class="stack">
                 <TextField label=odometer_label(false) value=self.odometer kind="number" />
-                <span class="soft">{move || format!("El último fue {}", road(last_odometer()))}</span>
+                <span class="soft">{move || t!("El último fue {}", road(last_odometer()))}</span>
             </div>
-            <Check label="Llené el tanque" checked=is_full change=Callback::new(move |v| is_full.set(v)) />
+            <Check label=t!("Llené el tanque") checked=is_full change=Callback::new(move |v| is_full.set(v)) />
         }
     }
 }
@@ -735,10 +736,10 @@ impl FuelFields {
 fn FuelForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let fields = FuelFields::new();
-    let submit = move || send(sending, format!("{path}/fuel"), fields.read(), done, close, "Gasolina registrada");
+    let submit = move || send(sending, format!("{path}/fuel"), fields.read(), done, close, t!("Gasolina registrada"));
     view! {
-        <Panel title="Registrar gasolina" close>
-            <Form sending action="Registrar gasolina" submit>{fields.show(move || motorcycle.odometer)}</Form>
+        <Panel title=t!("Registrar gasolina") close>
+            <Form sending action=t!("Registrar gasolina") submit>{fields.show(move || motorcycle.odometer)}</Form>
         </Panel>
     }
 }
@@ -758,15 +759,15 @@ pub fn FuelReport() -> impl IntoView {
     let shift = move |days| move |_| start.update(|date| *date = first_of_month(*date + Duration::days(days)));
     view! {
         <header class="title">
-            <h1>"Gasolina"</h1>
+            <h1>{t!("Gasolina")}</h1>
             <div class="actions">
                 <CenterChoice />
                 <div class="week">
-                    <button class="quiet" aria-label="Mes anterior" on:click=shift(-1)>
+                    <button class="quiet" aria-label=t!("Mes anterior") on:click=shift(-1)>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
                     </button>
                     <span aria-live="polite">{move || dates::whole_month(start.get())}</span>
-                    <button class="quiet" aria-label="Mes siguiente" on:click=shift(31)>
+                    <button class="quiet" aria-label=t!("Mes siguiente") on:click=shift(31)>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
                     </button>
                 </div>
@@ -779,8 +780,8 @@ pub fn FuelReport() -> impl IntoView {
                 view! {
                     <WithReason
                         title
-                        told="Registro anulado"
-                        text="Deja de contar y se conserva tachado."
+                        told=t!("Registro anulado")
+                        text=t!("Deja de contar y se conserva tachado.")
                         path
                         done=Callback::new(move |()| month.reload())
                         close=Callback::new(move |()| open.set(None))
@@ -801,8 +802,8 @@ fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) 
     };
     let figures = view! {
         <dl class="figures">
-            {figure(fuel_unit(), fuel(used))} {figure("Gasto", money(spent))}
-            {figure("Rendimiento", average(&month.loads).map_or("Sin datos".to_owned(), economy))}
+            {figure(fuel_unit(), fuel(used))} {figure(t!("Gasto"), money(spent))}
+            {figure(t!("Rendimiento"), average(&month.loads).map_or(t!("Sin datos").to_owned(), economy))}
         </dl>
     };
     let has_history = month.trend.iter().any(|(_, used)| *used > 0);
@@ -814,7 +815,7 @@ fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) 
         {if has_loads {
             view! { <FuelTable loads=month.loads open with_plate=true /> }.into_any()
         } else {
-            view! { <p class="soft">"No se cargó gasolina este mes."</p> }.into_any()
+            view! { <p class="soft">{t!("No se cargó gasolina este mes.")}</p> }.into_any()
         }}
     }
 }
@@ -842,11 +843,11 @@ pub fn LoanPaper() -> impl IntoView {
     loan.show_after(Shape::Text, move |loan| {
         let day = |at| format!("{}, {}", dates::full(dates::day_of(at)), dates::hour(at));
         let returned = loan.returned.map(|r| {
-            let note = r.note.map(|note| view! { <p class="said">{format!("Cómo se recibió: {note}")}</p> });
+            let note = r.note.map(|note| view! { <p class="said">{t!("Cómo se recibió: {note}")}</p> });
             view! {
                 <section class="stack">
-                    <h2>"Devolución"</h2>
-                    <p>{format!("{} la recibió el {} con {}.", r.by, day(r.at), road(r.odometer))}</p>
+                    <h2>{t!("Devolución")}</h2>
+                    <p>{t!("{} la recibió el {} con {}.", r.by, day(r.at), road(r.odometer))}</p>
                     {note}
                     <Signers paper=Paper::Return folio=loan.folio />
                 </section>
@@ -858,26 +859,26 @@ pub fn LoanPaper() -> impl IntoView {
                     <div>
                         <Logo />
                         <p class="soft">{organization}</p>
-                        <h1>"Carta responsiva de moto"</h1>
+                        <h1>{t!("Carta responsiva de moto")}</h1>
                     </div>
                     <dl>
-                        <div><dt>"Folio"</dt><dd class="code">{folio(loan.folio)}</dd></div>
-                        <div><dt>"Fecha"</dt><dd>{day(loan.given_at)}</dd></div>
-                        <div><dt>"Entregó"</dt><dd>{loan.given_by.clone()}</dd></div>
+                        <div><dt>{t!("Folio")}</dt><dd class="code">{folio(loan.folio)}</dd></div>
+                        <div><dt>{t!("Fecha")}</dt><dd>{day(loan.given_at)}</dd></div>
+                        <div><dt>{t!("Entregó")}</dt><dd>{loan.given_by.clone()}</dd></div>
                     </dl>
                 </header>
                 <dl>
-                    <div><dt>"Moto"</dt><dd>{loan.motorcycle_name}</dd></div>
-                    <div><dt>"Placa"</dt><dd class="code">{loan.plate}</dd></div>
+                    <div><dt>{t!("Moto")}</dt><dd>{loan.motorcycle_name}</dd></div>
+                    <div><dt>{t!("Placa")}</dt><dd class="code">{loan.plate}</dd></div>
                     <div><dt>{odometer_label(false)}</dt><dd>{road(loan.given_odometer)}</dd></div>
-                    <div><dt>"Responsable"</dt><dd>{loan.person_name.clone()}</dd></div>
+                    <div><dt>{t!("Responsable")}</dt><dd>{loan.person_name.clone()}</dd></div>
                 </dl>
-                {loan.given_note.map(|note| view! { <p class="said">{format!("Cómo se entregó: {note}")}</p> })}
+                {loan.given_note.map(|note| view! { <p class="said">{t!("Cómo se entregó: {note}")}</p> })}
                 <p class="terms">{loan.terms}</p>
                 <Signers paper=Paper::Loan folio=loan.folio />
                 {returned}
             </article>
-            <div class="no-print"><button class="secondary" on:click=print>"Imprimir carta"</button></div>
+            <div class="no-print"><button class="secondary" on:click=print>{t!("Imprimir carta")}</button></div>
         }
     })
 }

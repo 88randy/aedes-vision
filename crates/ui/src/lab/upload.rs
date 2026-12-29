@@ -5,6 +5,7 @@ use leptos::{ev, prelude::*};
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
+use crate::words::t;
 use crate::{
     api,
     parts::{Icon, Sending, work},
@@ -28,13 +29,13 @@ pub fn AddPhoto(visit: Uuid, photo: RwSignal<Option<Photo>>) -> impl IntoView {
     let check = move |file: Option<web_sys::File>| {
         can_retry.set(false);
         let Some(file) = file else {
-            return sending.message.set("Suelta un archivo de tu computadora, no una imagen de otra página.");
+            return sending.message.set(t!("Suelta un archivo de tu computadora, no una imagen de otra página."));
         };
         if !FORMATS.split(',').any(|format| format == file.type_()) {
-            return sending.message.set("Elige una foto JPG, PNG o WebP.");
+            return sending.message.set(t!("Elige una foto JPG, PNG o WebP."));
         }
         if file.size() > MAX_PHOTO_BYTES as f64 {
-            return sending.message.set("La foto pesa más de 25 MB. Redúcela y elígela otra vez.");
+            return sending.message.set(t!("La foto pesa más de 25 MB. Redúcela y elígela otra vez."));
         }
         send(file);
     };
@@ -80,25 +81,25 @@ pub fn AddPhoto(visit: Uuid, photo: RwSignal<Option<Photo>>) -> impl IntoView {
             <Icon path="M4 7h3l2-3h6l2 3h3v12H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
             <strong>
                 {move || match (is_busy.get(), is_over.get()) {
-                    (true, _) => "Subiendo foto…",
-                    (_, true) => "Suelta la foto aquí",
-                    _ => "Arrastra la foto aquí",
+                    (true, _) => t!("Subiendo foto…"),
+                    (_, true) => t!("Suelta la foto aquí"),
+                    _ => t!("Arrastra la foto aquí"),
                 }}
             </strong>
-            <p class="soft">"JPG, PNG o WebP. Hasta 25 MB."</p>
+            <p class="soft">{t!("JPG, PNG o WebP. Hasta 25 MB.")}</p>
             <div class="offers" inert=move || is_busy.get()>
                 <label class="offer">
                     <input type="file" accept=FORMATS on:change=choose />
-                    <span>"Elegir archivo"</span>
+                    <span>{t!("Elegir archivo")}</span>
                 </label>
                 <label class="offer camera">
                     <input type="file" accept=FORMATS capture="environment" on:change=choose />
-                    <span>"Tomar foto"</span>
+                    <span>{t!("Tomar foto")}</span>
                 </label>
             </div>
             <p class="message" role="alert">{sending.message}</p>
             <Show when=move || can_retry.get() && !is_busy.get() && !sending.message.get().is_empty()>
-                <button class="button" on:click=retry>"Reintentar con la misma foto"</button>
+                <button class="button" on:click=retry>{t!("Reintentar con la misma foto")}</button>
             </Show>
         </div>
     }

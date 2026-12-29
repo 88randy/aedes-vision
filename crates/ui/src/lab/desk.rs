@@ -1,5 +1,6 @@
 //! The photo and its marks on a canvas, with the mouse, the fingers or the keyboard.
 
+use crate::words::t;
 use aedes_domain::lab::{Mark, Photo};
 use leptos::{ev, html, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -23,16 +24,23 @@ pub enum Tool {
 impl Tool {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Select => "Seleccionar",
-            Self::Frame => "Caja",
-            Self::Point => "Punto",
-            Self::Hand => "Mover vista",
+            Self::Select => t!("Seleccionar"),
+            Self::Frame => t!("Caja"),
+            Self::Point => t!("Punto"),
+            Self::Hand => t!("Mover vista"),
         }
     }
 }
 
-pub const COLORS: [(&str, &str); 5] =
-    [("Azul", "#1d5cf0"), ("Verde", "#0b7a41"), ("Rojo", "#c2202e"), ("Ámbar", "#985100"), ("Gris", "#475069")];
+pub fn colors() -> [(&'static str, &'static str); 5] {
+    [
+        (t!("Azul"), "#1d5cf0"),
+        (t!("Verde"), "#0b7a41"),
+        (t!("Rojo"), "#c2202e"),
+        (t!("Ámbar"), "#985100"),
+        (t!("Gris"), "#475069"),
+    ]
+}
 
 /// What each person prefers, kept in the browser.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,7 +62,7 @@ impl Default for Look {
 
 impl Look {
     fn color(&self) -> &'static str {
-        COLORS.get(self.color).unwrap_or(&COLORS[0]).1
+        colors().get(self.color).unwrap_or(&colors()[0]).1
     }
 }
 
@@ -636,7 +644,7 @@ pub fn DeskCanvas(desk: Desk, wish: Callback<Wish>) -> impl IntoView {
             node_ref=above
             tabindex="0"
             role="application"
-            aria-label="Foto de la papeleta y marcas de huevos"
+            aria-label=t!("Foto de la papeleta y marcas de huevos")
             aria-describedby="desk-help"
             style:cursor=look
             on:pointerdown=down
@@ -657,11 +665,11 @@ pub fn DeskCanvas(desk: Desk, wish: Callback<Wish>) -> impl IntoView {
             }
         ></canvas>
         <p id="desk-help" class="hidden">
-            "Las flechas mueven el cursor y Enter agrega una marca. Los corchetes recorren las marcas."
+            {t!("Las flechas mueven el cursor y Enter agrega una marca. Los corchetes recorren las marcas.")}
         </p>
         {move || match desk.loading.get() {
             Loading::Ready => None,
-            Loading::Waiting => Some(view! { <p class="opening" role="status">"Abriendo foto"</p> }.into_any()),
+            Loading::Waiting => Some(view! { <p class="opening" role="status">{t!("Abriendo foto")}</p> }.into_any()),
             Loading::Failed => {
                 let again = move |_| {
                     desk.loading.set(Loading::Waiting);
@@ -670,8 +678,8 @@ pub fn DeskCanvas(desk: Desk, wish: Callback<Wish>) -> impl IntoView {
                 Some(
                     view! {
                         <p class="opening" role="alert">
-                            "No se pudo abrir la foto. "
-                            <button type="button" class="quiet" on:click=again>"Intentar de nuevo"</button>
+                            {t!("No se pudo abrir la foto. ")}
+                            <button type="button" class="quiet" on:click=again>{t!("Intentar de nuevo")}</button>
                         </p>
                     }
                     .into_any(),

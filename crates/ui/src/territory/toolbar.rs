@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use super::{Tool, editor, order};
 use crate::parts::{Icon, Panel};
+use crate::words::t;
 
 pub const LOCATE: &str = "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 2v3M12 19v3M2 12h3M19 12h3";
 pub const REMOVE: &str = "M6 6l12 12M18 6 6 18";
@@ -28,17 +29,17 @@ pub fn kind_icon(kind: Kind) -> &'static str {
 
 fn tool_look(tool: Tool) -> (&'static str, &'static str, &'static str) {
     match tool {
-        Tool::Select => ("Seleccionar", "Seleccionar y editar", "M5 3l6 17 2.5-7L20 10.500z"),
+        Tool::Select => (t!("Seleccionar"), t!("Seleccionar y editar"), "M5 3l6 17 2.5-7L20 10.500z"),
         Tool::Draw(kind) => {
             let (short, long) = match kind {
-                Kind::Quadrant => ("Cuadrante", "Dibujar cuadrante"),
-                Kind::Block => ("Manzana", "Dibujar manzana"),
-                Kind::Sampling => ("Muestreo", "Colocar punto de muestreo"),
-                Kind::Release => ("Liberación", "Colocar punto de liberación"),
+                Kind::Quadrant => (t!("Cuadrante"), t!("Dibujar cuadrante")),
+                Kind::Block => (t!("Manzana"), t!("Dibujar manzana")),
+                Kind::Sampling => (t!("Muestreo"), t!("Colocar punto de muestreo")),
+                Kind::Release => (t!("Liberación"), t!("Colocar punto de liberación")),
             };
             (short, long, kind_icon(kind))
         }
-        Tool::Measure => ("Medir", "Medir distancias", "M3 15 15 3l6 6L9 21zM7 11l2 2M10 8l3 3M13 5l2 2"),
+        Tool::Measure => (t!("Medir"), t!("Medir distancias"), "M3 15 15 3l6 6L9 21zM7 11l2 2M10 8l3 3M13 5l2 2"),
     }
 }
 
@@ -75,24 +76,24 @@ pub fn Toolbar() -> impl IntoView {
     let changes = editor.work.is_admin().then(|| {
         view! {
             <button
-                data-tip="Deshacer (Ctrl+Z)"
-                aria-label="Deshacer"
+                data-tip=t!("Deshacer (Ctrl+Z)")
+                aria-label=t!("Deshacer")
                 disabled=move || is_busy() || !(is_drawing() || history.with(super::History::can_undo))
                 on:click=move |_| editor.back()
             >
                 <Icon path=UNDO />
             </button>
             <button
-                data-tip="Rehacer (Ctrl+Mayús+Z)"
-                aria-label="Rehacer"
+                data-tip=t!("Rehacer (Ctrl+Mayús+Z)")
+                aria-label=t!("Rehacer")
                 disabled=move || is_busy() || !(is_drawing() || history.with(super::History::can_redo))
                 on:click=move |_| editor.forward()
             >
                 <Icon path=REDO />
             </button>
             <button
-                data-tip="Quitar lo elegido (Supr)"
-                aria-label="Quitar"
+                data-tip=t!("Quitar lo elegido (Supr)")
+                aria-label=t!("Quitar")
                 disabled=move || is_busy() || !is_new()
                 on:click=move |_| editor.drop_selected()
             >
@@ -101,13 +102,13 @@ pub fn Toolbar() -> impl IntoView {
         }
     });
     view! {
-        <div class="tools" role="toolbar" aria-label="Herramientas del mapa">
-            <div role="group" aria-label="Herramientas">{tools}</div>
-            <div role="group" aria-label="Acciones">
+        <div class="tools" role="toolbar" aria-label=t!("Herramientas del mapa")>
+            <div role="group" aria-label=t!("Herramientas")>{tools}</div>
+            <div role="group" aria-label=t!("Acciones")>
                 {changes}
                 <button
-                    data-tip="Ver todo (F)"
-                    aria-label="Ver todo"
+                    data-tip=t!("Ver todo (F)")
+                    aria-label=t!("Ver todo")
                     on:click=move |_| {
                         order("fit", None);
                     }
@@ -115,8 +116,8 @@ pub fn Toolbar() -> impl IntoView {
                     <Icon path=FIT />
                 </button>
             </div>
-            <button class="keys" data-tip="Atajos del teclado (?)" on:click=move |_| editor.help.set(true)>
-                "Atajos"
+            <button class="keys" data-tip=t!("Atajos del teclado (?)") on:click=move |_| editor.help.set(true)>
+                {t!("Atajos")}
             </button>
         </div>
     }
@@ -133,32 +134,32 @@ pub fn Status() -> impl IntoView {
     let text = move || {
         match (editor.tool.get(), editor.corners.get()) {
         (Tool::Draw(Kind::Quadrant | Kind::Block), corners) if corners > 0 => {
-            format!("Esquinas: {corners}. Doble clic o Enter para terminar. Esc cancela el dibujo.")
+            t!("Esquinas: {corners}. Doble clic o Enter para terminar. Esc cancela el dibujo.")
         }
-        (Tool::Draw(Kind::Quadrant), _) => "Haz clic para agregar esquinas. Doble clic o Enter para terminar.".to_owned(),
+        (Tool::Draw(Kind::Quadrant), _) => t!("Haz clic para agregar esquinas. Doble clic o Enter para terminar.").to_owned(),
         (Tool::Draw(Kind::Block), _) => {
-            "Haz clic dentro de un cuadrante para marcar las esquinas de la manzana. Doble clic o Enter para terminar."
+            t!("Haz clic dentro de un cuadrante para marcar las esquinas de la manzana. Doble clic o Enter para terminar.")
                 .to_owned()
         }
         (Tool::Draw(Kind::Sampling), _) => {
-            "Haz clic dentro de una manzana para colocar un punto de muestreo. Puedes colocar varios.".to_owned()
+            t!("Haz clic dentro de una manzana para colocar un punto de muestreo. Puedes colocar varios.").to_owned()
         }
         (Tool::Draw(Kind::Release), _) => {
-            "Haz clic dentro de un cuadrante para colocar un punto de liberación. Puedes colocar varios.".to_owned()
+            t!("Haz clic dentro de un cuadrante para colocar un punto de liberación. Puedes colocar varios.").to_owned()
         }
         (Tool::Measure, _) => {
-            "Haz clic para medir tramo por tramo. Doble clic o Enter termina la línea. Esc borra las mediciones. Nada de esto se guarda."
+            t!("Haz clic para medir tramo por tramo. Doble clic o Enter termina la línea. Esc borra las mediciones. Nada de esto se guarda.")
                 .to_owned()
         }
         (Tool::Select, _) => match kind() {
             Some(kind) if kind.is_area() => {
-                "Arrastra una esquina para moverla. Haz clic en el punto medio de una línea para agregar una esquina. Clic derecho en una esquina para quitarla."
+                t!("Arrastra una esquina para moverla. Haz clic en el punto medio de una línea para agregar una esquina. Clic derecho en una esquina para quitarla.")
             }
-            Some(_) => "Arrastra el punto para moverlo. Un punto nuevo se quita con la tecla Suprimir.",
+            Some(_) => t!("Arrastra el punto para moverlo. Un punto nuevo se quita con la tecla Suprimir."),
             None if editor.work.is_admin() => {
-                "Haz clic en un cuadrante o en un punto para elegirlo. Luego arrastra sus esquinas o muévelo."
+                t!("Haz clic en un cuadrante o en un punto para elegirlo. Luego arrastra sus esquinas o muévelo.")
             }
-            None => "Haz clic en un cuadrante o en un punto para ver qué es.",
+            None => t!("Haz clic en un cuadrante o en un punto para ver qué es."),
         }
         .to_owned(),
     }
@@ -171,30 +172,32 @@ pub fn Status() -> impl IntoView {
     }
 }
 
-const KEYS: &[(&str, &str)] = &[
-    ("Terminar el dibujo", "Enter"),
-    ("Cancelar el dibujo", "Esc"),
-    ("Quitar lo elegido (nuevo)", "Supr"),
-    ("Deshacer", "Ctrl+Z"),
-    ("Rehacer", "Ctrl+Mayús+Z"),
-    ("Guardar cambios", "Ctrl+S"),
-    ("Ver todo el mapa", "F"),
-    ("Mostrar esta ayuda", "?"),
-];
+fn keys() -> [(&'static str, &'static str); 8] {
+    [
+        (t!("Terminar el dibujo"), "Enter"),
+        (t!("Cancelar el dibujo"), "Esc"),
+        (t!("Quitar lo elegido (nuevo)"), t!("Supr")),
+        (t!("Deshacer"), "Ctrl+Z"),
+        (t!("Rehacer"), t!("Ctrl+Mayús+Z")),
+        (t!("Guardar cambios"), "Ctrl+S"),
+        (t!("Ver todo el mapa"), "F"),
+        (t!("Mostrar esta ayuda"), "?"),
+    ]
+}
 
 #[component]
 pub fn Shortcuts() -> impl IntoView {
     let editor = editor();
     let rows = move || {
         let tools = Tool::ALL.into_iter().filter(|tool| editor.can_use(*tool)).map(|t| (tool_look(t).1, t.key()));
-        let keys = KEYS.iter().copied().filter(|_| editor.work.is_admin());
+        let keys = keys().into_iter().filter(|_| editor.work.is_admin());
         let rows =
             tools.chain(keys).map(|(what, key)| view! { <li class="row"><span>{what}</span><kbd>{key}</kbd></li> });
         rows.collect_view()
     };
     view! {
         <Show when=move || editor.help.get()>
-            <Panel title="Cómo se usa el mapa" close=Callback::new(move |()| editor.help.set(false))>
+            <Panel title=t!("Cómo se usa el mapa") close=Callback::new(move |()| editor.help.set(false))>
                 <div class="stack">
                     {editor
                         .work
@@ -202,14 +205,14 @@ pub fn Shortcuts() -> impl IntoView {
                         .then(|| {
                             view! {
                                 <ol class="steps">
-                                    <li>"Dibuja el cuadrante: un clic en cada esquina y doble clic para terminar."</li>
-                                    <li>"Dentro del cuadrante, dibuja sus manzanas."</li>
-                                    <li>"Coloca los puntos de muestreo en las manzanas y los de liberación en el cuadrante."</li>
-                                    <li>"Guarda. Hasta entonces nada cambia para los demás."</li>
+                                    <li>{t!("Dibuja el cuadrante: un clic en cada esquina y doble clic para terminar.")}</li>
+                                    <li>{t!("Dentro del cuadrante, dibuja sus manzanas.")}</li>
+                                    <li>{t!("Coloca los puntos de muestreo en las manzanas y los de liberación en el cuadrante.")}</li>
+                                    <li>{t!("Guarda. Hasta entonces nada cambia para los demás.")}</li>
                                 </ol>
                             }
                         })}
-                    <h3>"Atajos del teclado"</h3>
+                    <h3>{t!("Atajos del teclado")}</h3>
                     <ul class="rows">{rows()}</ul>
                 </div>
             </Panel>

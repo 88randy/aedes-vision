@@ -10,6 +10,7 @@ import type {
 import type { GeoJSONStoreFeatures, HexColor, TerraDraw } from "terra-draw";
 import { boundsOf, type Color, EMPTY, type Library, open } from "./base";
 import { area, length, sides, surface } from "./measure";
+import { say } from "./words";
 
 type Kind = "quadrant" | "block" | "sampling" | "release";
 type Tool = Kind | "select" | "measure";
@@ -669,9 +670,12 @@ class TerritoryMap extends HTMLElement {
       const total = paths.flat().reduce((sum, side) => sum + side.meters, 0);
       if (total > 0)
         this.#show(
-          "Regla",
-          [["Distancia total", length(total)]],
-          "Solo mide; no se guarda. Esc borra.",
+          say("Regla", "Ruler"),
+          [[say("Distancia total", "Total distance"), length(total)]],
+          say(
+            "Solo mide; no se guarda. Esc borra.",
+            "Only measures; nothing is saved. Esc clears.",
+          ),
         );
       return;
     }
@@ -692,13 +696,16 @@ class TerritoryMap extends HTMLElement {
       .forEach((side, i) => void this.#label(side, i === live ? "live" : ""));
     if (ring.length < 4) return;
     const kind = drawing ? this.#tool : shown?.properties.kind;
-    this.#show(kind === "block" ? "Manzana" : "Cuadrante", [
+    this.#show(
+      kind === "block" ? say("Manzana", "Block") : say("Cuadrante", "Quadrant"),
       [
-        "Perímetro",
-        length(lengths.reduce((sum, side) => sum + side.meters, 0)),
+        [
+          say("Perímetro", "Perimeter"),
+          length(lengths.reduce((sum, side) => sum + side.meters, 0)),
+        ],
+        [say("Área", "Area"), surface(area(ring))],
       ],
-      ["Área", surface(area(ring))],
-    ]);
+    );
   }
 
   #label(

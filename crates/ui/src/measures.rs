@@ -3,6 +3,7 @@
 use aedes_domain::region::{KM_PER_MILE, METERS_PER_FOOT, ML_PER_GALLON, MM_PER_INCH};
 
 use crate::region::{is_imperial, written};
+use crate::words::t;
 
 /// With separators: `1,250`, `−3`.
 pub fn whole(value: impl Into<i64>) -> String {
@@ -79,7 +80,7 @@ pub fn about(meters: f64) -> String {
 
 /// `metros` or `pies`, to write a short distance in a form.
 pub fn length_unit() -> &'static str {
-    if is_imperial() { "pies" } else { "metros" }
+    if is_imperial() { t!("pies") } else { t!("metros") }
 }
 
 /// To the closest ten in feet, so what was written is what is read later.
@@ -112,7 +113,7 @@ pub fn road(km: i32) -> String {
 
 /// `Litros` or `Galones`
 pub fn fuel_unit() -> &'static str {
-    if is_imperial() { "Galones" } else { "Litros" }
+    if is_imperial() { t!("Galones") } else { t!("Litros") }
 }
 
 /// In liters or gallons.

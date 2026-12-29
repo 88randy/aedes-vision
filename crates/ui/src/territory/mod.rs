@@ -17,6 +17,7 @@ use uuid::Uuid;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{CustomEvent, KeyboardEvent};
 
+use crate::words::t;
 use crate::{
     api,
     feedback::{quiet, tell, tell_with_undo},
@@ -234,7 +235,7 @@ impl Editor {
         if self.selected.get_untracked() == Some(id) {
             self.selected.set(None);
         }
-        self.tell(if is_new { "Se quitó del mapa." } else { "Quedó como estaba guardado." }, true);
+        self.tell(if is_new { t!("Se quitó del mapa.") } else { t!("Quedó como estaba guardado.") }, true);
     }
 
     fn drop_selected(self) {
@@ -243,14 +244,14 @@ impl Editor {
         if is_new {
             self.drop(id);
         } else {
-            self.tell("Lo guardado no se borra: se retira con un motivo.", false);
+            self.tell(t!("Lo guardado no se borra: se retira con un motivo."), false);
         }
     }
 
     fn discard(self) {
         self.selected.set(None);
         self.drafting.history.update(|history| history.commit(Vec::clear));
-        self.tell("Se descartaron los cambios.", true);
+        self.tell(t!("Se descartaron los cambios."), true);
     }
 
     fn save(self) {
@@ -266,10 +267,10 @@ impl Editor {
                 self.tool.set(Tool::Select);
                 self.selected.set(None);
                 self.drafting.clear();
-                self.tell(count(total, "cambio guardado.", "cambios guardados."), false);
+                self.tell(count(total, t!("cambio guardado."), t!("cambios guardados.")), false);
             } else {
                 // The new data explains the problem in each row.
-                self.sending.message.set("El mapa cambió mientras dibujabas. Revisa lo que está marcado.");
+                self.sending.message.set(t!("El mapa cambió mientras dibujabas. Revisa lo que está marcado."));
             }
         });
     }
@@ -364,7 +365,7 @@ pub fn MapEditor() -> impl IntoView {
 
     // Links from other pages open the editor with something selected or ready to draw.
     let query = use_query_map().get_untracked();
-    let wanted = StoredValue::new(query.get("cuadrante"));
+    let wanted = StoredValue::new(query.get(t!("cuadrante")));
     if query.get("dibujar").is_some() && work.is_admin() {
         editor.tool.set(Tool::Draw(Kind::Quadrant));
     }
@@ -381,25 +382,25 @@ pub fn MapEditor() -> impl IntoView {
         }
     });
     let description = if work.is_admin() {
-        "Dibuja cuadrantes, coloca puntos de muestreo y de liberación, y corrige su lugar en el mapa."
+        t!("Dibuja cuadrantes, coloca puntos de muestreo y de liberación, y corrige su lugar en el mapa.")
     } else {
-        "Mira los cuadrantes y los puntos, y mide distancias."
+        t!("Mira los cuadrantes y los puntos, y mide distancias.")
     };
     view! {
         <header class="title">
             <div>
-                <h1>"Editor de mapa"</h1>
+                <h1>{t!("Editor de mapa")}</h1>
                 <p class="soft">{description}</p>
             </div>
             <div class="actions">
-                <button class="quiet" on:click=move |_| editor.help.set(true)>"¿Cómo se usa?"</button>
-                <a class="button" href="/cuadrantes">"Ver lista"</a>
+                <button class="quiet" on:click=move |_| editor.help.set(true)>{t!("¿Cómo se usa?")}</button>
+                <a class="button" href="/cuadrantes">{t!("Ver lista")}</a>
             </div>
         </header>
         {move || remote.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
         <div class="editor">
             <Side />
-            <section class="stage" aria-label="Mapa del editor">
+            <section class="stage" aria-label=t!("Mapa del editor")>
                 <Toolbar />
                 <Status />
                 <Canvas />
@@ -408,7 +409,7 @@ pub fn MapEditor() -> impl IntoView {
         <Shortcuts />
         <LeaveGuard
             dirty=Signal::derive(move || editor.drafting.is_dirty())
-            note="Lo que dibujaste y no has guardado se pierde."
+            note=t!("Lo que dibujaste y no has guardado se pierde.")
         />
     }
 }
@@ -454,7 +455,7 @@ fn Canvas() -> impl IntoView {
             on:unavailable=move |_: web_sys::Event| unavailable.set(true)
         ></territory-map>
         <Show when=move || unavailable.get()>
-            <p>"Este equipo no puede mostrar el mapa. Usa la lista de cuadrantes y la de puntos."</p>
+            <p>{t!("Este equipo no puede mostrar el mapa. Usa la lista de cuadrantes y la de puntos.")}</p>
         </Show>
     }
 }

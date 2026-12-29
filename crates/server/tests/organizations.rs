@@ -7,7 +7,9 @@ use aedes_domain::{
     access::{Center, CenterPlace, Home, Me, Role},
     board::Board,
     field::Snapshot,
+    inventory::Stock,
     region::{Language, Organization, Progress, Region, Units},
+    results::Settings,
     week::WeekStart,
 };
 use aedes_server::admin;
@@ -84,6 +86,8 @@ async fn the_region_reaches_every_person_and_phone(pool: PgPool) {
     let saved = Region { time_zone: "Asia/Kolkata".into(), ..region.clone() };
     let organization: Organization = boss.get("/api/organization").await.read();
     assert_eq!(organization, Organization { name: "North".into(), region: saved.clone(), has_logo: false });
+    let settings: Settings = boss.get("/api/settings").await.read();
+    assert_eq!(settings.loan_terms, Language::En.loan_terms());
     let snapshot: Snapshot = phone.get("/api/field/snapshot").await.read();
     assert_eq!((snapshot.organization, snapshot.region), ("North".into(), saved));
 
@@ -92,6 +96,22 @@ async fn the_region_reaches_every_person_and_phone(pool: PgPool) {
         wrong["region"][field] = json!(value);
         boss.put("/api/organization", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_region");
     }
+}
+
+/// Its own words are never replaced.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_first_words_follow_the_language(pool: PgPool) {
+    let (mut boss, _) = admin(&pool, "norte", "jefa@norte.test").await;
+    let mut settings: Settings = boss.get("/api/settings").await.read();
+    assert_eq!(settings.loan_terms, Language::Es.loan_terms());
+    settings.loan_terms = "La cuido y la devuelvo.".into();
+    boss.put("/api/settings", json!(settings)).await.read::<()>();
+    let region = Region { language: Language::En, ..Region::default() };
+    boss.put("/api/organization", json!({ "name": "North", "region": region })).await.read::<()>();
+    assert_eq!(boss.get("/api/settings").await.read::<Settings>(), settings);
+    let center = boss.post("/api/centers", json!({ "code": "N1", "name": "N" })).await.read::<Center>().id;
+    let stock: Stock = boss.get(&format!("/api/inventory/stock?center_id={center}")).await.read();
+    assert_eq!(stock.warehouses[0].name, "Main");
 }
 
 fn day_in(offset_hours: i64) -> Date {

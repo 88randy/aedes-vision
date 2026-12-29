@@ -12,6 +12,7 @@ use super::{
     shared,
     sign::ToSign,
 };
+use crate::words::t;
 use crate::{
     dates,
     map::{Mark, PointMap},
@@ -61,30 +62,34 @@ pub fn Home(today: Today) -> impl IntoView {
     let rows = today.stops.into_iter().map(|stop| view! { <Row stop /> }).collect_view();
     let has_releases = releases.with_value(|(all, _)| !all.is_empty());
     let title = match (left, to_release) {
-        (0, 0) if stops.with_value(Vec::is_empty) && !has_releases => "Hoy no tienes visitas".to_owned(),
-        (0, 0) if has_releases => "Terminaste lo de hoy".to_owned(),
-        (0, 0) => "Terminaste tus visitas".to_owned(),
-        (n, 0) => count(n, "visita por hacer", "visitas por hacer"),
-        (0, n) => count(n, "liberación por hacer", "liberaciones por hacer"),
+        (0, 0) if stops.with_value(Vec::is_empty) && !has_releases => t!("Hoy no tienes visitas").to_owned(),
+        (0, 0) if has_releases => t!("Terminaste lo de hoy").to_owned(),
+        (0, 0) => t!("Terminaste tus visitas").to_owned(),
+        (n, 0) => count(n, t!("visita por hacer"), t!("visitas por hacer")),
+        (0, n) => count(n, t!("liberación por hacer"), t!("liberaciones por hacer")),
         (n, m) => {
-            format!("{} y {} por hacer", count(n, "visita", "visitas"), count(m, "liberación", "liberaciones"))
+            t!(
+                "{} y {} por hacer",
+                count(n, t!("visita"), t!("visitas")),
+                count(m, t!("liberación"), t!("liberaciones"))
+            )
         }
     };
     let route = today.route.map(|route| match route {
         Route::Recording => {
-            view! { <p class="live"><span aria-hidden="true"></span>"Se registra tu recorrido"</p> }.into_any()
+            view! { <p class="live"><span aria-hidden="true"></span>{t!("Se registra tu recorrido")}</p> }.into_any()
         }
         Route::Blocked => view! {
-            <p class="problem">"No se registra tu recorrido. Permite la ubicación en los ajustes del teléfono."</p>
+            <p class="problem">{t!("No se registra tu recorrido. Permite la ubicación en los ajustes del teléfono.")}</p>
         }
         .into_any(),
     });
     let waiting = match today.waiting {
         0 if today.rejected > 0 => {
-            format!("{} por corregir", count(today.rejected as usize, "registro", "registros"))
+            t!("{} por corregir", count(today.rejected as usize, t!("registro"), t!("registros")))
         }
-        0 => "Todo está enviado".to_owned(),
-        n => format!("{} por enviar", count(n as usize, "registro", "registros")),
+        0 => t!("Todo está enviado").to_owned(),
+        n => t!("{} por enviar", count(n as usize, t!("registro"), t!("registros"))),
     };
     let has_stops = has_releases || stops.with_value(|s| !s.is_empty());
     let has_motorcycle = !today.motorcycles.is_empty();
@@ -96,7 +101,7 @@ pub fn Home(today: Today) -> impl IntoView {
                 {working
                     .then(|| {
                         view! {
-                            <button class="quiet" on:click=move |_| shared.open(Screen::EndWorkday)>"Terminar jornada"</button>
+                            <button class="quiet" on:click=move |_| shared.open(Screen::EndWorkday)>{t!("Terminar jornada")}</button>
                         }
                     })}
             </header>
@@ -108,7 +113,7 @@ pub fn Home(today: Today) -> impl IntoView {
                     .then(|| {
                         view! {
                             <button class="quiet" on:click=move |_| on_map.update(|v| *v = !*v)>
-                                {move || if on_map.get() { "Ver lista" } else { "Ver mapa" }}
+                                {move || if on_map.get() { t!("Ver lista") } else { t!("Ver mapa") }}
                             </button>
                         }
                     })}
@@ -124,7 +129,7 @@ pub fn Home(today: Today) -> impl IntoView {
                 .then(|| {
                     view! {
                         <section class="stack" hidden=on_map>
-                            {has_visits.then(|| view! { <h2>"Liberaciones"</h2> })}
+                            {has_visits.then(|| view! { <h2>{t!("Liberaciones")}</h2> })}
                             <ul class="rows">{release_rows}</ul>
                         </section>
                     }
@@ -134,14 +139,14 @@ pub fn Home(today: Today) -> impl IntoView {
                 {if working {
                     view! {
                         <button class=if has_visits { "primary" } else { "quiet" } disabled=shared.busy on:click=scan>
-                            "Escanear ovitrampa"
+                            {t!("Escanear ovitrampa")}
                         </button>
                     }
                     .into_any()
                 } else {
                     view! {
                         <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>
-                            "Iniciar jornada"
+                            {t!("Iniciar jornada")}
                         </button>
                     }
                     .into_any()
@@ -150,12 +155,12 @@ pub fn Home(today: Today) -> impl IntoView {
                     .then(|| {
                         view! {
                             <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Fuel)>
-                                "Registrar gasolina"
+                                {t!("Registrar gasolina")}
                             </button>
                         }
                     })}
                 <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
-                    "Reportar un problema"
+                    {t!("Reportar un problema")}
                 </button>
             </footer>
         </main>
@@ -195,7 +200,7 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
                         .then(|| {
                             view! {
                                 <button class="quiet" disabled=downloading on:click=download>
-                                    {move || if downloading.get() { "Descargando calles…" } else { "Descargar calles (usa Wi-Fi)" }}
+                                    {move || if downloading.get() { t!("Descargando calles…") } else { t!("Descargar calles (usa Wi-Fi)") }}
                                 </button>
                                 <p class="problem">{problem}</p>
                             }
@@ -207,14 +212,14 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
 
 pub fn outcome_name(done: &Done) -> &'static str {
     match done.outcome {
-        Some(Outcome::Collected { has_eggs: true, .. }) => "Con huevos",
-        Some(Outcome::Collected { has_eggs: false, .. }) => "Sin huevos",
-        Some(Outcome::Closed) => "Casa cerrada",
-        Some(Outcome::Damaged) => "Ovitrampa dañada",
-        Some(Outcome::Lost) => "Ovitrampa perdida",
-        Some(Outcome::Installed) => "Ovitrampa instalada",
-        Some(Outcome::Removed) => "Ovitrampa retirada",
-        None => "Visitado",
+        Some(Outcome::Collected { has_eggs: true, .. }) => t!("Con huevos"),
+        Some(Outcome::Collected { has_eggs: false, .. }) => t!("Sin huevos"),
+        Some(Outcome::Closed) => t!("Casa cerrada"),
+        Some(Outcome::Damaged) => t!("Ovitrampa dañada"),
+        Some(Outcome::Lost) => t!("Ovitrampa perdida"),
+        Some(Outcome::Installed) => t!("Ovitrampa instalada"),
+        Some(Outcome::Removed) => t!("Ovitrampa retirada"),
+        None => t!("Visitado"),
     }
 }
 
@@ -227,7 +232,7 @@ fn Row(stop: Stop) -> impl IntoView {
         Some(done) => view! { <span class="done">{outcome_name(done)}</span> }.into_any(),
         None => stop
             .late_since
-            .map(|day| view! { <span class="badge">{format!("Pendiente desde {}", dates::day(day))}</span> })
+            .map(|day| view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> })
             .into_any(),
     };
     view! {
@@ -250,7 +255,7 @@ fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
         }
         (Some(done), _) => view! { <span class="done">{released(done)}</span> }.into_any(),
         (None, Some(day)) => {
-            view! { <span class="badge">{format!("Pendiente desde {}", dates::day(day))}</span> }.into_any()
+            view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> }.into_any()
         }
         (None, None) => view! { <span class="soft">{capsules(stop.quantity)}</span> }.into_any(),
     };
@@ -265,16 +270,16 @@ fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
 }
 
 pub fn capsules(quantity: i32) -> String {
-    count(usize::try_from(quantity).unwrap_or(0), "cápsula", "cápsulas")
+    count(usize::try_from(quantity).unwrap_or(0), t!("cápsula"), t!("cápsulas"))
 }
 
 pub fn released(done: &ReleaseDone) -> String {
     match done.outcome {
         Some(ReleaseOutcome::Released { quantity, .. }) => {
-            format!("Liberadas: {}", number(usize::try_from(quantity).unwrap_or(0)))
+            t!("Liberadas: {}", number(usize::try_from(quantity).unwrap_or(0)))
         }
         Some(ReleaseOutcome::Skipped { reason }) => skip_name(reason).to_owned(),
-        None => "Hecha".to_owned(),
+        None => t!("Hecha").to_owned(),
     }
 }
 
@@ -282,6 +287,6 @@ pub fn released(done: &ReleaseDone) -> String {
 #[component]
 pub fn Directions(latitude: f64, longitude: f64) -> impl IntoView {
     view! {
-        <button class="quiet" on:click=move |_| spawn_local(bridge::directions(latitude, longitude))>"Cómo llegar"</button>
+        <button class="quiet" on:click=move |_| spawn_local(bridge::directions(latitude, longitude))>{t!("Cómo llegar")}</button>
     }
 }

@@ -8,6 +8,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{amount, folio, holder_name, kind_name, signed};
+use crate::words::t;
 use crate::{
     dates,
     measures::{count, number},
@@ -57,10 +58,10 @@ pub fn MovementTable(
     movements: Vec<Movement>,
     shelf: bool,
     undo: Callback<Uuid>,
-    #[prop(default = "Queda en el centro")] place: &'static str,
+    #[prop(default = t!("Queda en el centro"))] place: &'static str,
 ) -> impl IntoView {
     if movements.is_empty() {
-        return view! { <p class="soft">"No hay movimientos."</p> }.into_any();
+        return view! { <p class="soft">{t!("No hay movimientos.")}</p> }.into_any();
     }
     let mut days: Vec<(Date, Vec<Movement>)> = Vec::new();
     for movement in movements {
@@ -74,7 +75,7 @@ pub fn MovementTable(
     let days = days
         .into_iter()
         .map(|(day, list)| {
-            let total = count(list.len(), "movimiento", "movimientos");
+            let total = count(list.len(), t!("movimiento"), t!("movimientos"));
             let rows = list.into_iter().map(|movement| view! { <MovementRow movement shelf undo place /> }).collect_view();
             view! {
                 <tbody>
@@ -89,14 +90,14 @@ pub fn MovementTable(
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Hora"</th>
-                        <th scope="col">"Folio"</th>
-                        <th scope="col">"Movimiento"</th>
-                        <th scope="col">"Insumo y lote"</th>
-                        <th scope="col">"De y para"</th>
-                        <th scope="col" class="figures">"Cantidad"</th>
+                        <th scope="col">{t!("Hora")}</th>
+                        <th scope="col">{t!("Folio")}</th>
+                        <th scope="col">{t!("Movimiento")}</th>
+                        <th scope="col">{t!("Insumo y lote")}</th>
+                        <th scope="col">{t!("De y para")}</th>
+                        <th scope="col" class="figures">{t!("Cantidad")}</th>
                         {shelf.then(|| view! { <th scope="col" class="figures">{place}</th> })}
-                        <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 {days}
@@ -122,27 +123,27 @@ fn MovementRow(movement: Movement, shelf: bool, undo: Callback<Uuid>, place: &'s
         None => amount(movement.quantity.into(), movement.unit),
     };
     let route = match (movement.from.map(holder_name), movement.to.map(holder_name)) {
-        (Some(from), Some(to)) => format!("De {from} a {to}"),
-        (Some(from), None) => format!("De {from}"),
-        (None, Some(to)) => format!("A {to}"),
+        (Some(from), Some(to)) => t!("De {from} a {to}"),
+        (Some(from), None) => t!("De {from}"),
+        (None, Some(to)) => t!("A {to}"),
         (None, None) => String::new(),
     };
     view! {
         <tr class:undone=movement.is_reversed>
-            <td data-label="Hora">{dates::hour(movement.at)}</td>
-            <td data-label="Folio"><a class="code" href=format!("/movimientos/{}", movement.folio)>{folio(movement.folio)}</a></td>
-            <td data-label="Movimiento"><span class=tone>{kind_name(kind)}</span></td>
-            <td data-label="Insumo y lote">
+            <td data-label=t!("Hora")>{dates::hour(movement.at)}</td>
+            <td data-label=t!("Folio")><a class="code" href=format!("/movimientos/{}", movement.folio)>{folio(movement.folio)}</a></td>
+            <td data-label=t!("Movimiento")><span class=tone>{kind_name(kind)}</span></td>
+            <td data-label=t!("Insumo y lote")>
                 <span class="two">
                     <strong>{movement.supply_name}</strong>
                     <a class="code" href=format!("/existencias/{}", movement.lot_code)>{movement.lot_code.clone()}</a>
-                    {movement.reason.map(|reason| view! { <span class="soft">{format!("Motivo: {reason}")}</span> })}
+                    {movement.reason.map(|reason| view! { <span class="soft">{t!("Motivo: {reason}")}</span> })}
                 </span>
             </td>
-            <td data-label="De y para">
-                <span class="two"><span>{route}</span><span class="soft">{format!("Registró {}", movement.made_by)}</span></span>
+            <td data-label=t!("De y para")>
+                <span class="two"><span>{route}</span><span class="soft">{t!("Registró {}", movement.made_by)}</span></span>
             </td>
-            <td data-label="Cantidad" class="figures what">{quantity}</td>
+            <td data-label=t!("Cantidad") class="figures what">{quantity}</td>
             {shelf
                 .then(|| {
                     let balance = movement.shelf.map(|s| number(usize::try_from(s.balance).unwrap_or(0)));
@@ -150,10 +151,10 @@ fn MovementRow(movement: Movement, shelf: bool, undo: Callback<Uuid>, place: &'s
                 })}
             <td class="act">
                 {if movement.is_reversed {
-                    Some(view! { <span class="soft">"Deshecho"</span> }.into_any())
+                    Some(view! { <span class="soft">{t!("Deshecho")}</span> }.into_any())
                 } else {
                     (kind != MovementKind::Reversal)
-                        .then(|| view! { <button class="quiet" on:click=move |_| undo.run(id)>"Deshacer"</button> }.into_any())
+                        .then(|| view! { <button class="quiet" on:click=move |_| undo.run(id)>{t!("Deshacer")}</button> }.into_any())
                 }}
             </td>
         </tr>

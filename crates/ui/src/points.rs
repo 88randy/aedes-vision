@@ -4,6 +4,7 @@ use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -36,22 +37,22 @@ pub fn Points() -> impl IntoView {
     let close = Callback::new(move |()| open.set(None));
     let actions = work.is_admin().then(|| {
         view! {
-            <button class="quiet" on:click=move |_| open.set(Some(Open::Import))>"Importar puntos"</button>
-            <button class="primary" on:click=move |_| open.set(Some(Open::Point(None)))>"Agregar punto"</button>
+            <button class="quiet" on:click=move |_| open.set(Some(Open::Import))>{t!("Importar puntos")}</button>
+            <button class="primary" on:click=move |_| open.set(Some(Open::Point(None)))>{t!("Agregar punto")}</button>
         }
     });
     view! {
         <header class="title">
-            <h1>"Puntos"</h1>
+            <h1>{t!("Puntos")}</h1>
             <div class="actions"><CenterChoice />{actions}</div>
         </header>
-        <input type="search" aria-label="Buscar punto" placeholder="Buscar por código o nombre" bind:value=search />
+        <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") bind:value=search />
         {points.show(move |points| {
             if points.is_empty() {
                 let text = if work.is_admin() {
-                    "Importa tu lista de puntos desde Excel o agrega el primero."
+                    t!("Importa tu lista de puntos desde Excel o agrega el primero.")
                 } else {
-                    "Todavía no hay puntos en este centro."
+                    t!("Todavía no hay puntos en este centro.")
                 };
                 return view! { <p>{text}</p> }.into_any();
             }
@@ -83,9 +84,9 @@ pub fn Points() -> impl IntoView {
 #[component]
 pub fn More(total: usize) -> impl IntoView {
     let text = match total {
-        0 => "Ningún punto coincide.".to_owned(),
-        n if n > SHOWN => format!("Se muestran {SHOWN} de {}. Busca para encontrar los demás.", number(n)),
-        n => count(n, "punto", "puntos"),
+        0 => t!("Ningún punto coincide.").to_owned(),
+        n if n > SHOWN => t!("Se muestran {SHOWN} de {}. Busca para encontrar los demás.", number(n)),
+        n => count(n, t!("punto"), t!("puntos")),
     };
     view! { <p class="soft">{text}</p> }
 }
@@ -96,7 +97,7 @@ fn PointRow(point: Point, open: RwSignal<Option<Open>>) -> impl IntoView {
     let inside = view! {
         <span>{point.name.clone()}</span>
         <span class="end">
-            {(!point.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
+            {(!point.is_active).then(|| view! { <span class="badge">{t!("Inactivo")}</span> })}
             <span class="code soft">{point.code.clone()}</span>
         </span>
     };
@@ -157,21 +158,21 @@ fn Edit(center: Uuid, point: Option<Point>, points: Remote<Vec<Point>>, close: C
         sending.run(request, move |()| {
             points.reload();
             close.run(());
-            tell(if is_new { "Punto agregado" } else { "Cambios guardados" });
+            tell(if is_new { t!("Punto agregado") } else { t!("Cambios guardados") });
         });
     };
     view! {
-        <Panel title=if is_new { "Agregar punto" } else { "Punto" } close>
-            <Form sending action=if is_new { "Agregar punto" } else { "Guardar cambios" } submit>
-                <TextField label="Nombre o dirección" value=name />
-                <TextField label="Código" value=code disabled=!is_new />
+        <Panel title=if is_new { t!("Agregar punto") } else { t!("Punto") } close>
+            <Form sending action=if is_new { t!("Agregar punto") } else { t!("Guardar cambios") } submit>
+                <TextField label=t!("Nombre o dirección") value=name />
+                <TextField label=t!("Código") value=code disabled=!is_new />
                 <PointMap marks=Signal::derive(move || mark().into_iter().collect::<Vec<_>>()) pick place=true />
                 <div class="pair">
-                    <TextField label="Latitud" value=latitude />
-                    <TextField label="Longitud" value=longitude />
+                    <TextField label=t!("Latitud") value=latitude />
+                    <TextField label=t!("Longitud") value=longitude />
                 </div>
                 {(!is_new)
-                    .then(|| view! { <Check label="Activo" checked=active change=Callback::new(move |v| active.set(v)) /> })}
+                    .then(|| view! { <Check label=t!("Activo") checked=active change=Callback::new(move |v| active.set(v)) /> })}
             </Form>
         </Panel>
     }
@@ -197,7 +198,7 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
             if report.saved {
                 points.reload();
                 close.run(());
-                tell(count(rows.len(), "punto importado", "puntos importados"));
+                tell(count(rows.len(), t!("punto importado"), t!("puntos importados")));
             } else if report.problems.is_empty() {
                 checked.set(Checked::Ready(rows));
             } else {
@@ -235,11 +236,11 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
             let rows = problems
                 .into_iter()
                 .take(SHOWN)
-                .map(|(line, text)| view! { <li class="row"><span>{format!("Fila {line}")}</span><span>{text}</span></li> })
+                .map(|(line, text)| view! { <li class="row"><span>{t!("Fila {line}")}</span><span>{text}</span></li> })
                 .collect_view();
             view! {
                 <p class="message" role="alert">
-                    {format!("Corrige {} en tu archivo y elígelo otra vez.", count(total, "fila", "filas"))}
+                    {t!("Corrige {} en tu archivo y elígelo otra vez.", count(total, t!("fila"), t!("filas")))}
                 </p>
                 <ul class="rows">{rows}</ul>
             }
@@ -257,25 +258,25 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
                 .collect_view();
             let save = move |_| send(rows.clone(), true);
             view! {
-                <p role="status">{format!("Todo está bien: {}.", count(total, "punto listo", "puntos listos"))}</p>
+                <p role="status">{t!("Todo está bien: {}.", count(total, t!("punto listo"), t!("puntos listos")))}</p>
                 <ul class="rows">{sample}</ul>
                 <button class="primary" disabled=sending.busy on:click=save>
-                    {format!("Guardar {}", count(total, "punto", "puntos"))}
+                    {t!("Guardar {}", count(total, t!("punto"), t!("puntos")))}
                 </button>
             }
             .into_any()
         }
     };
     view! {
-        <Panel title="Importar puntos" close>
+        <Panel title=t!("Importar puntos") close>
             <div class="stack">
                 <p>
-                    "Usa un archivo de Excel o CSV con las columnas código, nombre, latitud y longitud. "
-                    <a href="/assets/plantilla-puntos.csv" download="plantilla-puntos.csv" rel="external">"Descargar plantilla"</a>
+                    {t!("Usa un archivo de Excel o CSV con las columnas código, nombre, latitud y longitud. ")}
+                    <a href=t!("/assets/plantilla-puntos.csv") download=t!("plantilla-puntos.csv") rel="external">{t!("Descargar plantilla")}</a>
                 </p>
                 <label class="file">
                     <input type="file" accept=".xlsx,.xls,.ods,.csv" on:change=choose />
-                    <span>"Elegir archivo"</span>
+                    <span>{t!("Elegir archivo")}</span>
                 </label>
                 <p class="message" role="alert">{sending.message}</p>
                 {result}

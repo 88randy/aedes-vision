@@ -9,6 +9,7 @@ mod upload;
 use aedes_domain::lab::{Bag, PendingBag};
 use leptos::prelude::*;
 
+use crate::words::t;
 use crate::{
     api, dates,
     measures::count,
@@ -48,10 +49,10 @@ fn Bags(open: RwSignal<Option<Bag>>, notice: RwSignal<String>) -> impl IntoView 
     let bags: Remote<Vec<PendingBag>> =
         remote(work.state, move || work.center().map(|id| format!("/api/lab/bags?center_id={id}")));
     view! {
-        <header class="title"><h1>"Laboratorio"</h1><div class="actions"><CenterChoice /></div></header>
+        <header class="title"><h1>{t!("Laboratorio")}</h1><div class="actions"><CenterChoice /></div></header>
         <Scan
-            label="Escanea la bolsa o escribe su código"
-            action="Abrir"
+            label=t!("Escanea la bolsa o escribe su código")
+            action=t!("Abrir")
             value=code
             found
             message=sending.message
@@ -62,9 +63,9 @@ fn Bags(open: RwSignal<Option<Bag>>, notice: RwSignal<String>) -> impl IntoView 
         {bags.show(move |bags| {
             let (received, on_the_way): (Vec<_>, Vec<_>) = bags.into_iter().partition(|b| b.is_received);
             view! {
-                <List title="Por contar" empty="No hay bolsas por contar." bags=received open=Some(Callback::new(receive)) />
+                <List title=t!("Por contar") empty=t!("No hay bolsas por contar.") bags=received open=Some(Callback::new(receive)) />
                 {(!on_the_way.is_empty())
-                    .then(|| view! { <List title="Por llegar al laboratorio" empty="" bags=on_the_way open=None /> })}
+                    .then(|| view! { <List title=t!("Por llegar al laboratorio") empty="" bags=on_the_way open=None /> })}
             }
         })}
     }
@@ -88,7 +89,7 @@ fn List(
             let code = bag.code.clone();
             let about = view! {
                 <span class="two"><span class="code">{bag.code}</span><span class="soft">{bag.point_name}</span></span>
-                <span class="end soft">{format!("Recolectada {}", dates::moment(bag.collected_at))}</span>
+                <span class="end soft">{t!("Recolectada {}", dates::moment(bag.collected_at))}</span>
             };
             match open {
                 Some(open) => {
@@ -101,9 +102,9 @@ fn List(
         .collect_view();
     view! {
         <section class="stack">
-            <h2>{title}{(total > 0).then(|| format!(": {}", count(total, "bolsa", "bolsas")))}</h2>
+            <h2>{title}{(total > 0).then(|| format!(": {}", count(total, t!("bolsa"), t!("bolsas"))))}</h2>
             {if total == 0 { view! { <p>{empty}</p> }.into_any() } else { view! { <ul class="rows">{rows}</ul> }.into_any() }}
-            {(total > SHOWN).then(|| view! { <p class="soft">"Se muestran las primeras 50. Para abrir otra, escanéala."</p> })}
+            {(total > SHOWN).then(|| view! { <p class="soft">{t!("Se muestran las primeras 50. Para abrir otra, escanéala.")}</p> })}
         </section>
     }
 }

@@ -12,6 +12,7 @@ export async function open(
 ) {
   const page = await browser.newPage({
     baseURL: url,
+    locale: "es-MX",
     timezoneId: "America/Mexico_City",
     ...options,
   });

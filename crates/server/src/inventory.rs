@@ -7,6 +7,7 @@ use aedes_domain::{
         MAX_QUANTITY, Movement, MovementKind, Movements, NewEntry, NewSupply, NewWarehouse, Operation, Saved,
         ShelfChange, Stock, StockLot, Supply, SupplyChange, Unit, Warehouse, WarehouseChange,
     },
+    region::Language,
     results::Reason,
     text,
 };
@@ -400,6 +401,9 @@ struct Period {
     kind: Option<MovementKind>,
     supply_id: Option<Uuid>,
     warehouse_id: Option<Uuid>,
+    /// Of the words in the file.
+    #[serde(default)]
+    language: Language,
 }
 
 async fn movements(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Json<Movements>> {
@@ -451,20 +455,22 @@ async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) ->
     rows.into_iter().map(read_movement).collect()
 }
 
-fn kind_name(kind: MovementKind) -> &'static str {
+fn kind_name(kind: MovementKind, language: Language) -> &'static str {
+    let say = |es, en| language.pick(es, en);
     match kind {
-        MovementKind::Entry => "Entrada",
-        MovementKind::Transfer => "Traslado",
-        MovementKind::HandOut => "Entrega",
-        MovementKind::GiveBack => "Devolución",
-        MovementKind::Use => "Uso",
-        MovementKind::Loss => "Pérdida",
-        MovementKind::Count => "Ajuste por conteo",
-        MovementKind::Reversal => "Corrección",
+        MovementKind::Entry => say("Entrada", "Entry"),
+        MovementKind::Transfer => say("Traslado", "Transfer"),
+        MovementKind::HandOut => say("Entrega", "Handover"),
+        MovementKind::GiveBack => say("Devolución", "Return"),
+        MovementKind::Use => say("Uso", "Use"),
+        MovementKind::Loss => say("Pérdida", "Loss"),
+        MovementKind::Count => say("Ajuste por conteo", "Count adjustment"),
+        MovementKind::Reversal => say("Corrección", "Correction"),
     }
 }
 
 async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+    let say = |es, en| period.language.pick(es, en);
     let movements = in_period(&app, &member, &period, MAX_EXPORT).await?;
     let mut tx = member.begin(&app).await?;
     let zone: Vec<String> = sqlx::query_scalar(
@@ -480,19 +486,19 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     // The mark at the start tells Excel that accents are UTF-8.
     let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
     let titles = [
-        "Folio",
-        "Fecha",
-        "Movimiento",
-        "Insumo",
-        "Lote",
-        "Cantidad",
-        "De",
-        "Para",
-        "Cambio en el centro",
-        "Queda en el centro",
-        "Registró",
-        "Motivo",
-        "Deshecho",
+        say("Folio", "Number"),
+        say("Fecha", "Date"),
+        say("Movimiento", "Movement"),
+        say("Insumo", "Supply"),
+        say("Lote", "Lot"),
+        say("Cantidad", "Quantity"),
+        say("De", "From"),
+        say("Para", "To"),
+        say("Cambio en el centro", "Change at the center"),
+        say("Queda en el centro", "Left at the center"),
+        say("Registró", "Recorded by"),
+        say("Motivo", "Reason"),
+        say("Deshecho", "Undone"),
     ];
     file.write_record(titles).map_err(|_| ApiError::Internal("csv"))?;
     let place = |holder: Option<Holder>| plain(holder.map(|h| h.name()).unwrap_or_default());
@@ -500,7 +506,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
         file.write_record([
             m.folio.to_string(),
             at,
-            kind_name(m.kind).to_owned(),
+            kind_name(m.kind, period.language).to_owned(),
             plain(m.supply_name),
             m.lot_code,
             m.quantity.to_string(),
@@ -510,7 +516,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
             m.shelf.map(|s| s.balance.to_string()).unwrap_or_default(),
             plain(m.made_by),
             plain(m.reason.unwrap_or_default()),
-            if m.is_reversed { "Sí".to_owned() } else { String::new() },
+            if m.is_reversed { say("Sí", "Yes").to_owned() } else { String::new() },
         ])
         .map_err(|_| ApiError::Internal("csv"))?;
     }
@@ -518,7 +524,10 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"movimientos.csv\""),
+            (
+                header::CONTENT_DISPOSITION,
+                say("attachment; filename=\"movimientos.csv\"", "attachment; filename=\"movements.csv\""),
+            ),
         ],
         file,
     ))
