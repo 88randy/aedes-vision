@@ -1,4 +1,4 @@
-//! Who works in the organization, with which role and in which centers. Admins only.
+//! Who works in the organization, with which role and in which centers. Only admins change it.
 
 use aedes_domain::{
     access::Role,
@@ -34,24 +34,31 @@ fn role(value: &str) -> Result<Role> {
     Role::parse(value).ok_or(ApiError::Internal("unknown role"))
 }
 
+/// Supervisors see the people of their centers, without invitations.
 async fn list(State(app): State<App>, member: Member) -> Result<Json<People>> {
-    member.require(&[Role::Admin])?;
+    member.require(&[Role::Supervisor, Role::Admin])?;
+    let is_admin = member.role.covers_every_center();
     let mut tx = member.begin(&app).await?;
     let members: Vec<(Uuid, String, String, String, bool, Vec<Uuid>)> = sqlx::query_as(
         "select m.id, u.email, u.display_name, m.role::text, m.is_active,
                 array(select center_id from membership_center mc where mc.membership_id = m.id)
          from membership m join app_user u on u.id = m.user_id
          where m.organization_id = $1
+           and ($2 or exists (select 1 from membership_center theirs join membership_center mine using (center_id)
+                              where theirs.membership_id = m.id and mine.membership_id = $3))
          order by m.is_active desc, u.display_name",
     )
     .bind(member.organization)
+    .bind(is_admin)
+    .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
     let invitations: Vec<(Uuid, String, String, String)> = sqlx::query_as(
         "select id, email, display_name, role::text from access_link
-         where kind = 'invitation' and used_at is null and cancelled_at is null and expires_at > now()
+         where $1 and kind = 'invitation' and used_at is null and cancelled_at is null and expires_at > now()
          order by created_at desc",
     )
+    .bind(is_admin)
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(People {

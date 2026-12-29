@@ -232,6 +232,13 @@ button {
   border-radius: var(--control);
 }
 
+.bar a.quiet {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  text-decoration: none;
+}
+
 .quiet:hover {
   background: var(--hover);
 }
@@ -934,7 +941,7 @@ main.page .pages a:focus-visible {
 
 .figure {
   display: grid;
-  grid-template-rows: auto auto 1.5em;
+  grid-template-rows: auto auto minmax(1.5em, auto);
   padding: 16px 20px;
   text-align: left;
   background: var(--surface);
@@ -2138,6 +2145,16 @@ kbd {
   padding: 16px;
   background: var(--tint);
   border-radius: var(--radius);
+}
+
+.facts.plain {
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+}
+
+.facts.plain dt {
+  color: var(--ink-soft);
 }
 
 .facts dd {
@@ -3545,6 +3562,24 @@ weather-map .maplibregl-ctrl-attrib {
 }
 
 @media (max-width: 480px) {
+  .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .figure {
+    padding: 12px 16px;
+  }
+
+  /* None is left alone beside an empty space. */
+  .figure:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .row > .end {
+    flex: none;
+    max-width: 50%;
+  }
+
   .pages {
     margin-inline: -20px;
     padding-inline: 20px;

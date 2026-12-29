@@ -33,6 +33,7 @@ pub fn explain(code: &str) -> &'static str {
         "no_organization" | "forbidden" => "No tienes acceso. Pídelo a quien administra tu organización.",
         "invalid_link" => "Este enlace ya se usó o venció",
         "other_account" => "Este enlace es para otra cuenta. Sal y entra con el correo invitado.",
+        "wrong_password" => "Esa no es tu contraseña actual.",
         "weak_password" => "La contraseña necesita al menos 12 caracteres.",
         "belongs_elsewhere" => {
             "Esta persona también trabaja en otra organización. Cada quien recupera su propia cuenta."

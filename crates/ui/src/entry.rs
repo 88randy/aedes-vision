@@ -61,7 +61,12 @@ pub fn SignIn(state: RwSignal<State>, #[prop(default = "Aedes Vision".to_owned()
 }
 
 #[component]
-pub fn SecondStep(state: RwSignal<State>, step: SecondFactor) -> impl IntoView {
+pub fn SecondStep(
+    state: RwSignal<State>,
+    step: SecondFactor,
+    /// Where to go back when nothing forces this step.
+    back: Option<Me>,
+) -> impl IntoView {
     let form = Sending::new(state);
     let code = RwSignal::new(String::new());
     let enrollment = RwSignal::new(None::<Enrollment>);
@@ -107,6 +112,7 @@ pub fn SecondStep(state: RwSignal<State>, step: SecondFactor) -> impl IntoView {
                 <p class="message" role="alert">{form.message}</p>
                 <button class="primary" disabled=form.busy>"Confirmar código"</button>
             </form>
+            {back.map(|me| view! { <button class="quiet" on:click=move |_| state.set(State::In(me.clone()))>"Ahora no"</button> })}
         </Entry>
     }
 }

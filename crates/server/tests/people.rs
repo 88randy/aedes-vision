@@ -223,7 +223,11 @@ async fn only_admins_manage_and_only_in_their_organization(pool: PgPool) {
     person(&pool, "Este", "ana@example.test", "supervisor").await;
     let mut ana = Client::new(&pool).await;
     ana.login("ana@example.test", PASSWORD).await.read::<Me>();
-    ana.get("/api/people").await.fails(StatusCode::FORBIDDEN, "forbidden");
+    let seen: People = ana.get("/api/people").await.read();
+    assert_eq!(seen.members.iter().map(|p| p.email.as_str()).collect::<Vec<_>>(), ["ana@example.test"]);
+    let own = seen.members[0].id;
+    ana.put(&format!("/api/people/{own}"), change).await.fails(StatusCode::FORBIDDEN, "forbidden");
+    ana.post(&format!("/api/people/{own}/recovery"), json!({})).await.fails(StatusCode::FORBIDDEN, "forbidden");
     ana.post("/api/centers", json!({ "code": "E1", "name": "E" })).await.fails(StatusCode::FORBIDDEN, "forbidden");
 }
 

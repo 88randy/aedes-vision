@@ -60,7 +60,7 @@ impl Found {
     }
 }
 
-fn side(value: &str) -> Result<Side> {
+pub fn side(value: &str) -> Result<Side> {
     Side::parse(value).ok_or(ApiError::Internal("unknown side"))
 }
 
@@ -204,7 +204,7 @@ async fn unsigned(State(app): State<App>, member: Member, Query(here): Query<Her
     Ok(Json(rows.into_iter().map(read).collect::<Result<_>>()?))
 }
 
-fn known(name: &str) -> Result<Paper> {
+pub fn known(name: &str) -> Result<Paper> {
     Paper::parse(name).ok_or(ApiError::Internal("unknown paper"))
 }
 

@@ -69,7 +69,7 @@ pub fn Carried() -> impl IntoView {
                     view! {
                         <section class="card carrier">
                             <header>
-                                <h2>{carrier.person_name.clone()}</h2>
+                                <h2><a href=format!("/personas/{}", carrier.person_id)>{carrier.person_name.clone()}</a></h2>
                                 {late.map(|since| view! { <span class="badge warn">{format!("Sin cerrar desde el {}", dates::day(since))}</span> })}
                                 <button class="secondary" on:click=move |_| closing.set(Some(chosen.clone()))>"Cerrar su día"</button>
                             </header>

@@ -3,7 +3,7 @@
 use aedes_domain::access::{Me, Role};
 use leptos::{prelude::*, task::spawn_local};
 use leptos_router::{
-    components::{Redirect, Route, Router, Routes},
+    components::{A, Redirect, Route, Router, Routes},
     hooks::use_location,
     path,
 };
@@ -21,6 +21,7 @@ use crate::{
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     parts::{Icon, Work, number, work},
     people::People,
+    person::{AccountPage, PersonPage},
     phones::Phones,
     points::Points,
     releases::{Lots, PlanReleases, Releases},
@@ -36,6 +37,7 @@ use crate::{
 pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     let shared = Work::new(state, &me);
     provide_context(shared);
+    provide_context(me.clone());
     let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization);
     let name = active.map(|o| o.name.clone()).unwrap_or_default();
     let several = me.organizations.len() > 1;
@@ -57,6 +59,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Sections />
                     <div class="actions">
                         {several.then(|| view! { <button class="quiet" on:click=switch>"Cambiar organización"</button> })}
+                        <A href="/cuenta" attr:class="quiet">"Mi cuenta"</A>
                         <button class="quiet" on:click=leave>"Salir"</button>
                     </div>
                 </div>
@@ -111,7 +114,9 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/muestras") view=|| view! { <Only roles=COUNTERS><SamplesPage /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
-                    <Route path=path!("/personas") view=|| view! { <Only roles=ADMINS><People /></Only> } />
+                    <Route path=path!("/personas") view=|| view! { <Only roles=PLANNERS><People /></Only> } />
+                    <Route path=path!("/personas/:id") view=|| view! { <Only roles=PLANNERS><PersonPage /></Only> } />
+                    <Route path=path!("/cuenta") view=AccountPage />
                     <Route path=path!("/centros") view=|| view! { <Only roles=ADMINS><Centers /></Only> } />
                 </Routes>
             </main>
@@ -185,6 +190,12 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         ADMINS,
         &[("/personas", "Personas"), ("/telefonos", "Teléfonos"), ("/centros", "Centros"), ("/ajustes", "Ajustes")],
     ),
+    (
+        "Personas",
+        "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5",
+        &[Role::Supervisor],
+        &[("/personas", "Personas")],
+    ),
 ];
 
 fn is_open(path: &str, page: &str) -> bool {
@@ -231,11 +242,13 @@ fn keep_in_sight(path: Memo<String>) {
 /// The pages of the section on screen, when it has several.
 #[component]
 fn Pages() -> impl IntoView {
+    let role = work().role;
     let path = use_location().pathname;
     move || {
         let path = path.get();
-        let (_, _, _, pages) =
-            SECTIONS.iter().find(|(_, _, _, pages)| pages.iter().any(|(href, _)| is_open(&path, href)))?;
+        let (_, _, _, pages) = SECTIONS
+            .iter()
+            .find(|(_, _, roles, pages)| roles.contains(&role) && pages.iter().any(|(href, _)| is_open(&path, href)))?;
         let links = pages
             .iter()
             .map(|(href, text)| view! { <a href=*href aria-current=is_open(&path, href).then_some("page")>{*text}</a> })

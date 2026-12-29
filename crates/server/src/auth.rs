@@ -1,5 +1,6 @@
 //! Signing in, sessions and the second factor.
 
+mod account;
 mod attempts;
 pub mod secrets;
 mod session;
@@ -35,6 +36,7 @@ pub fn routes() -> Router<App> {
         .route("/auth/totp/enroll", post(enroll))
         .route("/auth/totp", post(verify))
         .route("/me", get(me))
+        .merge(account::routes())
         .route("/me/organization", post(select_organization))
 }
 
