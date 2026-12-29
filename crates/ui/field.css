@@ -172,9 +172,32 @@ progress::-webkit-progress-value {
   font-weight: 600;
 }
 
-.next .row .code,
-.next .row .end {
+.next .row .about {
   font-weight: 400;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  font-size: var(--small);
+}
+
+.phone .primary:hover:not(:disabled) {
+  background: var(--action);
+}
+
+.phone .quiet:hover {
+  background: none;
+}
+
+.phone .primary:active:not(:disabled) {
+  background: var(--action-hover);
+}
+
+.phone .quiet:active {
+  background: var(--hover);
 }
 
 .next .secondary {

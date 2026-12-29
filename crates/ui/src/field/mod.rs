@@ -161,7 +161,10 @@ pub fn Field() -> impl IntoView {
     let returned = window_event_listener(ev::popstate, move |_| {
         shared.problem.set("");
         shared.screen.set(Screen::Home);
+        // What comes next is at the top.
+        window().scroll_to_with_x_and_y(0.0, 0.0);
     });
+    let _ = window().history().map(|h| h.set_scroll_restoration(web_sys::ScrollRestoration::Manual));
     on_cleanup(move || returned.remove());
     let refresh = move || {
         if !document().hidden() && !shared.busy.get_untracked() {
@@ -258,7 +261,7 @@ fn EndWorkday(left: usize) -> impl IntoView {
     view! {
         <main class="phone">
             <h1>{t!("¿Terminar la jornada?")}</h1>
-            <p>{if left == 0 { t!("Visitaste todos tus puntos.").to_owned() } else { t!("Te faltan {}.", count(left, t!("punto"), t!("puntos"))) }}</p>
+            <p class="soft">{if left == 0 { t!("Visitaste todos tus puntos.").to_owned() } else { t!("Te faltan {}.", count(left, t!("punto"), t!("puntos"))) }}</p>
             <footer>
                 <Problem />
                 <button class="primary" disabled=shared.busy on:click=end>{t!("Terminar jornada")}</button>

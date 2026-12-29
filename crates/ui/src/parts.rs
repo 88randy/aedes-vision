@@ -369,10 +369,22 @@ pub fn TextField(
     step: &'static str,
 ) -> impl IntoView {
     let id = format!("field-{}", label.to_lowercase().replace(' ', "-"));
+    // While `5.` is written it is not a number, and a field of numbers would take the point away.
+    let has_decimals = step.starts_with("0.");
+    let (kind, keys) = if has_decimals { ("text", Some("decimal")) } else { (kind, None) };
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
-            <input id=id type=kind autocomplete=complete required=!optional disabled=disabled step=step bind:value=value />
+            <input
+                id=id
+                type=kind
+                inputmode=keys
+                autocomplete=complete
+                required=!optional
+                disabled=disabled
+                step=step
+                bind:value=value
+            />
         </div>
     }
 }

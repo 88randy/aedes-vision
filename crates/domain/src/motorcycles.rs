@@ -213,9 +213,10 @@ pub fn check_odometer(value: i32) -> Result<(), &'static str> {
 }
 
 /// Reads `12.5` as 12500 thousandths or 1250 hundredths, without rounding what the person wrote.
+/// Some keyboards only have a comma for it.
 pub fn decimal(text: &str, digits: usize) -> Option<i32> {
     let text = text.trim();
-    let (whole, part) = text.split_once('.').unwrap_or((text, ""));
+    let (whole, part) = text.split_once(['.', ',']).unwrap_or((text, ""));
     let is_number = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if whole.is_empty() || part.len() > digits || !is_number(whole) || !is_number(part) {
         return None;
@@ -358,6 +359,7 @@ mod tests {
 
     #[test]
     fn decimals_keep_what_was_written() {
+        assert_eq!((decimal("12,5", 3), decimal("1,250", 2)), (Some(12_500), None));
         assert_eq!(
             (decimal(" 12.5 ", 3), decimal("200", 2), decimal("0.07", 2)),
             (Some(12_500), Some(20_000), Some(7))

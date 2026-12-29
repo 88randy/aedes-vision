@@ -82,7 +82,10 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   ] as const) {
     await tap("Registrar gasolina");
     await mobile.getByLabel("Litros").fill(liters);
-    await mobile.getByLabel("Importe").fill("126.50");
+    // Letter by letter, because a number that ends in a point is not a number yet.
+    const cost = mobile.getByLabel("Importe");
+    await cost.pressSequentially("126.50");
+    expect(await cost.inputValue()).toBe("126.50");
     await mobile.getByLabel("Kilometraje").fill(odometer);
     await shot(mobile, "m11-phone-fuel", { fullPage: true });
     await tap("Guardar gasolina");

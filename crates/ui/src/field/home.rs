@@ -381,8 +381,10 @@ fn Row(task: Task, lots: StoredValue<Vec<FieldLot>>) -> impl IntoView {
     view! {
         <button class="row" on:click=open>
             <span class=look aria-hidden="true"><Icon path=icon /></span>
-            <span class="two"><span>{name}</span><span class="code soft">{code}</span></span>
-            <span class="end">{told}</span>
+            <span class="two">
+                <span>{name}</span>
+                <span class="about"><span class="code soft">{code}</span>{told}</span>
+            </span>
         </button>
     }
 }
