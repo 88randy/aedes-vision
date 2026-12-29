@@ -6,6 +6,7 @@ mod home;
 mod pieces;
 mod release;
 mod report;
+mod sign;
 mod visit;
 
 use std::time::Duration;
@@ -13,6 +14,7 @@ use std::time::Duration;
 use aedes_domain::{
     field::FieldLot,
     phone::{Phone, ReleaseStop, Stop, Today},
+    signatures::FieldPaper,
 };
 use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
@@ -23,6 +25,7 @@ use fuel::Refuel;
 use home::Home;
 use release::Release;
 use report::Report;
+use sign::Sign;
 use visit::Visit;
 
 #[derive(Clone, PartialEq)]
@@ -33,6 +36,7 @@ enum Screen {
     Release(ReleaseStop, Vec<FieldLot>),
     Report,
     Fuel,
+    Sign(FieldPaper),
     EndWorkday,
 }
 
@@ -47,6 +51,7 @@ enum View {
     Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
     Report,
     Fuel,
+    Sign(FieldPaper),
     EndWorkday { left: usize },
 }
 
@@ -157,6 +162,7 @@ pub fn Field() -> impl IntoView {
         }
         (Some(Phone::Ready(_)), Screen::Report) => View::Report,
         (Some(Phone::Ready(_)), Screen::Fuel) => View::Fuel,
+        (Some(Phone::Ready(_)), Screen::Sign(paper)) => View::Sign(paper),
         (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
             left: today.stops.iter().filter(|s| s.done.is_none()).count()
                 + today.releases.iter().filter(|s| s.done.is_none()).count(),
@@ -177,6 +183,7 @@ pub fn Field() -> impl IntoView {
         View::Release { stop, lots, working } => view! { <Release stop lots working /> }.into_any(),
         View::Report => view! { <Report /> }.into_any(),
         View::Fuel => view! { <Refuel /> }.into_any(),
+        View::Sign(paper) => view! { <Sign paper /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }
 }

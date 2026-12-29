@@ -99,6 +99,8 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_supply" => "Ese insumo ya no está activo. Actualiza la página.",
         "name_taken" => "Ya existe un insumo con ese nombre.",
         "already_reversed" => "Ese movimiento ya se deshizo.",
+        "invalid_signature" => "Falta la firma, o es muy corta. Firma dentro del recuadro.",
+        "already_signed" => "Ya se firmó. Actualiza la página.",
         "plate_taken" => "Ya hay una moto con esa placa.",
         "invalid_plate" => "Escribe la placa solo con letras, números y guiones.",
         "invalid_odometer" => "Escribe el kilometraje, entre 0 y 999,999.",

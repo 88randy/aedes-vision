@@ -72,3 +72,18 @@ export async function api<T>(
   expect(reply.status(), path).toBe(200);
   return reply.json();
 }
+
+/** Draws a signature in the box, like a finger would. */
+export async function draw(page: Page) {
+  const box = await page.getByRole("img", { name: "Firma aquí" }).boundingBox();
+  if (!box) throw new Error("there is nowhere to sign");
+  const at = (x: number, y: number) =>
+    [box.x + x * box.width, box.y + y * box.height] as const;
+  await page.mouse.move(...at(0.15, 0.6));
+  await page.mouse.down();
+  for (let i = 0; i <= 40; i++) {
+    const wave = Math.sin(i * 0.9) * 0.22 * (1 - i / 60);
+    await page.mouse.move(...at(0.15 + i * 0.0165, 0.52 - wave));
+  }
+  await page.mouse.up();
+}

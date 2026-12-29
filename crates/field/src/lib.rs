@@ -21,10 +21,11 @@ use aedes_domain::{
     incidents::{IncidentRecord, OwnIncident, OwnState, note},
     motorcycles::FuelRecord,
     phone::{
-        Done, OwnFuel, Phone, ReleaseDone, ReleaseStop, Route, SaveFuel, SaveIncident, SaveRelease, SaveVisit, Stop,
-        Today,
+        Done, OwnFuel, Phone, ReleaseDone, ReleaseStop, Route, SaveFuel, SaveIncident, SaveRelease, SaveVisit,
+        SignPaper, Stop, Today,
     },
     releases::ReleaseOutcome,
+    signatures::{FieldPaper, SignatureRecord},
     text,
 };
 use serde::Deserialize;
@@ -107,6 +108,12 @@ struct Refuel {
     load: SaveFuel,
 }
 
+#[derive(Deserialize)]
+struct Sign {
+    today: Date,
+    signature: SignPaper,
+}
+
 impl<R: Remote> Field<R> {
     pub fn open(path: &Path, key: &[u8; 32], remote: R) -> std::result::Result<Self, StoreError> {
         Ok(Self {
@@ -170,6 +177,10 @@ impl<R: Remote> Field<R> {
                 let Refuel { today, load } = read(args)?;
                 serde_json::to_value(self.save_fuel(load, today, now)?)
             }
+            "sign" => {
+                let Sign { today, signature } = read(args)?;
+                serde_json::to_value(self.sign(signature, today, now)?)
+            }
             "has_map" => serde_json::to_value(self.map.is_file()),
             "download_map" => serde_json::to_value(self.download_map()?),
             _ => return Err("not_found".to_owned()),
@@ -224,6 +235,7 @@ impl<R: Remote> Field<R> {
             lots: lots(&store, session.owner, &snapshot)?,
             incidents: incidents(&store, session.owner, &snapshot)?,
             fuel: fuel(&store, session.owner)?,
+            papers: papers(&store, session.owner, &snapshot)?,
             motorcycles: snapshot.motorcycles.clone(),
             waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
@@ -365,6 +377,26 @@ impl<R: Remote> Field<R> {
         let load =
             FuelRecord { id: Uuid::now_v7(), motorcycle_id: new.motorcycle_id, fuel: new.fuel, device_time: now };
         Ok(store.save_fuel(owner, &today.to_string(), &load).map_err(Problem::from)?)
+    }
+
+    /// Signing does not wait for a workday or for signal.
+    pub fn sign(&self, new: SignPaper, today: Date, now: OffsetDateTime) -> Result<()> {
+        new.drawing.check()?;
+        let store = self.store();
+        let owner = owner(&store)?;
+        let snapshot = store.snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
+        let mut waiting = papers(&store, owner, &snapshot)?.into_iter();
+        if !waiting.any(|p| (p.paper(), p.folio) == (new.paper, new.folio)) {
+            return Err("already_signed".to_owned());
+        }
+        let signature = SignatureRecord {
+            id: Uuid::now_v7(),
+            paper: new.paper,
+            folio: new.folio,
+            drawing: new.drawing,
+            device_time: now,
+        };
+        Ok(store.save_signature(owner, &today.to_string(), &signature).map_err(Problem::from)?)
     }
 
     /// Whether the route has to be recorded now.
@@ -594,6 +626,14 @@ fn incidents(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<OwnI
             },
         });
     Ok(unknown.chain(snapshot.incidents.iter().cloned()).collect())
+}
+
+/// What the server waits for, without what was already signed here.
+fn papers(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<FieldPaper>> {
+    let signed = store.signatures(owner).map_err(Problem::from)?;
+    let is_signed =
+        |paper: &FieldPaper| signed.iter().any(|(s, ..)| (s.paper, s.folio) == (paper.paper(), paper.folio));
+    Ok(snapshot.papers.iter().filter(|paper| !is_signed(paper)).cloned().collect())
 }
 
 /// The last ones made with this phone, newest first.

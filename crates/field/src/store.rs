@@ -3,9 +3,13 @@
 use std::path::Path;
 
 use aedes_domain::{
-    field::{Batch, FieldPoint, Location, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord},
+    field::{
+        Batch, FieldPoint, Location, MAX_BATCH, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord,
+        WorkdayRecord,
+    },
     incidents::IncidentRecord,
     motorcycles::FuelRecord,
+    signatures::SignatureRecord,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use time::{Date, OffsetDateTime};
@@ -62,11 +66,14 @@ pragma user_version = 2;
 /// Sent records stay two weeks, to show what was done.
 const KEPT_DAYS: i64 = 14;
 const WORKDAYS: u32 = 50;
-const VISITS: u32 = 200;
+const VISITS: u32 = 150;
 const RELEASES: u32 = 50;
 const INCIDENTS: u32 = 50;
 const FUEL: u32 = 50;
-const TRACK: u32 = 200;
+/// The heaviest ones.
+const SIGNATURES: u32 = 20;
+const TRACK: u32 = 130;
+const _: () = assert!((WORKDAYS + VISITS + RELEASES + INCIDENTS + FUEL + SIGNATURES + TRACK) as usize <= MAX_BATCH);
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -250,6 +257,14 @@ impl Store {
         self.save(owner, load.id, "fuel", day, &serde_json::to_string(load)?, None)
     }
 
+    pub fn save_signature(&self, owner: Uuid, day: &str, signature: &SignatureRecord) -> Result<()> {
+        self.save(owner, signature.id, "signature", day, &serde_json::to_string(signature)?, None)
+    }
+
+    pub fn signatures(&self, owner: Uuid) -> Result<Vec<(SignatureRecord, bool, Option<String>)>> {
+        self.of_kind(owner, "signature")
+    }
+
     pub fn incidents(&self, owner: Uuid) -> Result<Vec<(IncidentRecord, bool, Option<String>)>> {
         self.of_kind(owner, "incident")
     }
@@ -370,11 +385,13 @@ impl Store {
         let releases = parse(take("release", RELEASES)?)?;
         let incidents = parse(take("incident", INCIDENTS)?)?;
         let fuel = parse(take("fuel", FUEL)?)?;
+        let signatures = parse(take("signature", SIGNATURES)?)?;
         let mut statement =
             self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
         let track =
             statement.query_map(params![owner, TRACK], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
-        let batch = Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents, fuel };
+        let batch =
+            Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents, fuel, signatures };
         Ok(Outgoing { batch, versions })
     }
 

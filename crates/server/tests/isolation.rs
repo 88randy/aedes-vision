@@ -144,6 +144,8 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
         "insert into fuel_load (id, organization_id, motorcycle_id, membership_id, milliliters, cost_cents, odometer,
                                 is_full, happened_at)
          values ($1, $1, $1, $2, 1, 1, 1, true, now()) returning $3",
+        "insert into signature (id, organization_id, paper, folio, side, membership_id, drawing, signed_at, captured_by)
+         values ($1, $1, 'loan', 1, 'receives', $2, '[]', now(), $2) returning $3",
         "insert into weather_day (organization_id, center_id, latitude, longitude, day, temperature, lowest, highest,
                                   rain_mm, wind_kmh, wind_from, is_forecast)
          select $1, id, 1, 1, now(), 9, 9, 9, 0, 0, 0, false from center where organization_id = $1

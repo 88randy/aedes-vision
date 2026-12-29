@@ -10,6 +10,7 @@ pub mod points;
 pub mod releases;
 pub mod results;
 pub mod shapes;
+pub mod signatures;
 pub mod territory;
 pub mod text;
 pub mod weather;

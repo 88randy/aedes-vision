@@ -54,6 +54,8 @@ pub fn explain(code: &str) -> &'static str {
         "invalid_odometer" => "Escribe el kilometraje, entre 0 y 999,999.",
         "unknown_motorcycle" => "Esa moto no está a tu nombre. Avisa a tu supervisor.",
         "unknown_lot" => "Ese lote no es de este centro. Elige otro.",
+        "invalid_signature" => "Falta la firma, o es muy corta. Firma dentro del recuadro.",
+        "already_signed" => "Esto ya se firmó.",
         "bag_used" => "Esa bolsa ya se usó. Usa otra.",
         "invalid_code_format" => "Ese código no es de una bolsa.",
         "invalid_note" => "Escribe qué pasó, con al menos 3 letras.",

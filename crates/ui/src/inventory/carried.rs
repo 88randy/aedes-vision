@@ -1,14 +1,18 @@
 //! What each person took, and closing their day.
 
-use aedes_domain::inventory::{CarriedLot, Carrier, Closing, ClosingLine, Saved};
+use aedes_domain::{
+    inventory::{CarriedLot, Carrier, Closing, ClosingLine, Saved},
+    signatures::Paper,
+};
 use leptos::prelude::*;
-use leptos_router::components::A;
+use leptos_router::{components::A, hooks::use_navigate};
 use uuid::Uuid;
 
 use super::{amount, read_number, unit_name};
 use crate::{
     api, dates,
     parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, count, number, remote, work},
+    signatures::ToSign,
 };
 
 #[component]
@@ -26,6 +30,7 @@ pub fn Carried() -> impl IntoView {
                 <A href="/existencias/registrar/entrega" attr:class="primary">"Entregar insumos"</A>
             </div>
         </header>
+        <ToSign papers=&[Paper::Voucher] />
         {carriers.show(move |carriers| {
             if carriers.is_empty() {
                 return view! {
@@ -74,7 +79,7 @@ pub fn Carried() -> impl IntoView {
                 .collect_view();
             view! { <div class="stack">{people}</div> }.into_any()
         })}
-        {move || closing.get().map(|carrier| view! { <CloseDay carrier close done=Callback::new(move |()| carriers.reload()) /> })}
+        {move || closing.get().map(|carrier| view! { <CloseDay carrier close /> })}
     }
 }
 
@@ -96,10 +101,11 @@ impl Answers {
 }
 
 #[component]
-fn CloseDay(carrier: Carrier, done: Callback<()>, close: Callback<()>) -> impl IntoView {
+fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
     let id = Uuid::now_v7();
+    let navigate = use_navigate();
     let person_id = carrier.person_id;
     let reason = RwSignal::new(String::new());
     let lots: Vec<_> = carrier
@@ -124,9 +130,11 @@ fn CloseDay(carrier: Carrier, done: Callback<()>, close: Callback<()>) -> impl I
             })
             .collect();
         let body = Closing { id, center_id, person_id, lines, reason: Some(reason.get_untracked()) };
-        sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |_| {
-            done.run(());
-            close.run(());
+        let navigate = navigate.clone();
+        // The person is still there, so signing comes next.
+        sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |saved| {
+            let after = saved.folio.map_or("/movimientos".to_owned(), |folio| format!("/movimientos/{folio}"));
+            navigate(&after, Default::default());
         });
     };
     let lost = move || answers.get_value().iter().any(|a| !matches!(a.lost.get().trim(), "" | "0"));

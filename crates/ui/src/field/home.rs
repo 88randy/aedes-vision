@@ -10,6 +10,7 @@ use super::{
     Problem, Screen,
     bridge::{self, call, explain},
     shared,
+    sign::ToSign,
 };
 use crate::{
     dates,
@@ -100,6 +101,7 @@ pub fn Home(today: Today) -> impl IntoView {
                     })}
             </header>
             {route}
+            <ToSign papers=today.papers />
             <div class="title">
                 <h1>{title}</h1>
                 {has_stops

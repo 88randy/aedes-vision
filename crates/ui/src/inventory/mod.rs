@@ -49,7 +49,7 @@ fn unit_name(unit: Unit, many: bool) -> &'static str {
 }
 
 /// `20 piezas`
-fn amount(quantity: i64, unit: Unit) -> String {
+pub fn amount(quantity: i64, unit: Unit) -> String {
     format!("{} {}", number(usize::try_from(quantity).unwrap_or(0)), unit_name(unit, quantity != 1))
 }
 
@@ -63,7 +63,7 @@ fn folio(number: i32) -> String {
     format!("F-{number:06}")
 }
 
-fn kind_name(kind: MovementKind) -> &'static str {
+pub fn kind_name(kind: MovementKind) -> &'static str {
     match kind {
         MovementKind::Entry => "Entrada",
         MovementKind::Transfer => "Traslado",

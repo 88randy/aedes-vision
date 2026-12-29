@@ -25,6 +25,7 @@ mod results;
 mod reviews;
 mod scan;
 mod shell;
+mod signatures;
 mod spreadsheet;
 mod territory;
 mod visits;
