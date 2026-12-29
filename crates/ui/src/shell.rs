@@ -378,9 +378,9 @@ fn Sections() -> impl IntoView {
             let first = pages[0].0;
             let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
             let waiting = move || {
-                let count = work.problems.value().map_or(0, |problems| problems.total as usize)
-                    + work.incidents.value().map_or(0, |open| open.incidents.len());
-                (first == "/revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
+                let count = work.problems.value().unwrap_or(0) + work.incidents.value().map_or(0, |open| open.total);
+                (first == "/revisar" && count > 0)
+                    .then(|| view! { <span class="count">{number(count as usize)}</span> })
             };
             view! {
                 {group(first).map(|name| view! { <span class="group" aria-hidden="true">{name}</span> })}

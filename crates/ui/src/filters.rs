@@ -1,6 +1,6 @@
 //! What a page looks for. It lives in its address, so going back to the page finds the same again.
 
-use aedes_domain::filters::{Choices, NO_QUADRANT, Page};
+use aedes_domain::filters::{Choices, NONE, Page};
 use leptos::prelude::*;
 use leptos_router::{NavigateOptions, hooks::query_signal_with_options};
 use serde::de::DeserializeOwned;
@@ -14,6 +14,9 @@ use crate::{
     picker::{Choice, Picker},
     words::t,
 };
+
+/// Between two letters of the same word.
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// One thing to look for. Empty looks for anything.
 #[derive(Clone, Copy)]
@@ -36,6 +39,10 @@ impl Filter {
 
     pub fn get(self) -> String {
         self.value.get()
+    }
+
+    pub fn value(self) -> Signal<String> {
+        self.value
     }
 
     pub fn set(self, value: impl Into<String>) {
@@ -84,6 +91,26 @@ pub fn FilterBar(filters: Filters, children: Children) -> impl IntoView {
             </Show>
         </div>
     }
+}
+
+/// What someone writes, asked for when they stop writing.
+#[component]
+pub fn Search(filter: Filter, label: &'static str, placeholder: &'static str) -> impl IntoView {
+    let written = RwSignal::new(filter.value.get_untracked());
+    Effect::new(move |_| {
+        // Taken away, or from the address.
+        let value = filter.get();
+        if value != written.get_untracked().trim() {
+            written.set(value);
+        }
+    });
+    let mut later = leptos::leptos_dom::helpers::debounce(PAUSE, move |text: String| filter.set(text.trim()));
+    let write = move |event| {
+        let text = event_target_value(&event);
+        written.set(text.clone());
+        later(text);
+    };
+    view! { <div class="field"><input type="search" aria-label=label placeholder=placeholder maxlength="100" prop:value=written on:input=write /></div> }
 }
 
 /// A filter with few values that never change.
@@ -162,7 +189,7 @@ impl InCenter {
 pub fn QuadrantFilter(of: InCenter, filter: Filter) -> impl IntoView {
     let choices = Signal::derive(move || {
         let known = of.0.value().map(|choices| choices.quadrants).unwrap_or_default();
-        let none = Choice::new(NO_QUADRANT, t!("Sin cuadrante"));
+        let none = Choice::new(NONE, t!("Sin cuadrante"));
         known.into_iter().map(|(id, code)| Choice::new(id, code)).chain([none]).collect::<Vec<_>>()
     });
     let is_open = RwSignal::new(false);
@@ -200,12 +227,16 @@ pub fn QuadrantFilter(of: InCenter, filter: Filter) -> impl IntoView {
 }
 
 #[component]
-pub fn PersonFilter(of: InCenter, filter: Filter) -> impl IntoView {
+pub fn PersonFilter(
+    of: InCenter,
+    filter: Filter,
+    #[prop(default = t!("Persona"))] label: &'static str,
+) -> impl IntoView {
     let choices = Signal::derive(move || {
         let known = of.0.value().map(|choices| choices.people).unwrap_or_default();
         known.into_iter().map(|(id, name)| Choice::new(id, name)).collect::<Vec<_>>()
     });
-    view! { <Picker label=t!("Persona") choices value=filter.value pick=filter.set empty=t!("Todas") clears=true /> }
+    view! { <Picker label choices value=filter.value pick=filter.set empty=t!("Todas") clears=true /> }
 }
 
 /// A long list that arrives in parts, newest first.

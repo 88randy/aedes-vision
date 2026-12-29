@@ -128,9 +128,8 @@ pub struct Incident {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Incidents {
-    /// Urgent ones first, then the newest.
-    pub incidents: Vec<Incident>,
+pub struct OpenIncidents {
+    pub total: i64,
     /// Who can solve them.
     pub people: Vec<(Uuid, String)>,
 }

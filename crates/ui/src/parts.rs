@@ -3,9 +3,9 @@
 pub use aedes_domain::text::plain;
 use aedes_domain::{
     access::{Center, Me, Role},
-    incidents::Incidents,
+    incidents::OpenIncidents,
     region::{Organization, Region},
-    results::{Problems, Reason},
+    results::Reason,
 };
 use leptos::{
     ev::{Event, SubmitEvent},
@@ -33,9 +33,9 @@ pub struct Work {
     pub role: Role,
     pub centers: Remote<Vec<Center>>,
     /// Of the center on screen. The menu shows how many there are.
-    pub problems: Remote<Problems>,
-    /// The open ones, also counted in the menu.
-    pub incidents: Remote<Incidents>,
+    pub problems: Remote<i64>,
+    /// How many are open, also in the menu, and who can solve them.
+    pub incidents: Remote<OpenIncidents>,
     pub organization: Remote<Organization>,
     chosen: RwSignal<Option<Uuid>>,
 }
@@ -48,8 +48,8 @@ impl Work {
         let chosen = RwSignal::new(None);
         let watched =
             move || center_on_screen(centers, chosen).filter(|_| matches!(role, Role::Supervisor | Role::Admin));
-        let problems = remote(state, move || watched().map(|id| format!("/api/problems?center_id={id}")));
-        let incidents = remote(state, move || watched().map(|id| format!("/api/incidents?center_id={id}")));
+        let problems = remote(state, move || watched().map(|id| format!("/api/problems/count?center_id={id}")));
+        let incidents = remote(state, move || watched().map(|id| format!("/api/incidents/open?center_id={id}")));
         let organization = remote(state, || Some("/api/organization".to_owned()));
         Self { state, role, centers, problems, incidents, organization, chosen }
     }

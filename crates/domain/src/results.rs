@@ -107,6 +107,8 @@ pub enum ProblemKind {
 }
 
 impl ProblemKind {
+    pub const ALL: [Self; 5] = [Self::Far, Self::Nowhere, Self::Clock, Self::Eggs, Self::Late];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Far => "far",
@@ -118,7 +120,7 @@ impl ProblemKind {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::Far, Self::Nowhere, Self::Clock, Self::Eggs, Self::Late].into_iter().find(|kind| kind.as_str() == value)
+        Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
 }
 
@@ -135,13 +137,6 @@ pub struct Problem {
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
     pub bag_code: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Problems {
-    /// The visits that have one. Can be more than the ones in the list.
-    pub total: i64,
-    pub newest: Vec<Problem>,
 }
 
 /// One visit with everything that helps to decide whether it is right.

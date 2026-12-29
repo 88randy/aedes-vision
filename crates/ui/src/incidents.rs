@@ -1,7 +1,8 @@
 //! Problems of the field: the list, and one with everything that was done about it.
 
+use aedes_domain::filters::NONE;
 use aedes_domain::incidents::{
-    Happened, Incident, IncidentEvent, IncidentKind, IncidentPage, IncidentStep, Incidents as Loaded, NewIncident,
+    Happened, Incident, IncidentEvent, IncidentKind, IncidentPage, IncidentStep, NewIncident,
 };
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
@@ -14,10 +15,9 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, Search},
     map::{Mark, PointMap},
-    measures::{count, number},
-    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, matches, remote, work},
-    points::SHOWN,
+    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, remote, work},
 };
 
 pub fn kind_name(kind: IncidentKind) -> &'static str {
@@ -40,40 +40,38 @@ fn choices(people: Vec<(Uuid, String)>) -> Vec<Choice> {
 #[component]
 pub fn Incidents() -> impl IntoView {
     let work = work();
-    let closed = RwSignal::new(false);
-    let search = RwSignal::new(String::new());
     let adding = RwSignal::new(false);
-    let solved: Remote<Loaded> = remote(work.state, move || {
-        let center = work.center().filter(|_| closed.get())?;
-        Some(format!("/api/incidents?center_id={center}&closed=true"))
+    let closed = Filter::new("closed");
+    let (text, from, to) = (Filter::new("text"), Filter::new("from"), Filter::new("to"));
+    let (kind, urgent) = (Filter::new("kind"), Filter::new("urgent"));
+    let (assignee, person) = (Filter::new("assignee"), Filter::new("person"));
+    let filters = Filters::new([text, from, to, kind, urgent, assignee, person]);
+    let of = InCenter::new(&[assignee, person]);
+    let is_closed = move || !closed.get().is_empty();
+    let list: Pages<Incident> = Pages::new(work, move || {
+        let state = if is_closed() { "&closed=true" } else { "" };
+        work.center().map(|id| format!("/api/incidents?center_id={id}{state}{}", filters.query()))
     });
     // The number in the menu can be old.
     work.incidents.reload();
-    let tab = move |which: bool, text: &'static str| {
+    let tab = move |which: bool, name: &'static str| {
         view! {
-            <button class="chip" aria-pressed=move || (closed.get() == which).to_string() on:click=move |_| closed.set(which)>
-                {text}
+            <button
+                class="chip"
+                aria-pressed=move || (is_closed() == which).to_string()
+                on:click=move |_| closed.set(if which { "true" } else { "" })
+            >
+                {name}
             </button>
         }
     };
-    let table = move |list: Loaded, empty: &'static str| {
-        let list = StoredValue::new(list.incidents);
-        move || {
-            let search = search.get();
-            let has = |incident: &Incident| {
-                let person = incident.assignee.as_ref().map_or("", |(_, name)| name.as_str());
-                matches(&search, &incident.code, &incident.description)
-                    || matches(&search, kind_name(incident.kind), person)
-                    || matches(&search, &incident.reported_by, "")
-            };
-            let shown: Vec<Incident> = list.with_value(|list| list.iter().filter(|i| has(i)).cloned().collect());
-            if shown.is_empty() {
-                let text = if search.is_empty() { empty } else { t!("Ninguna incidencia coincide.") };
-                return view! { <Nothing text /> }.into_any();
-            }
-            view! { <Table shown /> }.into_any()
-        }
-    };
+    let kinds = IncidentKind::ALL.map(|kind| (kind.as_str(), kind_name(kind)));
+    let solvers = Signal::derive(move || {
+        let people = work.incidents.value().map(|open| open.people).unwrap_or_default();
+        let mut choices = choices(people);
+        choices.push(Choice::new(NONE, t!("Sin asignar")));
+        choices
+    });
     view! {
         <header class="title">
             <h1>{t!("Incidencias")}</h1>
@@ -82,20 +80,27 @@ pub fn Incidents() -> impl IntoView {
                 <button class="primary" on:click=move |_| adding.set(true)>{t!("Reportar incidencia")}</button>
             </div>
         </header>
-        <div class="filters">
-            <input
-                type="search"
-                aria-label=t!("Buscar incidencia")
-                placeholder=t!("Buscar por folio, texto o persona")
-                bind:value=search
-            />
-            <div class="chips" role="group" aria-label=t!("Ver")>{tab(false, t!("Abiertas"))} {tab(true, t!("Resueltas"))}</div>
-        </div>
-        {move || if closed.get() {
-            solved.show_after(Shape::Table, move |list| table(list, t!("Todavía no hay incidencias resueltas."))).into_any()
-        } else {
-            work.incidents.show_after(Shape::Table, move |list| table(list, t!("No hay incidencias abiertas."))).into_any()
-        }}
+        <div class="chips" role="group" aria-label=t!("Ver")>{tab(false, t!("Abiertas"))} {tab(true, t!("Resueltas"))}</div>
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar incidencia") placeholder=t!("Buscar por folio, texto o persona") />
+            <Period from to />
+            <Few label=t!("De qué se trata") filter=kind options=kinds />
+            <Few label=t!("Urgencia") filter=urgent any=t!("Todas") options=[("true", t!("Solo urgentes"))] />
+            <Picker label=t!("Responsable") choices=solvers value=assignee.value() pick=Callback::new(move |id: String| assignee.set(id)) empty=t!("Todos") clears=true />
+            <PersonFilter of filter=person label=t!("Reportó") />
+        </FilterBar>
+        {list
+            .show(move |shown| {
+                if shown.is_empty() {
+                    let text = match (filters.any(), is_closed()) {
+                        (true, _) => t!("Ninguna incidencia coincide."),
+                        (false, true) => t!("Todavía no hay incidencias resueltas."),
+                        (false, false) => t!("No hay incidencias abiertas."),
+                    };
+                    return view! { <Nothing text /> }.into_any();
+                }
+                view! { <Table shown /> }.into_any()
+            })}
         {move || {
             let people = work.incidents.value().filter(|_| adding.get())?.people;
             Some(view! { <NewOne people close=Callback::new(move |()| adding.set(false)) /> })
@@ -105,8 +110,7 @@ pub fn Incidents() -> impl IntoView {
 
 #[component]
 fn Table(shown: Vec<Incident>) -> impl IntoView {
-    let total = shown.len();
-    let rows = shown.into_iter().take(SHOWN).map(|incident| view! { <Row incident /> }).collect_view();
+    let rows = shown.into_iter().map(|incident| view! { <Row incident /> }).collect_view();
     view! {
         <div class="table-box">
             <table class="ledger">
@@ -121,13 +125,6 @@ fn Table(shown: Vec<Incident>) -> impl IntoView {
                 <tbody>{rows}</tbody>
             </table>
         </div>
-        <p class="soft">
-            {if total > SHOWN {
-                t!("Se muestran {SHOWN} de {}. Busca para encontrar las demás.", number(total))
-            } else {
-                count(total, t!("incidencia"), t!("incidencias"))
-            }}
-        </p>
     }
 }
 
@@ -153,8 +150,11 @@ fn Row(incident: Incident) -> impl IntoView {
             </td>
             <td data-label=t!("Responsable")>
                 {match incident.assignee {
-                    Some((_, name)) => name.into_any(),
-                    None if is_closed => "–".into_any(),
+                    Some((_, name)) => {
+                        let solved = incident.closed_at.map(|at| view! { <span class="soft">{t!("Resuelta el {}", dates::moment(at))}</span> });
+                        view! { <span class="two"><span>{name}</span>{solved}</span> }.into_any()
+                    }
+                    None if is_closed => view! { <span class="soft">{incident.closed_at.map(|at| t!("Resuelta el {}", dates::moment(at)))}</span> }.into_any(),
                     None => view! { <span class="badge warn">{t!("Sin asignar")}</span> }.into_any(),
                 }}
             </td>

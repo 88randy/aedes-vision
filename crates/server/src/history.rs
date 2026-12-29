@@ -27,7 +27,7 @@ use crate::{
     App,
     auth::Member,
     error::{ApiError, Result},
-    filters::InQuadrant,
+    filters::OrNone,
     traps,
 };
 
@@ -103,7 +103,7 @@ struct Search {
     center_id: Uuid,
     from: Option<Date>,
     to: Option<Date>,
-    quadrant: Option<InQuadrant>,
+    quadrant: Option<OrNone>,
     person: Option<Uuid>,
     finding: Option<Finding>,
     /// Without it, only what was not voided.
