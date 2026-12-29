@@ -63,7 +63,9 @@ test("everything is in the language of the person", async () => {
   await page.getByText("Protect your account").waitFor();
   await page
     .getByLabel("6-digit code from your app")
-    .fill(await totp(await page.locator(".secret").innerText()));
+    .fill(
+      await totp(await page.locator(".secret", { hasText: /\w/ }).innerText()),
+    );
   await page.getByRole("button", { name: "Confirm code" }).click();
   await page.getByRole("link", { name: "Go to Centers" }).waitFor();
 
