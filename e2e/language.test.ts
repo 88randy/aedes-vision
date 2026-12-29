@@ -109,6 +109,33 @@ test("everything is in the language of the person", async () => {
   }
   expect(left).toEqual([]);
 
+  // What the address says does not depend on the language.
+  const ring = [
+    [-99.18, 19.428],
+    [-99.174, 19.428],
+    [-99.174, 19.438],
+    [-99.18, 19.438],
+    [-99.18, 19.428],
+  ];
+  await api(page, "/territory/save", {
+    items: [
+      {
+        id: crypto.randomUUID(),
+        center_id: center.id,
+        kind: "quadrant",
+        code: "C-01",
+        place: { area: [ring] },
+        before: null,
+      },
+    ],
+    decisions: {},
+    reason: "",
+  });
+  await page.goto("/cuadrantes");
+  await page.getByRole("button", { name: "C-01" }).click();
+  await page.getByRole("link", { name: "See on the map" }).click();
+  await page.locator(".measures").waitFor();
+
   // The person chooses, over the organization.
   await page.goto("/cuenta");
   const language = page.getByLabel("Language");

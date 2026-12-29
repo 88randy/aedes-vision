@@ -6,12 +6,12 @@ use leptos_router::hooks::use_navigate;
 use uuid::Uuid;
 use wasm_bindgen_futures::JsFuture;
 
-use super::{Thing, json, load, panel::surface};
+use super::{Thing, json, load};
 use crate::words::t;
 use crate::{
     api,
     feedback::tell,
-    measures::count,
+    measures::{count, surface},
     parts::{CenterChoice, Sending, work},
 };
 

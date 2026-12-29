@@ -93,6 +93,16 @@ test("an admin signs in, protects the account, changes organization and leaves",
   expect(problems).toEqual([]);
 }, 40_000);
 
+test("leaving works after the session ended by itself", async () => {
+  await server.createAdmin("Centro Este", "eva@example.test");
+  const { page } = await open(browser, server.url);
+  await enterAsAdmin(page, "eva@example.test");
+  await openAccount(page);
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Salir" }).click();
+  await page.getByRole("button", { name: "Entrar" }).waitFor();
+}, 30_000);
+
 test("signing in works with the keyboard, on a phone and in the dark", async () => {
   const { page, problems } = await open(browser, server.url, {
     viewport: { width: 360, height: 740 },

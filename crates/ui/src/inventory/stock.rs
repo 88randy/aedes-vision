@@ -15,7 +15,7 @@ use super::{
 use crate::words::t;
 use crate::{
     api, dates,
-    measures::number,
+    measures::{number, whole},
     parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, work},
     qr::Qr,
     scan::Scan,
@@ -223,10 +223,6 @@ pub fn States(shelf: Shelf, today: Date) -> impl IntoView {
     }
 }
 
-fn figure(value: i64) -> String {
-    number(usize::try_from(value).unwrap_or(0))
-}
-
 /// Dates that are missing go last.
 fn date_key(date: Option<Date>) -> Key {
     Key::Number(date.map_or(i64::MAX, |d| d.to_julian_day().into()))
@@ -245,7 +241,7 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date, place: &'static str) -> impl In
                     <tr>
                         <td><a class="open" href=format!("/existencias/insumo/{}", supply.id)>{supply.name.clone()}</a></td>
                         <td data-label=place class="figures"><strong>{amount(shelf.usable, supply.unit)}</strong></td>
-                        <td data-label=t!("Con personal") class="figures">{figure(shelf.carried)}</td>
+                        <td data-label=t!("Con personal") class="figures">{whole(shelf.carried)}</td>
                         <td data-label=t!("Próxima caducidad")>{next.map_or("-".to_owned(), dates::full)}</td>
                         <td data-label=t!("Estado")><span class="states"><States shelf=shelf.clone() today /></span></td>
                     </tr>
@@ -299,7 +295,7 @@ pub fn LotTable(
                             }}
                         </td>
                         <td data-label=place class="figures"><strong>{amount(*here, lot.unit)}</strong></td>
-                        <td data-label=t!("Con personal") class="figures">{figure(*carried)}</td>
+                        <td data-label=t!("Con personal") class="figures">{whole(*carried)}</td>
                     </tr>
                 };
                 let supply = Key::Text(lot.supply_name.to_lowercase());

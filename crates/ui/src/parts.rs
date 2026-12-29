@@ -6,7 +6,12 @@ use aedes_domain::{
     region::{Organization, Region},
     results::{Problems, Reason},
 };
-use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
+use leptos::{
+    ev::{Event, SubmitEvent},
+    html,
+    prelude::*,
+    task::spawn_local,
+};
 use serde::de::DeserializeOwned;
 use time::{Date, Duration};
 use uuid::Uuid;
@@ -264,20 +269,69 @@ impl Sending {
     }
 }
 
+/// A dialog over the page. It closes before it is taken away, which is what returns the focus to where it was.
+#[derive(Clone, Copy)]
+pub struct Modal {
+    pub node: NodeRef<html::Dialog>,
+    close: Callback<()>,
+    /// Something is being saved, and its answer would be lost.
+    waits: RwSignal<bool>,
+}
+
+impl Modal {
+    pub fn new(close: Callback<()>) -> Self {
+        let node = NodeRef::<html::Dialog>::new();
+        Effect::new(move |_| {
+            let Some(dialog) = node.get() else { return };
+            let _ = dialog.show_modal();
+            let dialog = StoredValue::new_local(dialog);
+            on_cleanup(move || dialog.with_value(|dialog| dialog.close()));
+        });
+        let modal = Self { node, close, waits: RwSignal::new(false) };
+        provide_context(modal);
+        modal
+    }
+
+    /// Keeps it open while this is being sent.
+    pub fn wait_for(self, busy: RwSignal<bool>) {
+        Effect::new(move |_| self.waits.set(busy.get()));
+    }
+
+    pub fn dismiss(self) {
+        if let Some(dialog) = self.node.get_untracked().filter(|_| !self.waits.get_untracked()) {
+            dialog.close();
+        }
+    }
+
+    pub fn cancelled(self, event: &Event) {
+        if self.waits.get_untracked() {
+            event.prevent_default();
+        }
+    }
+
+    /// The browser tells it later, when the dialog may already be gone and another one in its place.
+    pub fn closed(self, event: &Event) {
+        if event_target::<web_sys::Node>(event).is_connected() {
+            self.close.run(());
+        }
+    }
+}
+
 /// A form beside the page. Escape closes it and focus returns to where it was.
 #[component]
 pub fn Panel(#[prop(into)] title: String, close: Callback<()>, children: Children) -> impl IntoView {
-    let dialog = NodeRef::<html::Dialog>::new();
-    Effect::new(move |_| {
-        if let Some(dialog) = dialog.get() {
-            let _ = dialog.show_modal();
-        }
-    });
+    let modal = Modal::new(close);
     view! {
-        <dialog node_ref=dialog class="panel" aria-labelledby="panel-title" on:close=move |_| close.run(())>
+        <dialog
+            node_ref=modal.node
+            class="panel"
+            aria-labelledby="panel-title"
+            on:cancel=move |e| modal.cancelled(&e)
+            on:close=move |e| modal.closed(&e)
+        >
             <header>
                 <h2 id="panel-title">{title}</h2>
-                <button type="button" class="quiet" on:click=move |_| close.run(())>{t!("Cerrar")}</button>
+                <button type="button" class="quiet" disabled=modal.waits on:click=move |_| modal.dismiss()>{t!("Cerrar")}</button>
             </header>
             {children()}
         </dialog>
@@ -287,14 +341,15 @@ pub fn Panel(#[prop(into)] title: String, close: Callback<()>, children: Childre
 /// A short question in the middle of the screen. Escape closes it.
 #[component]
 pub fn Ask(#[prop(into)] title: String, close: Callback<()>, children: Children) -> impl IntoView {
-    let dialog = NodeRef::<html::Dialog>::new();
-    Effect::new(move |_| {
-        if let Some(dialog) = dialog.get() {
-            let _ = dialog.show_modal();
-        }
-    });
+    let modal = Modal::new(close);
     view! {
-        <dialog node_ref=dialog class="ask" aria-labelledby="ask-title" on:close=move |_| close.run(())>
+        <dialog
+            node_ref=modal.node
+            class="ask"
+            aria-labelledby="ask-title"
+            on:cancel=move |e| modal.cancelled(&e)
+            on:close=move |e| modal.closed(&e)
+        >
             <h2 id="ask-title">{title}</h2>
             {children()}
         </dialog>
@@ -309,6 +364,9 @@ pub fn Form(
     submit: impl Fn() + 'static,
     children: Children,
 ) -> impl IntoView {
+    if let Some(modal) = use_context::<Modal>() {
+        modal.wait_for(sending.busy);
+    }
     view! {
         <form
             class="stack"
@@ -461,24 +519,56 @@ pub fn CenterChoice() -> impl IntoView {
 
 #[component]
 pub fn WeekChoice(start: RwSignal<Date>) -> impl IntoView {
-    let shift = move |days| move |_| start.update(|date| *date += Duration::days(days));
+    let shift = move |days| start.update(|date| *date += Duration::days(days));
+    let labels = (t!("Semana anterior"), t!("Semana siguiente"));
+    view! {
+        <Stepper
+            labels
+            text=Signal::derive(move || dates::week(start.get()))
+            step=move |is_next| shift(if is_next { 7 } else { -7 })
+        />
+    }
+}
+
+/// The one before, the current one, and the one after.
+#[component]
+pub fn Stepper(
+    labels: (&'static str, &'static str),
+    text: Signal<String>,
+    /// Whether it goes to the next one.
+    step: impl Fn(bool) + Copy + 'static,
+) -> impl IntoView {
     view! {
         <div class="week">
-            <button class="quiet" aria-label=t!("Semana anterior") on:click=shift(-7)>
+            <button class="quiet" aria-label=labels.0 on:click=move |_| step(false)>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
             </button>
-            <span aria-live="polite">{move || dates::week(start.get())}</span>
-            <button class="quiet" aria-label=t!("Semana siguiente") on:click=shift(7)>
+            <span aria-live="polite">{text}</span>
+            <button class="quiet" aria-label=labels.1 on:click=move |_| step(true)>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
             </button>
         </div>
     }
 }
 
-/// Lowercase text to search by code or name.
+/// Without accents or capitals, because nobody writes them when searching.
+pub fn plain(text: &str) -> String {
+    let letter = |c| match c {
+        'á' | 'â' | 'ã' | 'à' => 'a',
+        'é' | 'ê' | 'è' => 'e',
+        'í' | 'î' => 'i',
+        'ó' | 'ô' => 'o',
+        'ú' | 'ü' => 'u',
+        'ñ' => 'n',
+        c => c,
+    };
+    text.trim().to_lowercase().chars().map(letter).collect()
+}
+
+/// To search by code or name.
 pub fn matches(search: &str, code: &str, name: &str) -> bool {
-    let search = search.trim().to_lowercase();
-    code.to_lowercase().contains(&search) || name.to_lowercase().contains(&search)
+    let search = plain(search);
+    plain(code).contains(&search) || plain(name).contains(&search)
 }
 
 /// Drawn on a grid of 24, like every icon of the application.

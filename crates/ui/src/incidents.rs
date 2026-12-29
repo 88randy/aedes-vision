@@ -243,13 +243,19 @@ pub fn IncidentDetail() -> impl IntoView {
     let work = work();
     let page: Remote<IncidentPage> = remote(work.state, move || Some(path()));
     let asked = RwSignal::new(None::<Asked>);
+    // What is being written stays when something else is saved.
+    let comment = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        code.track();
+        comment.set(String::new());
+    });
     let steps = Signal::derive(move || format!("{}/steps", path()));
     let done = Callback::new(move |()| {
         page.reload();
         work.incidents.reload();
     });
     view! {
-        {page.show_after(Shape::Text, move |page| view! { <Detail page steps asked done /> })}
+        {page.show_after(Shape::Text, move |page| view! { <Detail page steps asked comment done /> })}
         {move || {
             asked
                 .get()
@@ -263,15 +269,21 @@ fn Detail(
     page: IncidentPage,
     steps: Signal<String>,
     asked: RwSignal<Option<Asked>>,
+    comment: RwSignal<String>,
     done: Callback<()>,
 ) -> impl IntoView {
     let IncidentPage { incident, events, people } = page;
     let sending = Sending::new(work().state);
     let send = move |step: IncidentStep| {
         let path = steps.get_untracked();
-        sending.run(async move { api::post::<()>(&path, &step).await }, move |()| done.run(()));
+        let is_comment = matches!(step, IncidentStep::Comment(_));
+        sending.run(async move { api::post::<()>(&path, &step).await }, move |()| {
+            if is_comment {
+                comment.set(String::new());
+            }
+            done.run(());
+        });
     };
-    let comment = RwSignal::new(String::new());
     let is_closed = incident.closed_at.is_some();
     let current = incident.assignee.as_ref().map(|(id, _)| *id);
     // Someone who left the center can still be the one in charge.

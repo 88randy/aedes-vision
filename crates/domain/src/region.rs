@@ -302,6 +302,7 @@ pub const COUNTRIES: &[Country] = &[
 pub const KM_PER_MILE: f64 = 1.609_344;
 pub const ML_PER_GALLON: f64 = 3_785.411_784;
 pub const METERS_PER_FOOT: f64 = 0.3048;
+pub const M2_PER_ACRE: f64 = 4_046.856_422_4;
 pub const MM_PER_INCH: f64 = 25.4;
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Quantities in the units of the organization. They are stored in metric units and hundredths of the currency.
 
-use aedes_domain::region::{KM_PER_MILE, METERS_PER_FOOT, ML_PER_GALLON, MM_PER_INCH};
+use aedes_domain::region::{KM_PER_MILE, M2_PER_ACRE, METERS_PER_FOOT, ML_PER_GALLON, MM_PER_INCH};
 
 use crate::region::{is_imperial, written};
 use crate::words::t;
@@ -69,6 +69,17 @@ pub fn distance(meters: f64) -> String {
         format!("{} m", whole(meters.round() as i64))
     } else {
         format!("{} km", short(meters / 1000.0))
+    }
+}
+
+/// `850 m²`, `12.24 ha`, `1,200 ft²`, `3.5 ac`
+pub fn surface(m2: f64) -> String {
+    let (small, unit, large, large_unit) =
+        if is_imperial() { (METERS_PER_FOOT.powi(2), "ft²", M2_PER_ACRE, "ac") } else { (1.0, "m²", 10_000.0, "ha") };
+    if m2 < large {
+        format!("{} {unit}", whole((m2 / small).round() as i64))
+    } else {
+        format!("{} {large_unit}", decimals(m2 / large, 2))
     }
 }
 
@@ -198,6 +209,7 @@ mod tests {
         assert_eq!([125_050, 7].map(money), ["$1,250.50", "$0.07"]);
         assert_eq!([5250, 12_000].map(fuel), ["5.25 L", "12 L"]);
         assert_eq!([318.0, 999.4, 999.9, 1440.0].map(distance), ["318 m", "999 m", "1 km", "1.4 km"]);
+        assert_eq!([849.6, 122_400.0].map(surface), ["850 m²", "12.24 ha"]);
         assert_eq!([318.0, 1440.0].map(about), ["320 m", "1.4 km"]);
     }
 
@@ -219,6 +231,7 @@ mod tests {
             assert_eq!(length_written(length_read(value)), value);
         }
         assert_eq!((fuel(3785), fuel_read(1000)), ("1 gal".into(), 3785));
+        assert_eq!([100.0, 8093.713].map(surface), ["1,076 ft²", "2 ac"]);
         assert_eq!([100.0, 1609.344].map(distance), ["328 ft", "1 mi"]);
         assert_eq!((degrees(30.0), economy(40.0).as_str(), rain_written(12.7).as_str()), (86.0, "94.1 mpg", "0.5"));
     }

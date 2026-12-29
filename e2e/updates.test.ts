@@ -132,6 +132,16 @@ test("a version reaches a phone without getting in the way of the work", async (
   await ana.getByRole("img", { name: "Dirección para" }).waitFor();
   await shot(ana, "app-install");
 
+  // News from the phones arrive every 15 seconds, and what is being written stays.
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const notes = panel.getByLabel(/Qué cambió/);
+  await notes.fill("Mapas más rápidos");
+  await page.waitForResponse((r) => r.url().includes("/api/developer/apps/"), {
+    timeout: 20_000,
+  });
+  expect(await notes.inputValue()).toBe("Mapas más rápidos");
+  await panel.getByRole("button", { name: "Cerrar" }).click();
+
   await page.getByRole("button", { name: "Detener envío" }).click();
   await panel.getByRole("button", { name: "Detener envío" }).click();
   await page.getByText("Detenida desde el").waitFor();

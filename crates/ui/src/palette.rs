@@ -1,11 +1,11 @@
 //! Going anywhere by typing: pages, people, points, or a code that was read somewhere.
 
 use aedes_domain::{access::Role, people::People as Everyone, points::Point};
-use leptos::{ev, html, prelude::*};
+use leptos::{ev, prelude::*};
 use leptos_router::hooks::use_navigate;
 
 use crate::leave::is_kept;
-use crate::parts::{Icon, Remote, initials, remote, work};
+use crate::parts::{Icon, Modal, Remote, initials, plain, remote, work};
 use crate::shell::places;
 use crate::words::t;
 
@@ -29,20 +29,6 @@ struct Found {
     /// Where it is, or what it is.
     about: String,
     href: String,
-}
-
-/// Without accents or capitals, because nobody writes them when searching.
-fn plain(text: &str) -> String {
-    let bare = |c: char| match c {
-        'á' => 'a',
-        'é' => 'e',
-        'í' => 'i',
-        'ó' => 'o',
-        'ú' | 'ü' => 'u',
-        'ñ' => 'n',
-        c => c,
-    };
-    text.trim().to_lowercase().chars().map(bare).collect()
 }
 
 /// Every word has to be there, in any order. What begins with the text goes first.
@@ -95,12 +81,7 @@ fn Search(close: Callback<()>) -> impl IntoView {
         remote(work.state, move || work.center().filter(|_| plans).map(|id| format!("/api/points?center_id={id}")));
     let typed = RwSignal::new(String::new());
     let at = RwSignal::new(0_usize);
-    let dialog = NodeRef::<html::Dialog>::new();
-    Effect::new(move |_| {
-        if let Some(dialog) = dialog.get() {
-            let _ = dialog.show_modal();
-        }
-    });
+    let modal = Modal::new(close);
     let found = Memo::new(move |_| {
         let typed = typed.get();
         let pages = ranked(places(work.role).into_iter(), &typed, |(_, name, about, _)| format!("{name} {about}"));
@@ -203,13 +184,13 @@ fn Search(close: Callback<()>) -> impl IntoView {
     view! {
         // Pressing outside of it closes it, as in every search of this kind.
         <dialog
-            node_ref=dialog
+            node_ref=modal.node
             class="palette"
             aria-label=t!("Buscar")
-            on:close=move |_| close.run(())
+            on:close=move |e| modal.closed(&e)
             on:click=move |event| {
-                if event.target() == dialog.get_untracked().map(Into::into) {
-                    close.run(());
+                if event.target() == modal.node.get_untracked().map(Into::into) {
+                    modal.dismiss();
                 }
             }
         >

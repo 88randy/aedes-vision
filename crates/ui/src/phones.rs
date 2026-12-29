@@ -15,7 +15,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{Form, Panel, Remote, Sending, TextField, remote, work},
+    parts::{Form, Nothing, Panel, Remote, Sending, TextField, remote, work},
     qr::Qr,
 };
 
@@ -47,7 +47,7 @@ pub fn Phones() -> impl IntoView {
         </header>
         {phones.show(move |list| {
             if list.is_empty() {
-                return view! { <p>{t!("Conecta el teléfono de cada persona de campo.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Conecta el teléfono de cada persona de campo.") /> }.into_any();
             }
             let rows = list
                 .into_iter()

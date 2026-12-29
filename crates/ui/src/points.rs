@@ -10,7 +10,7 @@ use crate::{
     feedback::tell,
     map::{Mark, PointMap},
     measures::{count, number},
-    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, TextField, matches, remote, work},
+    parts::{CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, TextField, matches, remote, work},
     spreadsheet::{self, Row},
 };
 
@@ -54,7 +54,7 @@ pub fn Points() -> impl IntoView {
                 } else {
                     t!("Todavía no hay puntos en este centro.")
                 };
-                return view! { <p>{text}</p> }.into_any();
+                return view! { <Nothing text /> }.into_any();
             }
             let list = move || {
                 let found: Vec<Point> =
@@ -89,6 +89,14 @@ pub fn More(total: usize) -> impl IntoView {
         n => count(n, t!("punto"), t!("puntos")),
     };
     view! { <p class="soft">{text}</p> }
+}
+
+/// The same for what is not a point, only when something was left out.
+#[component]
+pub fn Cut(total: usize) -> impl IntoView {
+    (total > SHOWN).then(|| {
+        view! { <p class="soft">{t!("Se muestran {SHOWN} de {}. Busca para encontrar los demás.", number(total))}</p> }
+    })
 }
 
 #[component]
@@ -190,6 +198,8 @@ enum Checked {
 fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let checked = RwSignal::new(Checked::Nothing);
+    let name = RwSignal::new(None::<String>);
+    let is_reading = RwSignal::new(false);
 
     let send = move |rows: Vec<Row>, save: bool| {
         let body = ImportRequest { center_id: center, rows: rows.iter().map(|(_, row)| row.clone()).collect(), save };
@@ -212,8 +222,16 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
         let input: web_sys::HtmlInputElement = event_target(&event);
         let Some(file) = input.files().and_then(|files| files.get(0)) else { return };
         checked.set(Checked::Nothing);
+        sending.message.set("");
+        name.set(Some(file.name()));
+        is_reading.set(true);
         spawn_local(async move {
-            let Ok(buffer) = JsFuture::from(file.array_buffer()).await else {
+            let read = JsFuture::from(file.array_buffer()).await;
+            // The panel may have been closed while reading.
+            if is_reading.try_set(false).is_some() {
+                return;
+            }
+            let Ok(buffer) = read else {
                 return checked.set(Checked::Unreadable(api::explain("unreadable_file")));
             };
             // Choosing the same file again, once corrected, has to work.
@@ -275,8 +293,8 @@ fn Import(center: Uuid, points: Remote<Vec<Point>>, close: Callback<()>) -> impl
                     <a href=t!("/assets/plantilla-puntos.csv") download=t!("plantilla-puntos.csv") rel="external">{t!("Descargar plantilla")}</a>
                 </p>
                 <label class="file">
-                    <input type="file" accept=".xlsx,.xls,.ods,.csv" on:change=choose />
-                    <span>{t!("Elegir archivo")}</span>
+                    <input type="file" accept=".xlsx,.xls,.ods,.csv" disabled=move || sending.busy.get() || is_reading.get() on:change=choose />
+                    <span>{move || name.get().unwrap_or_else(|| t!("Elegir archivo").to_owned())}</span>
                 </label>
                 <p class="message" role="alert">{sending.message}</p>
                 {result}

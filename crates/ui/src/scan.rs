@@ -7,7 +7,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaStream, MediaStreamTrack};
 
-use crate::parts::Icon;
+use crate::parts::{Icon, Modal};
 use crate::words::t;
 
 const CAMERA: &str = "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3";
@@ -44,7 +44,8 @@ pub fn Scan(
         is_open.set(false);
         value.set(code.clone());
         found.run(code);
-        take_focus();
+        // Once the camera is gone.
+        request_animation_frame(take_focus);
     });
     view! {
         <form class="scan" on:submit=submit>
@@ -83,15 +84,10 @@ fn has_camera() -> bool {
 /// Looks through the camera until it reads a code.
 #[component]
 fn Camera(seen: Callback<String>, close: Callback<()>) -> impl IntoView {
-    let dialog = NodeRef::<html::Dialog>::new();
+    let modal = Modal::new(close);
     let video = NodeRef::<html::Video>::new();
     let problem = RwSignal::new("");
     let stream = StoredValue::new_local(None::<MediaStream>);
-    Effect::new(move |_| {
-        if let Some(dialog) = dialog.get() {
-            let _ = dialog.show_modal();
-        }
-    });
     spawn_local(async move {
         let Ok(opened) = open().await else {
             problem.try_set(t!("No se pudo usar la cámara. Revisa el permiso en tu navegador."));
@@ -130,14 +126,14 @@ fn Camera(seen: Callback<String>, close: Callback<()>) -> impl IntoView {
         });
     });
     view! {
-        <dialog node_ref=dialog class="ask viewer" aria-labelledby="camera-title" on:close=move |_| close.run(())>
+        <dialog node_ref=modal.node class="ask viewer" aria-labelledby="camera-title" on:close=move |e| modal.closed(&e)>
             <h2 id="camera-title">{t!("Apunta al código QR")}</h2>
             <div class="view-finder">
                 <video node_ref=video autoplay playsinline prop:muted=true></video>
             </div>
             <p class="message" role="alert">{problem}</p>
             <div class="actions">
-                <button type="button" class="button" on:click=move |_| close.run(())>{t!("Cancelar")}</button>
+                <button type="button" class="button" on:click=move |_| modal.dismiss()>{t!("Cancelar")}</button>
             </div>
         </dialog>
     }
