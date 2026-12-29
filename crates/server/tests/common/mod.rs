@@ -31,7 +31,7 @@ pub const PASSWORD: &str = "una frase larga de prueba";
 static PHOTOS: LazyLock<Photos> = LazyLock::new(|| Photos::new(Arc::new(InMemory::new()), Path::default()));
 
 pub struct Client {
-    app: Router,
+    pub app: Router,
     pub cookie: Option<String>,
     pub forwarded: Option<String>,
     /// The token of a phone.
@@ -110,6 +110,10 @@ impl Client {
 
     pub async fn post(&mut self, path: &str, body: Value) -> Reply {
         self.send(Request::post(path).header("x-aedes", "1"), Body::from(body.to_string())).await
+    }
+
+    pub async fn upload(&mut self, path: &str, file: &'static [u8]) -> Reply {
+        self.send(Request::post(path).header("x-aedes", "1"), Body::from(file)).await
     }
 
     pub async fn login(&mut self, email: &str, password: &str) -> Reply {

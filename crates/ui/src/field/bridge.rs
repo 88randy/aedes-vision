@@ -24,6 +24,12 @@ pub async fn call<T: DeserializeOwned>(name: &str, args: &impl Serialize) -> Res
     serde_json::from_str(&text.as_string().unwrap_or_default()).map_err(|_| "storage".to_owned())
 }
 
+/// When it works, the app closes.
+pub async fn install() -> Result<(), String> {
+    let answer = ask("install", &[]).await;
+    answer.map(|_| ()).map_err(|code| code.as_string().unwrap_or_else(|| "app_problem".to_owned()))
+}
+
 /// Nothing when the person goes back without scanning.
 pub async fn scan() -> Result<Option<String>, String> {
     let answer = ask("scan", &[]).await;
@@ -74,6 +80,7 @@ pub fn explain(code: &str) -> &'static str {
         "unauthenticated" | "disconnected" => t!("Este teléfono fue desconectado."),
         "organization_suspended" => t!("Tu organización está en pausa. Lo que registres se guarda en el teléfono."),
         "no_map" => t!("Tu organización todavía no tiene mapa de calles. Los puntos sí aparecen."),
+        "app_problem" => t!("No se pudo actualizar. Revisa si el teléfono tiene espacio libre e intenta otra vez."),
         "storage" => t!("El teléfono no pudo guardar. Revisa si tiene espacio libre."),
         _ => t!("El servidor no aceptó este registro. Avisa a tu supervisor."),
     }

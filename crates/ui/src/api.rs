@@ -3,7 +3,7 @@
 use crate::region::is_imperial;
 use crate::words::t;
 use aedes_domain::access::ErrorBody;
-use gloo_net::http::{Method, Request, Response};
+use gloo_net::http::{Request, Response};
 use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +56,16 @@ pub fn explain(code: &str) -> &'static str {
         "invalid_latitude" => t!("La latitud no es válida. Ejemplo: 19.4326"),
         "invalid_longitude" => t!("La longitud no es válida. Ejemplo: -99.1332"),
         "missing_location" => t!("Falta la ubicación."),
+        "unsigned_app" => {
+            t!("Ese archivo no es una app firmada, o llegó incompleto. Usa el APK que genera la publicación.")
+        }
+        "not_an_app" => t!("No se pudo leer esa app. Usa el APK que genera la publicación."),
+        "other_app" => t!("Ese APK es de otra app."),
+        "development_app" => t!("Ese APK es de desarrollo. Usa el que genera la publicación."),
+        "old_app" => t!("Ya hay una versión igual o más nueva. Los teléfonos solo aceptan una más alta."),
+        "other_signature" => t!("Tiene otra firma, y los teléfonos la rechazarían. Fírmala con la llave de siempre."),
+        "app_too_large" => t!("El archivo pesa más de 150 MB."),
+        "long_notes" => t!("Escribe qué cambió en menos de 1000 letras."),
         "empty_file" => t!("El archivo no tiene puntos."),
         "unreadable_file" => t!("No se pudo leer el archivo. Guárdalo como Excel o CSV."),
         "missing_columns" => t!("Faltan columnas. Necesita código, nombre, latitud y longitud."),
@@ -199,9 +209,4 @@ async fn read<T: DeserializeOwned>(response: Response) -> Result<T, Failure> {
 
 fn unexpected() -> Failure {
     Failure::Code("internal".to_owned())
-}
-
-/// Whether the server has this optional file.
-pub async fn file_exists(path: &str) -> bool {
-    Request::get(path).method(Method::HEAD).send().await.is_ok_and(|r| r.status() == 200)
 }

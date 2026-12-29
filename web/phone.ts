@@ -112,6 +112,13 @@ const phone = {
     return response.arrayBuffer();
   },
 
+  /** Installs the version that is already downloaded. When it works, the app closes. */
+  async install(): Promise<void> {
+    if (invoke) return invoke("install");
+    const response = await fetch("/install", { method: "POST" });
+    if (!response.ok) throw await response.text();
+  },
+
   /** Opens the maps app of the phone. */
   async directions(latitude: number, longitude: number): Promise<void> {
     if (invoke) await invoke("directions", { latitude, longitude });

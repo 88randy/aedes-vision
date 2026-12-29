@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
@@ -15,7 +16,9 @@ import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.location.LocationManagerCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
@@ -27,6 +30,7 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -47,6 +51,13 @@ class RouteArgs {
 class PlaceArgs {
     var latitude = 0.0
     var longitude = 0.0
+}
+
+@InvokeArg
+class InstallArgs {
+    lateinit var path: String
+    /** Whether the person is looking and can answer. */
+    var ask = false
 }
 
 /** What only Android can do. The other side is `phone.rs`. */
@@ -166,6 +177,38 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** The version of this app, and whether downloading the next one may cost money. */
+    @Command
+    fun status(invoke: Invoke) {
+        val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
+        val network = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        invoke.resolve(
+            JSObject()
+                .put("name", info.versionName ?: "")
+                .put("code", PackageInfoCompat.getLongVersionCode(info))
+                .put("metered", network.isActiveNetworkMetered),
+        )
+    }
+
+    private var untilLeft: Invoke? = null
+
+    /** Answers when the person leaves the app. */
+    @Command
+    fun left(invoke: Invoke) {
+        untilLeft = invoke
+    }
+
+    override fun onStop(activity: AppCompatActivity) {
+        untilLeft?.resolve()
+        untilLeft = null
+    }
+
+    /** Ends with the problem, or with nothing when the person said no. When it works, Android closes the app. */
+    @Command
+    fun install(invoke: Invoke) {
+        val args = invoke.parseArgs(InstallArgs::class.java)
+        Thread { Installer(activity).install(File(args.path), args.ask) { invoke.resolve(JSObject().put("problem", it)) } }.start()
+    }
 }
 
 private fun allows(context: Context, permission: String) =

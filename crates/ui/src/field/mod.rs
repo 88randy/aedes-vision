@@ -7,6 +7,7 @@ mod pieces;
 mod release;
 mod report;
 mod sign;
+mod update;
 mod visit;
 
 use std::time::Duration;

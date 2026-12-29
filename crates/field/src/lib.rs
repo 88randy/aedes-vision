@@ -1,5 +1,6 @@
 //! The field app without its screens: what a phone knows, saves and sends.
 
+mod app;
 mod remote;
 mod store;
 
@@ -131,7 +132,7 @@ impl<R: Remote> Field<R> {
     pub fn call_text(&self, name: &str, args: &str) -> Result<String> {
         let args = serde_json::from_str(args).map_err(|_| "invalid_record")?;
         let answer = self.call(name, args)?;
-        if !matches!(name, "phone" | "find_point" | "has_map" | "download_map") {
+        if !matches!(name, "phone" | "find_point" | "has_map" | "download_map" | "download_app") {
             *self.news.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
             self.news.1.notify_all();
         }
@@ -183,6 +184,7 @@ impl<R: Remote> Field<R> {
             }
             "has_map" => serde_json::to_value(self.map.is_file()),
             "download_map" => serde_json::to_value(self.download_map()?),
+            "download_app" => serde_json::to_value(self.download_app(true)?),
             _ => return Err("not_found".to_owned()),
         };
         answer.map_err(|_| "storage".to_owned())
@@ -242,6 +244,7 @@ impl<R: Remote> Field<R> {
             waiting: store.count(session.owner, "waiting").map_err(Problem::from)?,
             rejected: store.count(session.owner, "rejected").map_err(Problem::from)?,
             route,
+            update: self.next_app(&store)?,
             workday_started_at: workday.map(|w| w.started_at),
             organization: snapshot.organization,
             region: snapshot.region,

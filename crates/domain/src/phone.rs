@@ -52,6 +52,20 @@ pub struct Today {
     pub rejected: u32,
     /// Only while the route has to be recorded.
     pub route: Option<Route>,
+    pub update: Option<NextApp>,
+}
+
+/// A newer version of the app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextApp {
+    pub name: String,
+    pub notes: String,
+    pub size: i64,
+    /// Before the next workday, once it is downloaded.
+    pub is_required: bool,
+    /// Downloaded, so only installing it is left.
+    pub is_ready: bool,
+    pub has_problem: bool,
 }
 
 /// What the last visit of each kind used, because the next one almost always uses the same.

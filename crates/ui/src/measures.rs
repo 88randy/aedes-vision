@@ -78,6 +78,11 @@ pub fn about(meters: f64) -> String {
     distance((meters / step).round() * step)
 }
 
+/// The size of a file.
+pub fn megabytes(bytes: i64) -> String {
+    format!("{} MB", whole((bytes / 1_000_000).max(1)))
+}
+
 /// `metros` or `pies`, to write a short distance in a form.
 pub fn length_unit() -> &'static str {
     if is_imperial() { t!("pies") } else { t!("metros") }

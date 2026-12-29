@@ -1,6 +1,8 @@
 //! HTTP API for the web interface and the field app.
 
 pub mod admin;
+mod apk;
+mod apps;
 mod assignments;
 pub mod auth;
 mod board;
@@ -86,6 +88,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(centers::routes())
         .merge(organizations::routes())
         .merge(developer::routes())
+        .merge(apps::routes())
         .merge(people::routes())
         .merge(records::routes())
         .merge(links::routes())
@@ -115,6 +118,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(territory::large_routes())
         .merge(field::sync_route())
         .merge(lab::photo_route())
+        .merge(apps::upload_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")));

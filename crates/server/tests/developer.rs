@@ -5,6 +5,7 @@ mod common;
 
 use aedes_domain::{
     access::{Center, Me, Role, SecondFactor},
+    app::{AppUpdate, AppVersion},
     developer::{Client as Organization, ClientDetail, CreatedClient, Joining, Team},
     people::{LinkDetails, LinkKind, NewLink, People},
     region::{Progress, Region},
@@ -293,6 +294,14 @@ async fn it_works_when_the_owner_is_not_a_superuser(pool: PgPool) {
     phone.get("/api/field/snapshot").await.fails(StatusCode::CONFLICT, "organization_suspended");
     dev.post(&format!("{path}/resume"), json!({})).await.read::<()>();
     assert_eq!(phone.get("/api/field/snapshot").await.status, StatusCode::OK);
+
+    let version: uuid::Uuid = dev.upload("/api/developer/apps", include_bytes!("apk/v1.apk")).await.read();
+    dev.post(&format!("/api/developer/apps/{version}/send"), json!({ "to": "client", "id": created.id }))
+        .await
+        .read::<()>();
+    let next = json!({ "name": "0.1.0", "code": 1, "problem": null });
+    assert_eq!(phone.post("/api/field/app", next).await.read::<AppUpdate>().id, version);
+    assert_eq!(dev.get("/api/developer/apps").await.read::<Vec<AppVersion>>()[0].sent, 1);
 
     let token = dev.post(TEAM, contact("luz@taller.test")).await.read::<Joining>().token.unwrap();
     let mut luz = Client::new(&pool).await;

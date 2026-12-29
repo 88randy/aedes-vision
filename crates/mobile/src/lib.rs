@@ -18,6 +18,9 @@ use phone::Phone;
 /// Between two sendings when nothing new happens.
 const REST: Duration = Duration::from_secs(60);
 
+/// Between two questions about the next version.
+const APP_REST: Duration = Duration::from_secs(15 * 60);
+
 /// Empty while the storage opens, and without a field when it could not be opened.
 #[derive(Clone, Default)]
 struct Core(Arc<OnceLock<Option<Field<Http>>>>);
@@ -87,6 +90,47 @@ fn directions(phone: State<Phone>, latitude: f64, longitude: f64) {
     phone.directions(latitude, longitude);
 }
 
+/// The person asked for it, so Android may show its question.
+#[tauri::command]
+async fn install(app: AppHandle) -> Result<(), String> {
+    let work = move || install_app(&app, true);
+    spawn_blocking(work).await.map_err(|_| "storage".to_owned())?
+}
+
+fn install_app(app: &AppHandle, ask: bool) -> Result<(), String> {
+    let core = app.state::<Core>();
+    let field = core.field()?;
+    let Some(file) = field.app_to_install(!ask, OffsetDateTime::now_utc())? else { return Ok(()) };
+    let Some(problem) = app.state::<Phone>().install(&file, ask) else { return Ok(()) };
+    field.app_failed(&problem)?;
+    if ask { Err("app_problem".to_owned()) } else { Ok(()) }
+}
+
+/// Apart from the records, which never wait for a download.
+fn follow_versions(app: &AppHandle) {
+    let core = app.state::<Core>().inner().clone();
+    let Ok(field) = core.field() else { return };
+    loop {
+        if let Some(status) = app.state::<Phone>().status() {
+            // Without signal it tries again later.
+            let _ = field.check_app(&status.name, status.code).and_then(|()| field.download_app(!status.metered));
+        }
+        thread::sleep(APP_REST);
+    }
+}
+
+/// By itself only once, and never in front of someone, because Android closes the app.
+fn install_when_left(app: &AppHandle) {
+    while app.state::<Phone>().wait_until_left() {
+        let core = app.state::<Core>();
+        let Ok(field) = core.field() else { return };
+        if field.app_to_install(true, OffsetDateTime::now_utc()).is_ok_and(|file| file.is_some()) {
+            let _ = install_app(app, false);
+            return;
+        }
+    }
+}
+
 fn open(app: &AppHandle) -> Option<Field<Http>> {
     let key = app.state::<Phone>().secret()?;
     let folder = app.path().app_data_dir().ok()?;
@@ -115,10 +159,13 @@ pub fn run() {
         .manage(Core::default())
         .setup(|app| {
             let app = app.handle().clone();
+            let (versions, leaving) = (app.clone(), app.clone());
             thread::spawn(move || work(app));
+            thread::spawn(move || follow_versions(&versions));
+            thread::spawn(move || install_when_left(&leaving));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, locate, directions, map_bytes])
+        .invoke_handler(tauri::generate_handler![call, locate, directions, map_bytes, install])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("the application stopped: {error}");

@@ -65,10 +65,15 @@ docker compose run --rm -T owner deny-developer dani@example.org
 
 1. `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow publishes the image and the signed phone app.
 2. Run the Deploy workflow with `1.2.0`. If the new version does not answer, the previous one returns by itself.
+3. Download `aedes-vision.apk` from the release and upload it in the development panel, in **Versiones**. The server checks its signature. Send it to a test phone first, then to a company or to everyone.
 
 To go back later, run Deploy with an earlier version. Migrations stay, so each one has to work with the version before it: add first, and remove one version later.
 
-Phones install the update from Organización, Teléfonos, with the same code used the first time. Their data stays.
+Each phone asks for its version every 15 minutes while the app is open. It downloads it with Wi-Fi, or with any network when it is required, and installs it outside the workday. Its data stays. With Android 12 or later it can install without asking, when the system allows it; otherwise the person confirms. The first time, Android asks to allow installing from this app.
+
+If a version is bad, press **Detener envío**: the phones that are missing do not receive it. Android does not go back to an earlier version, so the ones that have it need a newer one with the correction.
+
+New phones install the last version sent to everyone, from Organización, Teléfonos. Until then that page has none to offer.
 
 ## Street map
 
@@ -97,7 +102,7 @@ The address `api.open-meteo.com` also works in `WEATHER_URL`, but it is only for
 ## Backups
 
 - **Database.** Use the backups of the managed service and check how far back they go. For an extra copy, `pg_dump` needs a role with `bypassrls` and `pg_read_all_data`. Without it, `pg_dump` stops with an error. Do not add `--enable-row-security`: it would write an empty copy without complaining.
-- **Photos.** Bucket versioning.
+- **Photos** and versions of the phone app. Bucket versioning.
 - **`SECRET_KEY`** and the key of the phone app, outside the machine.
 
 To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DATABASE_URL`, and run `./deploy.sh` with the same version. In another PostgreSQL server, create the two roles first. When the owner has another name, use `pg_restore --no-owner --role NEW_OWNER`. Always add `--exit-on-error`. Rehearse it twice a year.
