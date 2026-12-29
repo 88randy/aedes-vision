@@ -122,6 +122,7 @@ pub struct Loan {
     pub given_by: String,
     pub given_odometer: i32,
     pub given_note: Option<String>,
+    pub terms: String,
     pub returned: Option<Returned>,
 }
 

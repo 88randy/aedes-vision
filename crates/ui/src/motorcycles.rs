@@ -863,9 +863,7 @@ pub fn LoanPaper() -> impl IntoView {
                     <div><dt>"Responsable"</dt><dd>{loan.person_name.clone()}</dd></div>
                 </dl>
                 {loan.given_note.map(|note| view! { <p class="said">{format!("Cómo se entregó: {note}")}</p> })}
-                <p>
-                    "Recibo esta moto para mi trabajo. Me comprometo a cuidarla, a usarla solo para el trabajo, a avisar de cualquier daño o falla y a devolverla cuando se me pida."
-                </p>
+                <p class="terms">{loan.terms}</p>
                 {returned}
                 <footer>
                     <span>{format!("Entregó: {}", loan.given_by)}</span>

@@ -2733,6 +2733,12 @@ main.page:has(.ledger) {
   font-weight: 600;
 }
 
+/* The organization writes it, with its own paragraphs. */
+.terms {
+  max-width: 75ch;
+  white-space: pre-line;
+}
+
 /* Only paper is signed. */
 .voucher footer {
   display: none;

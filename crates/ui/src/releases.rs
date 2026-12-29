@@ -620,7 +620,7 @@ fn NewLot(saved: Callback<()>, close: Callback<()>) -> impl IntoView {
         <Panel title="Agregar lote" close>
             <Form sending action="Agregar lote" submit>
                 <TextField label="Cuántas cápsulas" value=quantity kind="number" />
-                <TextField label="Huevos por cápsula (opcional)" value=eggs kind="number" optional=true />
+                <TextField label="Huevos por cápsula" value=eggs kind="number" />
                 <TextField label="Fecha de elaboración" value=made kind="date" />
                 <TextField label="Cepa (opcional)" value=strain optional=true />
             </Form>

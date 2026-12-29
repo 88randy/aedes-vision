@@ -141,6 +141,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
+    let terms = RwSignal::new(settings.loan_terms);
     let submit = move || {
         saved.set(false);
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
@@ -149,6 +150,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             max_clock_min: read(clock),
             max_bag_hours: read(bag),
             route_days: read(routes),
+            loan_terms: terms.get_untracked(),
         };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, move |()| saved.set(true));
     };
@@ -179,6 +181,12 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             <h2>"Recorridos"</h2>
             <div class="rows">
                 {row("routes", "Borrar la ruta de cada jornada después de", "días", routes, ("1", "3650"))}
+            </div>
+            <h2>"Motos"</h2>
+            <div class="field">
+                <label for="loan-terms">"Texto de la carta responsiva"</label>
+                <textarea id="loan-terms" rows="8" minlength="10" maxlength="5000" required bind:value=terms></textarea>
+                <p class="soft">"Se usa en las cartas nuevas. Las que ya se hicieron conservan su texto."</p>
             </div>
             <Show when=move || saved.get()><p role="status">"Ajustes guardados."</p></Show>
         </Form>
