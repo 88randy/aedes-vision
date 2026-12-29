@@ -4,7 +4,7 @@ use aedes_domain::access::{Me, Role};
 use leptos::{prelude::*, task::spawn_local};
 use leptos_router::{
     components::{Redirect, Route, Router, Routes},
-    hooks::use_location,
+    hooks::{use_location, use_navigate},
     path,
 };
 
@@ -102,8 +102,20 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     }
 }
 
+/// The menu works before the first page does. The router only writes the address of a link when it
+/// replaces a page, so without this one the back button and reloading would go somewhere else.
+fn catch_up() {
+    let location = use_location();
+    let (path, search) = (location.pathname.get_untracked(), location.search.get_untracked());
+    if window().location().pathname().is_ok_and(|shown| shown != path) {
+        let search = if search.is_empty() { search } else { format!("?{search}") };
+        use_navigate()(&format!("{path}{search}"), Default::default());
+    }
+}
+
 #[component]
 fn Screens() -> impl IntoView {
+    catch_up();
     view! {
                 <Pages />
                 <Routes fallback=|| view! { <Redirect path="/" /> }>
