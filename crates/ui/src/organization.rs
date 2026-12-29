@@ -85,7 +85,7 @@ impl Fields {
     }
 }
 
-fn zones_of(country: &str) -> Vec<String> {
+pub fn zones_of(country: &str) -> Vec<String> {
     region::zones_of(country).iter().map(|zone| time_zone(zone).to_owned()).collect()
 }
 

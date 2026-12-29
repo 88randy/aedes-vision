@@ -102,7 +102,7 @@ export async function open(
 }
 
 /** Where a map opens while it has nothing to show: its own place, the one of the center or the country. */
-function home(host: HTMLElement) {
+export function home(host: HTMLElement) {
   const place = host.dataset.home ?? document.documentElement.dataset.home;
   const [lon = 0, lat = 0, zoom = 1] = (place ?? "").split(",").map(Number);
   return { center: [lon, lat] as [number, number], zoom };

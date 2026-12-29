@@ -1,5 +1,6 @@
 //! Pieces every screen uses. One component per job.
 
+pub use aedes_domain::text::plain;
 use aedes_domain::{
     access::{Center, Me, Role},
     incidents::Incidents,
@@ -549,20 +550,6 @@ pub fn Stepper(
             </button>
         </div>
     }
-}
-
-/// Without accents or capitals, because nobody writes them when searching.
-pub fn plain(text: &str) -> String {
-    let letter = |c| match c {
-        'á' | 'â' | 'ã' | 'à' => 'a',
-        'é' | 'ê' | 'è' => 'e',
-        'í' | 'î' => 'i',
-        'ó' | 'ô' => 'o',
-        'ú' | 'ü' => 'u',
-        'ñ' => 'n',
-        c => c,
-    };
-    text.trim().to_lowercase().chars().map(letter).collect()
 }
 
 /// To search by code or name.

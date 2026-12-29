@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot, zoomToCity } from "./browser";
+import { enterAsAdmin, open, shot } from "./browser";
 import { startServer } from "./server";
 import { streets } from "./streets";
 
@@ -52,7 +52,17 @@ test("the streets of a new center arrive by themselves, and a failure can be tri
   await page.getByText("Falta decir dónde está Bogotá.").waitFor();
   await shot(page, "streets-unplaced");
   await page.getByRole("link", { name: "Ubicar en el mapa" }).click();
-  await zoomToCity(panel);
+  await panel.locator("home-map[data-ready]").waitFor();
+  await panel.getByLabel("Dónde está").fill("bogota");
+  await panel.getByRole("button", { name: "Bogotá Colombia" }).waitFor();
+  await shot(page, "streets-search");
+  await page.keyboard.press("Enter");
+  await panel
+    .getByText("Al guardar se descargan las calles de aquí.")
+    .waitFor();
+  expect(await panel.getByLabel("Zona horaria").inputValue()).toBe(
+    "America/Bogota",
+  );
   await shot(page, "streets-place");
   await panel.getByRole("button", { name: "Guardar cambios" }).click();
 

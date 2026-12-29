@@ -136,6 +136,10 @@ fn named(kind: &str, codes: Vec<String>) -> Vec<(String, String)> {
     named
 }
 
+pub fn country_name(code: &str) -> String {
+    names(read(|local| local.region.language).as_str(), "region", vec![code.to_owned()]).pop().unwrap_or_default()
+}
+
 pub fn countries() -> Vec<(String, String)> {
     named("region", aedes_domain::region::COUNTRIES.iter().map(|c| c.code.to_owned()).collect())
 }
