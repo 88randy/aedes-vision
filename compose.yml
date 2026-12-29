@@ -1,0 +1,50 @@
+# To try it on your own computer: docker compose up --build
+# Everything here is public, so it is only for made-up data. Production uses deploy/compose.yml.
+
+name: aedes-local
+
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: local, POSTGRES_DB: aedes }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    configs: [{ source: roles, target: /docker-entrypoint-initdb.d/roles.sql }]
+    healthcheck:
+      { test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 60 }
+
+  # Prepares the database each time, and creates accounts: docker compose run --rm -T owner create-admin …
+  owner:
+    image: aedes-vision
+    platform: linux/amd64
+    build: .
+    environment:
+      { OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes" }
+    command: migrate
+    depends_on: { postgres: { condition: service_healthy } }
+
+  server:
+    image: aedes-vision
+    platform: linux/amd64
+    # The folder of the photos belongs to root in a new volume.
+    user: root
+    environment:
+      DATABASE_URL: postgres://aedes_server:local@postgres/aedes
+      SECRET_KEY: "0707070707070707070707070707070707070707070707070707070707070707"
+      SECURE_COOKIES: "false"
+      BEHIND_PROXY: "false"
+      PHOTOS_URL: file:///photos
+      # Free only for trying it out. Production has its own copy.
+      WEATHER_URL: https://api.open-meteo.com/v1/forecast
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["photos:/photos", "./files:/files:ro"]
+    depends_on: { owner: { condition: service_completed_successfully } }
+
+configs:
+  roles:
+    content: |
+      create role aedes_app nologin;
+      create role aedes_server login password 'local' in role aedes_app;
+
+volumes:
+  postgres:
+  photos:

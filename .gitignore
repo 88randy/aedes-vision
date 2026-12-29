@@ -12,3 +12,4 @@ node_modules
 /deploy/*.env
 /deploy/files
 /deploy/.env
+/files/
