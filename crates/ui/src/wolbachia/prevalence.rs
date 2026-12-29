@@ -8,7 +8,7 @@ use crate::words::t;
 use crate::{
     dates,
     measures::{count, number, short},
-    parts::{CenterChoice, Remote, Shape, WeekChoice, remote, work},
+    parts::{CenterChoice, Nothing, Remote, Shape, WeekChoice, remote, work},
     results::Bars,
     visits::NextStep,
 };
@@ -76,7 +76,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     if report.quadrants.is_empty() {
         return view! {
             {trend}
-            <p>{t!("No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio.")}</p>
+            <Nothing text=t!("No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio.") />
         }
         .into_any();
     }

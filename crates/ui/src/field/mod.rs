@@ -12,7 +12,7 @@ mod visit;
 use std::time::Duration;
 
 use aedes_domain::{
-    field::FieldLot,
+    field::{FieldLot, Location},
     phone::{Phone, ReleaseStop, Stop, Today},
     region::Region,
     signatures::FieldPaper,
@@ -21,10 +21,11 @@ use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
 
 use crate::words::{self, t};
-use crate::{dates, feedback::quiet, measures::count, region};
+use crate::{dates, feedback::quiet, measures::count, parts::Icon, region};
 use bridge::{call, explain};
 use fuel::Refuel;
 use home::Home;
+use pieces::{CODE, RECENT_MS};
 use release::Release;
 use report::Report;
 use sign::Sign;
@@ -65,6 +66,8 @@ struct Shared {
     problem: RwSignal<&'static str>,
     busy: RwSignal<bool>,
     on_map: RwSignal<bool>,
+    /// Where the person is and when it was known, to put the closest point first.
+    here: RwSignal<Option<(Location, f64)>>,
 }
 
 fn shared() -> Shared {
@@ -127,6 +130,18 @@ impl Shared {
         }
     }
 
+    /// Asks for the position again only when the last one is old.
+    fn look_around(self) {
+        let now = js_sys::Date::now();
+        if self.here.get_untracked().is_none_or(|(_, at)| now - at > RECENT_MS) {
+            spawn_local(async move {
+                if let Some(found) = bridge::locate().await {
+                    self.here.set(Some((found, js_sys::Date::now())));
+                }
+            });
+        }
+    }
+
     fn start_workday(self) {
         self.run(async { call("start_workday", &json!({ "today": dates::today() })).await });
     }
@@ -140,6 +155,7 @@ pub fn Field() -> impl IntoView {
         problem: RwSignal::new(""),
         busy: RwSignal::new(false),
         on_map: RwSignal::new(false),
+        here: RwSignal::new(None),
     };
     provide_context(shared);
     let returned = window_event_listener(ev::popstate, move |_| {
@@ -216,7 +232,8 @@ fn Connect(waiting: u32) -> impl IntoView {
         view! { <p>{t!("Hay {records}. Se envían cuando la misma persona conecta este teléfono.")}</p> }
     });
     view! {
-        <main class="phone">
+        <main class="phone welcome">
+            <span class="emblem" aria-hidden="true"><Icon path=CODE /></span>
             <h1>{t!("Conecta este teléfono")}</h1>
             <p>{t!("Pide un código a quien administra tu organización y escanéalo.")}</p>
             {kept}

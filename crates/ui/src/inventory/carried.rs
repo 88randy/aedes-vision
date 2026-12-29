@@ -14,7 +14,7 @@ use crate::{
     api, dates,
     feedback::tell,
     measures::{count, number},
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, remote, work},
+    parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, TextField, remote, work},
     signatures::ToSign,
 };
 
@@ -39,7 +39,7 @@ pub fn Carried() -> impl IntoView {
                 return view! {
                     <section class="empty">
                         <h2>{t!("Todo está en su lugar")}</h2>
-                        <p>{t!("Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día.")}</p>
+                        <Nothing text=t!("Nadie tiene insumos pendientes. Cuando entregues algo, aquí verás quién lo tiene hasta cerrar su día.") />
                     </section>
                 }
                 .into_any();

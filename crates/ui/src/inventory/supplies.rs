@@ -9,7 +9,7 @@ use crate::{
     api,
     feedback::tell,
     measures::number,
-    parts::{Check, Form, Panel, Remote, Sending, Shape, TextField, remote, work},
+    parts::{Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, remote, work},
 };
 
 #[component]
@@ -24,7 +24,7 @@ pub fn Supplies() -> impl IntoView {
         </header>
         {supplies.show_after(Shape::Table, move |supplies| {
             if supplies.is_empty() {
-                return view! { <p>{t!("Agrega lo que usa tu equipo: bolsas, papeletas, larvicida.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega lo que usa tu equipo: bolsas, papeletas, larvicida.") /> }.into_any();
             }
             let rows = supplies
                 .into_iter()

@@ -10,7 +10,7 @@ use crate::{
     feedback::tell,
     map::HomeMap,
     organization::ZoneOptions,
-    parts::{Check, DaysChoice, Form, Panel, Sending, TextField, work},
+    parts::{Check, DaysChoice, Form, Nothing, Panel, Sending, TextField, work},
     region::zone_name,
 };
 
@@ -26,7 +26,7 @@ pub fn Centers() -> impl IntoView {
         </header>
         {work.centers.show(move |centers| {
             if centers.is_empty() {
-                return view! { <p>{t!("Agrega el primer centro para empezar.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega el primer centro para empezar.") /> }.into_any();
             }
             let rows = centers
                 .into_iter()

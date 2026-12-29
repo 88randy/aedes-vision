@@ -19,7 +19,9 @@ use crate::{
     incidents::LongText,
     measures::{count, economy, fuel, fuel_amount, fuel_read, fuel_unit, money, road, road_read, road_written},
     organization::Logo,
-    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
+    parts::{
+        CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work,
+    },
     region::is_imperial,
     results::Bars,
     signatures::{Signers, ToSign},
@@ -70,7 +72,7 @@ pub fn Motorcycles() -> impl IntoView {
         <ToSign papers=&[Paper::Loan, Paper::Return] />
         {list.show_after(Shape::Table, move |list| {
             if list.is_empty() {
-                return view! { <p>{t!("Agrega la primera moto para entregarla, llevar sus servicios y su gasolina.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega la primera moto para entregarla, llevar sus servicios y su gasolina.") /> }.into_any();
             }
             let list = StoredValue::new(list);
             let rows = move || {

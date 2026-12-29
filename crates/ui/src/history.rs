@@ -13,7 +13,7 @@ use crate::{
     dates,
     inventory::amount,
     measures::{count, distance},
-    parts::{Remote, remote, work},
+    parts::{Nothing, Remote, remote, work},
     reviews::{VoidVisit, accepted},
     scan::Scan,
     traps::Card,
@@ -47,7 +47,7 @@ pub fn History() -> impl IntoView {
             {visits
                 .show(move |visits| {
                     if visits.is_empty() {
-                        return view! { <p>{t!("No hay visitas con ese código.")}</p> }.into_any();
+                        return view! { <Nothing text=t!("No hay visitas con ese código.") /> }.into_any();
                     }
                     let list = visits.into_iter().map(|visit| view! { <Visit visit voiding /> }).collect_view();
                     view! { <h2>{t!("Visitas")}</h2>{list} }.into_any()
@@ -122,7 +122,6 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
             </header>
             {facts}
             <div class="trace">
-                <div class="band" aria-hidden="true"></div>
                 <ol>{steps}</ol>
                 {photo}
             </div>

@@ -16,8 +16,8 @@ use crate::{
     map::{Mark, PointMap},
     measures::{count, distance, number},
     parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, matches, remote,
-        work,
+        CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, matches,
+        remote, work,
     },
     points::{More, SHOWN},
     results::Bars,
@@ -499,7 +499,7 @@ pub fn Lots() -> impl IntoView {
         </header>
         {lots.show_after(Shape::Table, move |lots| {
             if lots.is_empty() {
-                return view! { <p>{t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.") /> }.into_any();
             }
             let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
             view! {

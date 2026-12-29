@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { open, shot, signIn } from "./browser";
+import { openAccount, open, shot, signIn } from "./browser";
 import { startServer } from "./server";
 import { totp } from "./totp";
 
@@ -51,11 +51,30 @@ test("an admin signs in, protects the account, changes organization and leaves",
 
   await page.reload();
   await page.getByText("Laboratorio Norte").waitFor();
+
+  // Going anywhere by typing, without the mouse.
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Buscar una pantalla" });
+  await search.fill("codigos");
+  await page.getByRole("option", { name: "Códigos QR" }).waitFor();
+  await search.fill("ana");
+  await page.getByRole("option", { name: "ana@example.test" }).waitFor();
+  await search.fill("b-000777");
+  await page.getByRole("option", { name: "Historial de B-000777" }).waitFor();
+  await shot(page, "p1-palette");
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/historial/B-000777");
+  await page.getByText("No hay visitas con ese código.").waitFor();
+  await shot(page, "p2-nothing");
+
+  await openAccount(page);
+  await shot(page, "p3-account");
   await page.getByRole("button", { name: "Cambiar organización" }).click();
   await page.getByRole("button", { name: "Centro Sur" }).click();
   await page.getByRole("heading", { name: "Laboratorio" }).waitFor();
   expect(await page.getByText("Laboratorio Norte").count()).toBe(0);
 
+  await openAccount(page);
   await page.getByRole("button", { name: "Salir" }).click();
   await page.getByRole("button", { name: "Entrar" }).waitFor();
   await page.reload();

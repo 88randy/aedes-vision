@@ -18,7 +18,7 @@ use crate::words::t;
 use crate::{
     dates,
     measures::{about, count},
-    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, remote, work},
+    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, initials, remote, work},
     points,
 };
 
@@ -50,10 +50,6 @@ fn ago(passed: Duration) -> String {
 }
 
 /// The first letter of the first two words.
-fn initials(name: &str) -> String {
-    name.split_whitespace().take(2).filter_map(|word| word.chars().next()).flat_map(char::to_uppercase).collect()
-}
-
 fn told(outcome: &Outcome) -> String {
     match outcome {
         Outcome::Collected { has_eggs, bag_code } => {

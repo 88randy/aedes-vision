@@ -23,11 +23,6 @@
   min-height: 48px;
 }
 
-.phone > header .quiet,
-.phone .title .quiet {
-  margin-right: -12px;
-}
-
 .phone .title {
   flex-wrap: nowrap;
 }
@@ -46,6 +41,7 @@
 }
 
 .phone > footer {
+  z-index: 1;
   position: sticky;
   bottom: 0;
   display: grid;
@@ -58,6 +54,8 @@
 
 .phone footer .primary {
   min-height: 60px;
+  font-size: 1.05rem;
+  border-radius: 16px;
 }
 
 .phone point-map {
@@ -69,33 +67,297 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Who, and whether everything reached the office. */
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  width: 42px;
+  height: 42px;
+}
+
+.sent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sent .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.phone .primary,
+.phone .secondary,
+.phone .quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.phone .secondary {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.home {
+  gap: 24px;
+}
+
+.day {
+  display: grid;
+  gap: 14px;
+}
+
+.advance {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  font-size: var(--small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+progress {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--hover);
+  border: 0;
+  border-radius: 999px;
+}
+
+progress::-webkit-progress-bar {
+  background: var(--hover);
+}
+
+progress::-webkit-progress-value {
+  background: var(--action);
+  border-radius: 999px;
+  transition: width 0.4s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The one thing to do now. */
+.next {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 6px 24px rgb(24 24 27 / 0.07);
+}
+
+.next > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.next h2 {
+  font-size: var(--small);
+  color: var(--action);
+}
+
+.phone .next .row {
+  padding-inline: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.next .row .code,
+.next .row .end {
+  font-weight: 400;
+}
+
+.next .secondary {
+  min-height: 48px;
+}
+
+.part {
+  display: grid;
+  gap: 10px;
+}
+
+.part h2 {
+  font-size: var(--small);
+  color: var(--ink-soft);
+}
+
+.phone .row {
+  gap: 12px;
+  padding-inline: 14px;
+}
+
+.phone .row .mark + .two {
+  flex: 1;
+  min-width: 0;
+}
+
+.phone .next button.row {
+  background: none;
+}
+
+/* What each point needs: the shape says it, not only the color. */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--action);
+  background: var(--tint);
+  border-radius: 12px;
+}
+
+.mark.made {
+  color: var(--good-ink);
+  background: var(--good);
+}
+
+.mark.wrong {
+  color: var(--bad-ink);
+  background: var(--bad);
+}
+
+.saved {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  margin-block: auto;
+  font-size: var(--large);
+  font-weight: 600;
+  text-align: center;
+}
+
+.saved .mark {
+  width: 72px;
+  height: 72px;
+  border-radius: 24px;
+}
+
+.saved .soft {
+  max-width: 16rem;
+  font-size: var(--body);
+  font-weight: 400;
+}
+
+.saved .icon {
+  width: 36px;
+  height: 36px;
+}
+
+.welcome {
+  text-align: center;
+}
+
+.emblem {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: auto auto 0;
+  color: var(--action);
+  background: var(--tint);
+  border-radius: 28px;
+}
+
+.emblem .icon {
+  width: 48px;
+  height: 48px;
+}
+
+.welcome > p {
+  color: var(--ink-soft);
+}
+
+/* What is not needed at every point is smaller. */
+.besides {
+  display: flex;
+}
+
+.phone .besides .quiet {
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: flex-start;
+  min-height: 60px;
+  padding: 8px 4px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: normal;
+}
+
 .done {
   color: var(--ink-soft);
 }
 
 .choices {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .choice {
-  min-height: 64px;
-  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 16px;
   font-weight: 600;
   text-align: left;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 14px;
 }
 
 .pair .choice {
-  text-align: center;
+  justify-content: center;
 }
 
 .choice[aria-pressed="true"] {
   color: var(--on-action);
   background: var(--action);
   border-color: var(--action);
+}
+
+/* Two in each row, with the picture first: they are found without reading. */
+.choices.tiles {
+  grid-template-columns: 1fr 1fr;
+}
+
+.tiles .choice {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 88px;
+  padding: 14px 16px;
+  line-height: 1.25;
+}
+
+.tiles .choice:last-child:nth-child(odd) {
+  flex-direction: row;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 60px;
+}
+
+.choice .icon {
+  width: 24px;
+  height: 24px;
+  color: var(--action);
+}
+
+.choice[aria-pressed="true"] .icon {
+  color: inherit;
 }
 
 .there {
@@ -168,11 +430,19 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  justify-self: start;
+  width: fit-content;
+  padding: 6px 14px;
+  font-size: var(--small);
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
 }
 
 .live span {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   background: var(--danger);
   border-radius: 50%;
   animation: live 1.6s ease-in-out infinite;

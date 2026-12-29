@@ -10,7 +10,7 @@ use crate::words::t;
 use crate::{
     api,
     feedback::tell,
-    parts::{Check, Form, Panel, Remote, Sending, TextField, remote, work},
+    parts::{Check, Form, Panel, Remote, Sending, TextField, initials, remote, work},
 };
 
 fn roles() -> [(Role, &'static str, &'static str); 4] {
@@ -97,7 +97,10 @@ pub fn People() -> impl IntoView {
 #[component]
 fn Who(name: String, email: String, role: Role, badge: &'static str) -> impl IntoView {
     view! {
-        <span class="two"><span>{name}</span><span class="soft">{email}</span></span>
+        <span class="with-face">
+            <span class="avatar" aria-hidden="true">{initials(&name)}</span>
+            <span class="two"><span>{name}</span><span class="soft">{email}</span></span>
+        </span>
         <span class="end">
             {(!badge.is_empty()).then(|| view! { <span class="badge">{badge}</span> })}
             <span class="soft">{role_name(role)}</span>

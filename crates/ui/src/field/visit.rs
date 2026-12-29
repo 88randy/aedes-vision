@@ -13,7 +13,7 @@ use super::{
     Problem,
     bridge::{self, call, explain},
     home::{Directions, outcome_name},
-    pieces::{Choice, Place},
+    pieces::{ADD, BROKEN, Choice, HOUSE, MISSING, PADDLE, Place, Saved, TAKE},
     shared,
 };
 use crate::{
@@ -45,7 +45,7 @@ pub fn Visit(stop: Stop, working: bool) -> impl IntoView {
     let body = move || {
         match (&finished, again.get()) {
         (Some(done), false) => view! {
-            <p>{outcome_name(done)}</p>
+            <Saved text=outcome_name(done) />
             <footer>
                 {(!is_final && working)
                     .then(|| {
@@ -307,24 +307,24 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
             Ok(())
         });
     };
-    let choice = move |value: Result, text: &'static str| {
+    let choice = move |value: Result, icon: &'static str, text: &'static str| {
         let chosen = Signal::derive(move || result.get() == Some(value));
         let choose = Callback::new(move |()| {
             result.set(Some(value));
             shared.problem.set("");
         });
-        view! { <Choice text chosen choose /> }
+        view! { <Choice text chosen choose icon /> }
     };
     view! {
         {reason.map(|text| view! { <p class="problem">{text}</p> })}
         <There point />
-        <div class="choices" role="group" aria-label=t!("Qué pasó")>
-            {choice(Result::Collected, t!("Papeleta recolectada"))}
-            {choice(Result::Closed, t!("Casa cerrada"))}
-            {(!known).then(|| choice(Result::Installed, t!("Instalé la ovitrampa")))}
-            {choice(Result::Damaged, t!("Ovitrampa dañada"))}
-            {choice(Result::Lost, t!("No encontré la ovitrampa"))}
-            {known.then(|| choice(Result::Removed, t!("Retiré la ovitrampa")))}
+        <div class="choices tiles" role="group" aria-label=t!("Qué pasó")>
+            {choice(Result::Collected, PADDLE, t!("Papeleta recolectada"))}
+            {choice(Result::Closed, HOUSE, t!("Casa cerrada"))}
+            {(!known).then(|| choice(Result::Installed, ADD, t!("Instalé la ovitrampa")))}
+            {choice(Result::Damaged, BROKEN, t!("Ovitrampa dañada"))}
+            {choice(Result::Lost, MISSING, t!("No encontré la ovitrampa"))}
+            {known.then(|| choice(Result::Removed, TAKE, t!("Retiré la ovitrampa")))}
         </div>
         <Show when=is_collected>
             <YesNo id="eggs" question=t!("¿Tiene huevos?") answer=eggs />

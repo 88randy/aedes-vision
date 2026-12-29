@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot, signIn } from "./browser";
+import { openAccount, enterAsAdmin, open, shot, signIn } from "./browser";
 import { PASSWORD, startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -168,6 +168,7 @@ test("someone with an account signs in to accept, and a used link says so", asyn
   await enterAsAdmin(eva, "eva@example.test");
   await eva.getByRole("button", { name: "Unirme" }).click();
   await eva.getByText("Centro Sur").waitFor();
+  await openAccount(eva);
   await eva.getByRole("button", { name: "Cambiar organización" }).waitFor();
 
   const again = await browser.newPage({ locale: "es-MX" });

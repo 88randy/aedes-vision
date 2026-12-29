@@ -1,5 +1,7 @@
 //! How a week went. Each number filters the visits below, which are the ones it counts.
 
+use std::cmp::Ordering;
+
 use aedes_domain::results::{Counted, Reading, ResultRow, TrendWeek, WeekResults};
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -11,7 +13,7 @@ use crate::{
     map::{Mark, PointMap},
     measures::{count, decimals, number, short},
     organization::FirstSteps,
-    parts::{CenterChoice, Panel, Remote, Shape, WeekChoice, matches, remote, work},
+    parts::{CenterChoice, Nothing, Panel, Remote, Shape, WeekChoice, matches, remote, work},
     points::{More, SHOWN},
     region,
     visits::NextStep,
@@ -76,7 +78,19 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
     let planned = week.rows.iter().filter(|r| r.reading == Reading::Planned).count();
     let made = count(week.rows.len() - planned - missed, t!("visita hecha"), t!("visitas hechas"));
     let is_empty = week.rows.is_empty();
-    let figure = move |which: Only, value: String, label: &'static str, detail: String| {
+    // The week before, only when both have something counted.
+    let before = week.trend.iter().rev().nth(1).map(|w| w.totals);
+    let change = move |read: fn(Counted) -> Option<f64>, unit: &'static str| {
+        let (now, before) = (read(totals)?, read(before?)?);
+        let (arrow, class) = match now.total_cmp(&before) {
+            Ordering::Less => ("↓", "versus good"),
+            Ordering::Greater => ("↑", "versus bad"),
+            Ordering::Equal => ("=", "versus"),
+        };
+        let text = t!("antes {}", format!("{}{unit}", short(before)));
+        Some(view! { <span class=class><span aria-hidden="true">{arrow}</span>{text}</span> })
+    };
+    let figure = move |which: Only, value: String, change: Option<AnyView>, label: &'static str, detail: String| {
         view! {
             <button
                 class="figure"
@@ -84,7 +98,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                 on:click=move |_| only.update(|now| *now = if *now == which { Only::All } else { which })
             >
                 <span>{label}</span>
-                <strong>{value}</strong>
+                <strong>{value}{change}</strong>
                 <span class="soft">{detail}</span>
             </button>
         }
@@ -95,22 +109,25 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
             {figure(
                 Only::WithEggs,
                 totals.positivity().map_or_else(none, |v| format!("{} %", short(v))),
+                change(Counted::positivity, " %").map(IntoAny::into_any),
                 t!("Ovitrampas con huevos"),
                 t!("{} de {} contadas", number(totals.positive as usize), number(totals.traps as usize)),
             )}
             {figure(
                 Only::WithEggs,
                 totals.density().map_or_else(none, short),
+                change(Counted::density, "").map(IntoAny::into_any),
                 t!("Promedio de huevos"),
                 match totals.positive {
                     0 => String::new(),
                     n => t!("{} en {}", count(totals.eggs as usize, t!("huevo"), t!("huevos")), count(n as usize, t!("ovitrampa"), t!("ovitrampas"))),
                 },
             )}
-            {figure(Only::Uncounted, number(uncounted), t!("Bolsas sin contar"), String::new())}
+            {figure(Only::Uncounted, number(uncounted), None, t!("Bolsas sin contar"), String::new())}
             {figure(
                 Only::Missed,
                 number(missed),
+                None,
                 t!("Puntos sin visitar"),
                 if planned > 0 { t!("{made}, {} por hacer", number(planned)) } else { made },
             )}
@@ -146,7 +163,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                     </div>
                 }
             })}
-        {is_empty.then(|| view! { <p>{t!("No hay visitas en esta semana.")}</p> })}
+        {is_empty.then(|| view! { <Nothing text=t!("No hay visitas en esta semana.") /> })}
         <Trend weeks=week.trend start />
         {(!is_empty)
             .then(|| {
@@ -166,7 +183,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                         let shown = shown.get();
                         let total = shown.len();
                         if total == 0 {
-                            return view! { <p>{t!("Ninguna visita coincide.")}</p> }.into_any();
+                            return view! { <Nothing text=t!("Ninguna visita coincide.") /> }.into_any();
                         }
                         let rows = shown.into_iter().take(SHOWN).map(|row| view! { <Row row /> }).collect_view();
                         view! { <ul class="rows">{rows}</ul><More total /> }.into_any()

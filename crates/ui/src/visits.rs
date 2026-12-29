@@ -15,7 +15,7 @@ use crate::{
     feedback::tell,
     map::{Mark, PointMap},
     measures::count,
-    parts::{CenterChoice, Check, Remote, Sending, WeekChoice, matches, remote, work},
+    parts::{CenterChoice, Check, Nothing, Remote, Sending, WeekChoice, matches, remote, work},
     points::{self, More, SHOWN},
 };
 
@@ -142,7 +142,11 @@ pub fn Visits() -> impl IntoView {
 
 #[component]
 pub fn NextStep(text: &'static str, href: &'static str, link: &'static str) -> impl IntoView {
-    view! { <p>{text} " " {work().is_admin().then(|| view! { <A href=href>{link}</A> })}</p> }
+    view! {
+        <Nothing text>
+            {work().is_admin().then(|| view! { <A href=href attr:class="primary">{link}</A> })}
+        </Nothing>
+    }
 }
 
 #[component]

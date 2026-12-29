@@ -50,9 +50,13 @@ test("a week is read, reviewed and traced", async () => {
   // Two of four with eggs, and forty eggs between two.
   const withEggs = page.getByRole("button", { name: /^Ovitrampas con huevos/ });
   await withEggs.waitFor();
-  expect(await withEggs.innerText()).toMatch(/50 %\s+2 de 4 contadas/);
+  expect(await withEggs.innerText()).toMatch(
+    /50 %\s+↓\s+antes 100 %\s+2 de 4 contadas/,
+  );
   const density = page.getByRole("button", { name: /^Promedio de huevos/ });
-  expect(await density.innerText()).toMatch(/20\s+40 huevos en 2 ovitrampas/);
+  expect(await density.innerText()).toMatch(
+    /20\s+↑\s+antes 12\s+40 huevos en 2 ovitrampas/,
+  );
   const rows = page.locator("main ul.rows li");
   expect(await rows.count()).toBe(6);
   await page.locator("point-map[data-ready]").waitFor();
@@ -88,14 +92,14 @@ test("a week is read, reviewed and traced", async () => {
   await page
     .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
     .fill("b-000002");
-  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await page.getByText("Aceptó la distancia al punto").waitFor();
   await page.getByText("Contó: 10 huevos").waitFor();
   await shot(page, "m5-history");
   await page
     .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
     .fill("P-3");
-  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await page.getByText("Bolsa equivocada").waitFor();
   await page.getByText("Anulada", { exact: true }).waitFor();
 

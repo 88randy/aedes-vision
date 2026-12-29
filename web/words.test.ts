@@ -5,6 +5,7 @@ const root = `${import.meta.dir}/..`;
 
 /** The texts that are the same in every language. */
 const NAMES = [
+  "Ctrl K",
   "Aedes Vision",
   "Español",
   "English",
