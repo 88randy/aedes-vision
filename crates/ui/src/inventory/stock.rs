@@ -203,9 +203,11 @@ pub fn StockPage() -> impl IntoView {
             }
                 .into_any()
         })}
-        <Show when=move || entering.get()>
-            <Entry stock saved=Callback::new(move |()| stock.reload()) close />
-        </Show>
+        {move || {
+            // Someone fast can press the button before the supplies arrive.
+            let first = entering.get().then(|| stock.for_form()).flatten()?;
+            Some(view! { <Entry stock supplies=first.supplies saved=Callback::new(move |()| stock.reload()) close /> })
+        }}
     }
 }
 
@@ -327,10 +329,9 @@ pub fn LotTable(
 
 /// Something arrived. It gets its own code, ready to print.
 #[component]
-fn Entry(stock: Remote<Stock>, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
+fn Entry(stock: Remote<Stock>, supplies: Vec<Supply>, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
-    let supplies = untrack(|| stock.value()).map(|s| s.supplies).unwrap_or_default();
     let warehouse = RwSignal::new(None::<Uuid>);
     let supplies: Vec<_> = supplies.into_iter().filter(|s| s.is_active).collect();
     let id = StoredValue::new(Uuid::now_v7());

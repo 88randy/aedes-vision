@@ -66,3 +66,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 ## Paper
 
 What is printed is a `Document` (`document.rs`): who it is from, its folio, its facts and its content. It is the same sheet on screen and on paper, and its button is `PrintButton`. The rules for paper are the last ones of `style.css`; those for small screens and the dark theme are only for screens. The browser tests call `print` to check that a page fits, and with `SCREENSHOTS` they leave the PDF.
+
+## Lists and filters
+
+A list that can grow comes in parts (`Page` in the server, `Pages` on screen) and is searched in SQL, never only among what the browser has. Its filters are `Filter`s in a `FilterBar`: they work together, live in the address of the page, and stay when someone opens a record and goes back. Choosing among people, quadrants, points, supplies or lots uses `Picker`, which can be searched; `Few` and `select` are for short lists that never grow.

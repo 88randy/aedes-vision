@@ -13,6 +13,7 @@ const NAMES = [
   "Wolbachia",
   "Zoom",
   "Enter",
+  "Tab",
   "Esc",
   "Escape",
 ];

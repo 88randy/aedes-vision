@@ -1,20 +1,23 @@
 //! Everything that happened to a point, an ovitrap, a paddle or a bag.
 
 use aedes_domain::{
-    results::{Step, VisitHistory, What},
+    field::Outcome,
+    results::{Finding, Step, VisitHistory, VisitLine, What},
     traps::Trace,
 };
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
+use time::Date;
 use uuid::Uuid;
 
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
     dates,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter},
     inventory::amount,
     measures::{count, distance},
-    parts::{Nothing, Remote, remote, work},
+    parts::{CenterChoice, Nothing, Remote, remote, work},
     reviews::{VoidVisit, accepted},
     scan::Scan,
     traps::Card,
@@ -44,9 +47,9 @@ pub fn History() -> impl IntoView {
         navigate(&format!("/historial/{}", String::from(js_sys::encode_uri_component(&code))), Default::default());
     });
     view! {
-        <header class="title"><h1>{t!("Historial")}</h1></header>
+        <header class="title"><h1>{t!("Historial")}</h1><div class="actions"><Show when=move || code.get().is_empty()><CenterChoice /></Show></div></header>
         <Scan label=t!("Código del punto, la ovitrampa, la papeleta o la bolsa") action=t!("Buscar") value=typed found message="" />
-        <Show when=move || !code.get().is_empty()>
+        <Show when=move || !code.get().is_empty() fallback=|| view! { <AllVisits /> }>
             {trace
                 .show(move |found| found.map(|found| view! { <Card trace=found changed=Callback::new(move |()| trace.reload()) /> }))}
             {visits
@@ -72,10 +75,134 @@ pub fn History() -> impl IntoView {
     }
 }
 
+/// Every visit of the center, without knowing any code.
+#[component]
+fn AllVisits() -> impl IntoView {
+    let work = work();
+    let (from, to) = (Filter::new("from"), Filter::new("to"));
+    let (quadrant, person) = (Filter::new("quadrant"), Filter::new("person"));
+    let (finding, void) = (Filter::new("finding"), Filter::new("void"));
+    let filters = Filters::new([from, to, quadrant, person, finding, void]);
+    let of = InCenter::new(&[quadrant, person]);
+    let visits: Pages<VisitLine> =
+        Pages::new(work, move || work.center().map(|id| format!("/api/visits?center_id={id}{}", filters.query())));
+    let findings = Finding::ALL.map(|finding| (finding.as_str(), finding_name(finding)));
+    view! {
+        <FilterBar filters>
+            <Period from to />
+            <QuadrantFilter of filter=quadrant />
+            <PersonFilter of filter=person />
+            <Few label=t!("Resultado") filter=finding options=findings />
+            <Few label=t!("Estado") filter=void any=t!("Válidas") options=[("only", t!("Anuladas")), ("also", t!("Todas"))] />
+        </FilterBar>
+        {visits
+            .show(move |visits| {
+                if visits.is_empty() {
+                    let text = if filters.any() { t!("Ninguna visita coincide.") } else { t!("Aquí aparecerán las visitas del centro.") };
+                    return view! { <Nothing text /> }.into_any();
+                }
+                view! { <Lines visits /> }.into_any()
+            })}
+    }
+}
+
+fn finding_name(finding: Finding) -> &'static str {
+    match finding {
+        Finding::WithEggs => t!("Con huevos"),
+        Finding::WithoutEggs => t!("Sin huevos"),
+        Finding::Closed => t!("Casa cerrada"),
+        Finding::Damaged => t!("Ovitrampa dañada"),
+        Finding::Lost => t!("Ovitrampa perdida"),
+        Finding::Installed => t!("Ovitrampa instalada"),
+        Finding::Removed => t!("Ovitrampa retirada"),
+    }
+}
+
+/// Under the day they happened.
+#[component]
+fn Lines(visits: Vec<VisitLine>) -> impl IntoView {
+    let mut days: Vec<(Date, Vec<VisitLine>)> = Vec::new();
+    for visit in visits {
+        let day = dates::day_of(visit.at);
+        match days.last_mut().filter(|(last, _)| *last == day) {
+            Some((_, list)) => list.push(visit),
+            None => days.push((day, vec![visit])),
+        }
+    }
+    let days = days
+        .into_iter()
+        .map(|(day, visits)| {
+            let rows = visits.into_iter().map(|visit| view! { <Line visit /> }).collect_view();
+            view! {
+                <tbody>
+                    <tr class="day"><th scope="colgroup" colspan="6">{dates::full(day)}</th></tr>
+                    {rows}
+                </tbody>
+            }
+        })
+        .collect_view();
+    view! {
+        <div class="table-box">
+            <table class="ledger opens">
+                <thead>
+                    <tr>
+                        <th scope="col">{t!("Hora")}</th>
+                        <th scope="col">{t!("Punto")}</th>
+                        <th scope="col">{t!("Cuadrante")}</th>
+                        <th scope="col">{t!("Persona")}</th>
+                        <th scope="col">{t!("Resultado")}</th>
+                        <th scope="col">{t!("Bolsa")}</th>
+                    </tr>
+                </thead>
+                {days}
+            </table>
+        </div>
+    }
+}
+
+#[component]
+fn Line(visit: VisitLine) -> impl IntoView {
+    let finding = match &visit.outcome {
+        Outcome::Collected { has_eggs: true, .. } => Finding::WithEggs,
+        Outcome::Collected { has_eggs: false, .. } => Finding::WithoutEggs,
+        Outcome::Closed => Finding::Closed,
+        Outcome::Damaged => Finding::Damaged,
+        Outcome::Lost => Finding::Lost,
+        Outcome::Installed => Finding::Installed,
+        Outcome::Removed => Finding::Removed,
+    };
+    let counted = visit.eggs.map(|eggs| count(eggs.unsigned_abs() as usize, t!("huevo"), t!("huevos")));
+    let bag = match visit.outcome {
+        Outcome::Collected { bag_code, .. } => bag_code,
+        _ => "–".to_owned(),
+    };
+    view! {
+        <tr class:undone=visit.is_void>
+            <td data-label=t!("Hora")>{dates::hour(visit.at)}</td>
+            <td data-label=t!("Punto")>
+                <span class="two">
+                    <a class="open" href=format!("/historial/visita/{}", visit.visit_id)><strong>{visit.point_name}</strong></a>
+                    <span class="code soft">{visit.point_code}</span>
+                </span>
+            </td>
+            <td data-label=t!("Cuadrante") class="code">{visit.quadrant_code.unwrap_or("–".to_owned())}</td>
+            <td data-label=t!("Persona")>{visit.person_name}</td>
+            <td data-label=t!("Resultado")>
+                <span class="two">
+                    <span class="what">{finding_name(finding)}</span>
+                    {counted.map(|eggs| view! { <span class="soft">{t!("{eggs} en el conteo")}</span> })}
+                    {visit.is_void.then(|| view! { <span class="badge">{t!("Anulada")}</span> })}
+                </span>
+            </td>
+            <td data-label=t!("Bolsa") class="code">{bag}</td>
+        </tr>
+    }
+}
+
 #[component]
 fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
     let id = visit.visit_id;
-    let (is_void, name) = (visit.is_void, visit.point_name.clone());
+    let (is_void, name, made) = (visit.is_void, visit.point_name.clone(), dates::moment(visit.at));
     let code = match &visit.bag_code {
         Some(bag) => t!("{}, bolsa {bag}", visit.point_code),
         None => visit.point_code.clone(),
@@ -83,7 +210,7 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
     view! {
         <section class="visit-history" class:is-void=is_void>
             <header class="title">
-                <div class="two"><h2>{name}</h2><span class="code soft">{code}</span></div>
+                <div class="two"><h2>{made}</h2><span>{name}" "<span class="code soft">{code}</span></span></div>
                 {if is_void {
                     view! { <span class="badge">{t!("Anulada")}</span> }.into_any()
                 } else {

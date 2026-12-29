@@ -163,3 +163,21 @@ export async function print(page: Page, name: string) {
   if (wide || stacked)
     throw new Error(`${name} does not fit on paper: ${wide}, ${stacked}`);
 }
+
+/** Chooses in a list that can be searched, by writing part of its name. */
+export async function choose(page: Page, label: string, text: string) {
+  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+  const list = page.locator(".picker:popover-open");
+  await list.getByRole("combobox").fill(text);
+  await list.getByRole("option", { name: text }).first().click();
+  await list.waitFor({ state: "hidden" });
+}
+
+/** Waits for something that the page has no text for. */
+export async function until(is: () => Promise<boolean>) {
+  for (let tries = 0; tries < 80; tries++) {
+    if (await is()) return;
+    await Bun.sleep(100);
+  }
+  throw new Error("It did not happen in 8 seconds");
+}
