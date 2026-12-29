@@ -8,7 +8,6 @@ use std::{
 use aedes_domain::{
     access::Role,
     weather::{CORNERS, Conditions, Released, Spot, Trap, WeatherReport, WeekFacts, corners, region, whole_week},
-    week,
     wolbachia::Tested,
 };
 use axum::{
@@ -183,12 +182,13 @@ async fn update_center(
 ) -> std::result::Result<(), String> {
     let text = |e: sqlx::Error| e.to_string();
     let mut tx = db::begin(pool, Uuid::nil(), Some(organization)).await.map_err(text)?;
-    let time_zone: String = sqlx::query_scalar("select time_zone from organization where organization_id = $1")
-        .bind(organization)
+    let time_zone: String = sqlx::query_scalar("select time_zone from center_calendar where center_id = $1")
+        .bind(center)
         .fetch_one(&mut *tx)
         .await
         .map_err(text)?;
-    let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *tx).await.map_err(text)?;
+    let today: Date =
+        sqlx::query_scalar("select app_today($1)").bind(center).fetch_one(&mut *tx).await.map_err(text)?;
     let mut needed = needed(&mut tx, center).await.map_err(text)?;
     // The map shows more than the squares with points.
     needed.append(&mut region(&needed).1);
@@ -331,7 +331,8 @@ async fn report(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let last = week::start(on);
+    let first_day = db::week_start(&mut tx).await?;
+    let last = first_day.of(on);
     let first = last - Duration::weeks(WEEKS - 1);
     let near = needed(&mut tx, center_id).await?;
     let (near_latitudes, near_longitudes): (Vec<i16>, Vec<i16>) = near.iter().copied().unzip();
@@ -374,7 +375,7 @@ async fn report(
             counted: counted.get(&start).copied().unwrap_or_default(),
             released: releases
                 .iter()
-                .filter(|(day, _)| week::start(*day) == start)
+                .filter(|(day, _)| first_day.of(*day) == start)
                 .fold(Released::default(), |sum, (_, day)| sum + *day),
             tested: tested.get(&start).copied().unwrap_or_default(),
         })
@@ -430,12 +431,12 @@ async fn traps(conn: &mut PgConnection, center: Uuid, start: Date) -> Result<Vec
         "select p.code, p.latitude, p.longitude, e.eggs
          from sampling_point p
          left join (select v.point_id, sum(c.eggs)::bigint as eggs
-                    from organization o
-                    join visit v on v.organization_id = o.organization_id
+                    from center_calendar o
+                    join visit v on v.center_id = o.center_id
                      and v.happened_at >= $2::date::timestamp at time zone o.time_zone
                      and v.happened_at < ($2::date + 7)::timestamp at time zone o.time_zone
                     join egg_count c on c.visit_id = v.id and c.voided_at is null
-                    where v.center_id = $1 and v.voided_at is null
+                    where o.center_id = $1 and v.voided_at is null
                     group by 1) e on e.point_id = p.id
          where p.center_id = $1 and (p.is_active or e.eggs is not null)
          order by p.code",
@@ -457,7 +458,7 @@ async fn releases(conn: &mut PgConnection, center: Uuid, first: Date, last: Date
                     coalesce(bool_or(r.skipped = 'weather') and not bool_or(r.quantity is not null), false) as is_stopped
              from release r where r.plan_id = p.id and r.voided_at is null) r
          where p.center_id = $1 and p.cancelled_at is null and p.due_on between $2 and $3 + 6
-           and (p.due_on < app_today() or r.is_done or r.is_stopped)
+           and (p.due_on < app_today($1) or r.is_done or r.is_stopped)
          group by 1 order by 1",
     )
     .bind(center)

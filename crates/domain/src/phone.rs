@@ -8,6 +8,7 @@ use crate::{
     field::{FieldLot, FieldPoint, FieldSupply, Left, Location, LocationMode, Outcome, Used},
     incidents::{IncidentKind, OwnIncident},
     motorcycles::{FieldMotorcycle, Fuel},
+    region::Region,
     releases::ReleaseOutcome,
     signatures::{Drawing, FieldPaper, Paper},
 };
@@ -27,6 +28,7 @@ pub enum Phone {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Today {
     pub organization: String,
+    pub region: Region,
     pub person_name: String,
     pub location_mode: LocationMode,
     #[serde(with = "time::serde::rfc3339::option")]

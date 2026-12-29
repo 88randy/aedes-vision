@@ -1,9 +1,10 @@
 //! How to count, the keys, and the settings of the photo.
 
+use crate::measures::number;
 use leptos::prelude::*;
 
 use super::desk::{COLORS, Desk, Tool};
-use crate::parts::{Ask, Panel, number};
+use crate::parts::{Ask, Panel};
 
 const GUIDE: [(&str, &[&str]); 3] = [
     (

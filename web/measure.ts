@@ -39,17 +39,39 @@ export function area(ring: number[][]): number {
   return Math.abs((sum * RADIUS * RADIUS) / 2);
 }
 
-const format = (value: number, decimals = 0) =>
-  value.toLocaleString("es-MX", { maximumFractionDigits: decimals });
+// Bun runs the tests without a page.
+const page = () => globalThis.document?.documentElement;
+const isImperial = () => page()?.dataset.units === "imperial";
 
-/** `48 m`, `1.39 km` */
-export const length = (meters: number) =>
-  meters >= 1000
+const format = (value: number, decimals = 0) =>
+  value.toLocaleString(page()?.lang || "es-MX", {
+    maximumFractionDigits: decimals,
+  });
+
+const FOOT = 0.3048;
+const MILE = 1609.344;
+const ACRE = 4046.8564224;
+
+/** `48 m`, `1.39 km`, `157 ft`, `0.86 mi` */
+export function length(meters: number, imperial = isImperial()) {
+  if (imperial) {
+    return meters >= MILE / 4
+      ? `${format(meters / MILE, 2)} mi`
+      : `${format(meters / FOOT)} ft`;
+  }
+  return meters >= 1000
     ? `${format(meters / 1000, 2)} km`
     : `${format(meters, meters < 10 ? 1 : 0)} m`;
+}
 
-/** `850 m²`, `12.24 ha (122,438 m²)` */
-export const surface = (m2: number) =>
-  m2 >= 10_000
+/** `850 m²`, `12.24 ha (122,438 m²)`, `9,149 ft²`, `30.25 acres` */
+export function surface(m2: number, imperial = isImperial()) {
+  if (imperial) {
+    return m2 >= ACRE
+      ? `${format(m2 / ACRE, 2)} acres`
+      : `${format(m2 / FOOT ** 2)} ft²`;
+  }
+  return m2 >= 10_000
     ? `${format(m2 / 10_000, 2)} ha (${format(m2)} m²)`
     : `${format(m2)} m²`;
+}

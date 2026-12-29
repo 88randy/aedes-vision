@@ -10,7 +10,8 @@ use super::{Thing, json, load, panel::surface};
 use crate::{
     api,
     feedback::tell,
-    parts::{CenterChoice, Sending, count, work},
+    measures::count,
+    parts::{CenterChoice, Sending, work},
 };
 
 #[component]

@@ -35,10 +35,11 @@ export async function open(
       attributionControl: base ? { compact: false } : false,
       dragRotate: false,
       pitchWithRotate: false,
-      center: [-102, 23.6],
-      zoom: 4,
+      ...home(host),
       locale: {
         "Map.Title": "Mapa",
+        "GeolocateControl.FindMyLocation": "Ir a donde estoy",
+        "GeolocateControl.LocationNotAvailable": "Ubicación no disponible",
         "NavigationControl.ZoomIn": "Acercar",
         "NavigationControl.ZoomOut": "Alejar",
       },
@@ -77,6 +78,13 @@ export async function open(
     "top-right",
   );
   return { map, library, color };
+}
+
+/** Where a map opens while it has nothing to show: its own place, the one of the center or the country. */
+function home(host: HTMLElement) {
+  const place = host.dataset.home ?? document.documentElement.dataset.home;
+  const [lon = 0, lat = 0, zoom = 1] = (place ?? "").split(",").map(Number);
+  return { center: [lon, lat] as [number, number], zoom };
 }
 
 /** The lowest and highest corner of some places. */

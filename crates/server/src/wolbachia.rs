@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use aedes_domain::{
     access::Role,
     results::Reason,
-    text, week,
+    text,
     wolbachia::{
         MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS, Prevalence, QuadrantPrevalence, Sample,
         Samples, Source, Stage, Tested,
@@ -112,10 +112,16 @@ async fn samples(
     Ok(Json(Samples { samples: samples.collect(), quadrants, laboratories }))
 }
 
-/// Records of the past, up to today.
-async fn check_day(conn: &mut PgConnection, day: Date) -> Result<()> {
-    let is_recent: bool =
-        sqlx::query_scalar("select $1 between app_today() - 366 and app_today()").bind(day).fetch_one(conn).await?;
+/// Records of the past, up to today in this center, or in any of them when the record has none.
+async fn check_day(conn: &mut PgConnection, center: Option<Uuid>, day: Date) -> Result<()> {
+    let is_recent: bool = sqlx::query_scalar(
+        "select exists (select 1 from center where ($1::uuid is null or id = $1)
+                                               and $2 between app_today(id) - 366 and app_today(id))",
+    )
+    .bind(center)
+    .bind(day)
+    .fetch_one(conn)
+    .await?;
     if is_recent { Ok(()) } else { Err(ApiError::Invalid("invalid_past_date")) }
 }
 
@@ -126,7 +132,7 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, new.center_id).await?;
-    check_day(&mut tx, new.collected_on).await?;
+    check_day(&mut tx, Some(new.center_id), new.collected_on).await?;
     let (visit, quadrant) = match new.source {
         Source::Bag(code) => {
             let code = text::code(&code).map_err(ApiError::Invalid)?;
@@ -221,7 +227,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, new.center_id).await?;
-    check_day(&mut tx, new.sent_on).await?;
+    check_day(&mut tx, Some(new.center_id), new.sent_on).await?;
     lock_samples(&mut tx, &member, &new.sample_ids).await?;
     let elsewhere: bool = sqlx::query_scalar(
         "select exists (select 1 from pcr_sample where id = any($1) and center_id <> $2)
@@ -276,7 +282,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
 async fn save_tests(State(app): State<App>, member: Member, Json(new): Json<NewTests>) -> Result<Json<()>> {
     member.require(TESTERS)?;
     let mut tx = member.begin(&app).await?;
-    check_day(&mut tx, new.tested_on).await?;
+    check_day(&mut tx, None, new.tested_on).await?;
     let ids: Vec<Uuid> = new.tests.iter().map(|t| t.sample_id).collect();
     let pending = lock_samples(&mut tx, &member, &ids).await?;
     if !new.tests.iter().all(|t| pending.get(&t.sample_id).is_some_and(|pending| t.fits(*pending))) {
@@ -352,7 +358,7 @@ async fn prevalence(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let last = week::start(on);
+    let last = db::week_start(&mut tx).await?.of(on);
     let first = last - Duration::weeks(i64::from(weeks) - 1);
     let quadrants: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
         "with tested as (
@@ -361,8 +367,8 @@ async fn prevalence(
              from pcr_result where center_id = $1 and collected_on between $2 and $3 + 6 group by 1),
          released as (
              select p.quadrant_id, sum(r.quantity)::bigint as total
-             from organization o
-             join release r on r.organization_id = o.organization_id and r.center_id = $1 and r.voided_at is null
+             from center_calendar o
+             join release r on r.center_id = o.center_id and o.center_id = $1 and r.voided_at is null
               and r.happened_at >= $2::date::timestamp at time zone o.time_zone
               and r.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
              join release_point p on p.id = r.point_id group by 1)

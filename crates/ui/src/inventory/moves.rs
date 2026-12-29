@@ -12,7 +12,8 @@ use super::{folio, kind_name, load, table::MovementTable, warehouses::WarehouseC
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, number, remote, work},
+    measures::number,
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, remote, work},
 };
 
 #[component]

@@ -1,16 +1,14 @@
 //! How many mosquitoes carry Wolbachia, in the center and in each quadrant.
 
-use aedes_domain::{
-    week,
-    wolbachia::{PERIODS, Prevalence, QuadrantPrevalence, Tested},
-};
+use aedes_domain::wolbachia::{PERIODS, Prevalence, QuadrantPrevalence, Tested};
 use leptos::prelude::*;
 use time::Date;
 
 use crate::{
     dates,
-    parts::{CenterChoice, Remote, Shape, WeekChoice, count, number, remote, work},
-    results::{Bars, short},
+    measures::{count, number, short},
+    parts::{CenterChoice, Remote, Shape, WeekChoice, remote, work},
+    results::Bars,
     visits::NextStep,
 };
 
@@ -30,7 +28,7 @@ fn range(tested: Tested) -> String {
 #[component]
 pub fn Wolbachia() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let weeks = RwSignal::new(PERIODS[1]);
     let report: Remote<Prevalence> = remote(work.state, move || {
         let center = work.center()?;

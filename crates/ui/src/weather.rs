@@ -2,12 +2,9 @@
 
 use std::{collections::BTreeMap, time::Duration as Wait};
 
-use aedes_domain::{
-    weather::{
-        CORNERS, Comparison, Conditions, Factor, MAX_LAG, MIN_WEEKS, Outcome, Relation, Released, Trap, WeatherReport,
-        compare, pairs,
-    },
-    week,
+use aedes_domain::weather::{
+    CORNERS, Comparison, Conditions, Factor, MAX_LAG, MIN_WEEKS, Outcome, Relation, Released, Trap, WeatherReport,
+    compare, pairs,
 };
 use leptos::{leptos_dom::helpers::IntervalHandle, prelude::*};
 use serde::Serialize;
@@ -15,8 +12,10 @@ use time::{Date, Duration};
 
 use crate::{
     dates,
-    parts::{CenterChoice, Remote, Shape, WeekChoice, count, remote, work},
-    results::{Bars, short},
+    measures::{count, decimals, degrees, degrees_unit, rain, rain_unit, rain_written, short, wind, wind_unit},
+    parts::{CenterChoice, Remote, Shape, WeekChoice, remote, work},
+    region::is_imperial,
+    results::Bars,
     visits::NextStep,
 };
 
@@ -63,11 +62,25 @@ const WIND: &[(f64, &str)] =
 fn words(factor: Factor) -> Words {
     match factor {
         Factor::Temperature => {
-            Words { name: "Temperatura", unit: " °C", more: "calor", layer: "temperature", stops: HEAT }
+            Words { name: "Temperatura", unit: degrees_unit(), more: "calor", layer: "temperature", stops: HEAT }
         }
-        Factor::Rain => Words { name: "Lluvia", unit: " mm", more: "lluvia", layer: "rain", stops: RAIN },
-        Factor::Wind => Words { name: "Viento", unit: " km/h", more: "viento", layer: "wind", stops: WIND },
+        Factor::Rain => Words { name: "Lluvia", unit: rain_unit(), more: "lluvia", layer: "rain", stops: RAIN },
+        Factor::Wind => Words { name: "Viento", unit: wind_unit(), more: "viento", layer: "wind", stops: WIND },
     }
+}
+
+/// In the units of the organization.
+fn local(factor: Factor, value: f64) -> f64 {
+    match factor {
+        Factor::Temperature => degrees(value),
+        Factor::Rain => rain(value),
+        Factor::Wind => wind(value),
+    }
+}
+
+fn decimals_of(factor: Factor) -> usize {
+    // Inches are large.
+    usize::from(factor == Factor::Rain && is_imperial())
 }
 
 /// Its name, its unit and how to say that there is more of it.
@@ -103,7 +116,7 @@ fn compass(from: f64) -> &'static str {
 #[component]
 pub fn Weather() -> impl IntoView {
     let work = work();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let report: Remote<WeatherReport> =
         remote(work.state, move || work.center().map(|id| format!("/api/weather?center_id={id}&on={}", start.get())));
     let factor = RwSignal::new(Factor::Temperature);
@@ -231,7 +244,9 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
 #[component]
 fn Scale(factor: RwSignal<Factor>) -> impl IntoView {
     move || {
-        let Words { stops, unit, .. } = words(factor.get());
+        let factor = factor.get();
+        let Words { stops, unit, .. } = words(factor);
+        let written = |value| decimals(local(factor, value), decimals_of(factor));
         let steps = (stops.len() - 1) as f64;
         // Each color is as far from the next one, whatever their values.
         let colors: Vec<_> = stops
@@ -239,10 +254,10 @@ fn Scale(factor: RwSignal<Factor>) -> impl IntoView {
             .enumerate()
             .map(|(i, (_, color))| format!("{color} {:.1}%", i as f64 / steps * 100.0))
             .collect();
-        let values = stops.iter().rev().map(|(value, _)| view! { <li>{whole(*value)}</li> }).collect_view();
+        let values = stops.iter().rev().map(|(value, _)| view! { <li>{written(*value)}</li> }).collect_view();
         view! {
             <div class="scale glass">
-                <span>{unit.trim()}</span>
+                <span>{unit}</span>
                 <i style:background=format!("linear-gradient(to top, {})", colors.join(", "))></i>
                 <ul>{values}</ul>
             </div>
@@ -357,16 +372,16 @@ fn Day(
             <strong>{dates::day(on)}</strong>
             {(is_forecast || is_mixed).then(|| view! { <span class="soft">{if is_forecast { "Pronóstico" } else { "\u{a0}" }}</span> })}
             <span class="range">
-                {format!("{}°", whole(conditions.highest))}
-                <span class="soft">{format!(" {}°", whole(conditions.lowest))}</span>
+                {format!("{}°", whole(degrees(conditions.highest)))}
+                <span class="soft">{format!(" {}°", whole(degrees(conditions.lowest)))}</span>
             </span>
-            <span>{format!("Lluvia {} mm", short(conditions.rain_mm))}</span>
+            <span>{format!("Lluvia {} {}", rain_written(conditions.rain_mm), rain_unit())}</span>
             <span title=format!("Viento {}", compass(conditions.wind_from))>
                 <svg class="toward" viewBox="0 0 24 24" aria-hidden="true" style:transform=turn>
                     <path d="M12 21V4M5 11l7-7 7 7"></path>
                 </svg>
                 <span class="hidden">"Viento "</span>
-                {format!(" {} km/h", whole(conditions.wind_kmh))}
+                {format!(" {} {}", whole(wind(conditions.wind_kmh)), wind_unit())}
             </span>
             {done}
             {stopped}
@@ -396,6 +411,10 @@ struct Frame {
 struct Scene {
     layer: &'static str,
     unit: &'static str,
+    /// From what is stored to what is read.
+    scale: f64,
+    offset: f64,
+    decimals: usize,
     stops: &'static [(f64, &'static str)],
     step: i16,
     corners: Vec<(i32, i32)>,
@@ -431,8 +450,12 @@ fn scene(report: &WeatherReport, factor: Factor, frames: &[Option<Date>]) -> Sce
             Some(_) => "alert",
         },
     };
+    let offset = local(factor, 0.0);
     Scene {
         layer: words(factor).layer,
+        scale: local(factor, 1.0) - offset,
+        offset,
+        decimals: decimals_of(factor),
         unit: if factor == Factor::Temperature { "°" } else { "" },
         stops: words(factor).stops,
         step: report.step,
@@ -480,7 +503,8 @@ fn Effect(
         let (factor, outcome) = (factor.get(), outcome.get());
         let (weather, results): (Vec<_>, Vec<_>) = report.with_value(|r| {
             let last = r.weeks.iter().skip(r.weeks.len().saturating_sub(CHART_WEEKS));
-            last.map(|w| ((w.start, w.weather.as_ref().map(|c| factor.of(c))), (w.start, outcome.of(w)))).unzip()
+            last.map(|w| ((w.start, w.weather.as_ref().map(|c| local(factor, factor.of(c)))), (w.start, outcome.of(w))))
+                .unzip()
         });
         let (name, unit, _) = outcome_words(outcome);
         view! {
@@ -551,7 +575,8 @@ fn Compared(factor: Factor, outcome: Outcome, found: Option<Comparison>) -> impl
         }
         .into_any();
     };
-    let limit = format!("{}{unit}", short(found.limit));
+    let most = if decimals_of(factor) > 0 { 2 } else { 1 };
+    let limit = format!("{} {unit}", decimals(local(factor, found.limit), most));
     let side = |value: f64, text: String| {
         view! { <span class="two"><strong>{format!("{}{of}", short(value))}</strong><span class="soft">{text}</span></span> }
     };

@@ -8,7 +8,6 @@ use aedes_domain::{
     },
     points::MAX_WEEKS,
     releases::MAX_RELEASE,
-    week,
 };
 use axum::{
     Json, Router,
@@ -51,8 +50,12 @@ fn work(is_release: bool) -> Work {
     if is_release { Work::Release } else { Work::Visit }
 }
 
-fn first_day(on: Date) -> Result<Date> {
-    if (2000..2200).contains(&on.year()) { Ok(week::start(on)) } else { Err(ApiError::Invalid("invalid_period")) }
+async fn first_day(conn: &mut PgConnection, on: Date) -> Result<Date> {
+    if (2000..2200).contains(&on.year()) {
+        Ok(db::week_start(conn).await?.of(on))
+    } else {
+        Err(ApiError::Invalid("invalid_period"))
+    }
 }
 
 #[derive(FromRow)]
@@ -94,13 +97,13 @@ async fn show(
     Query(InWeek { center_id, on }): Query<InWeek>,
 ) -> Result<Json<Board>> {
     member.require(PLANNERS)?;
-    let start = first_day(on)?;
-    let end = start + Duration::days(6);
     let mut tx = member.begin(&app).await?;
+    let start = first_day(&mut tx, on).await?;
+    let end = start + Duration::days(6);
     member.require_center(&mut tx, center_id).await?;
     let (today, goal, work_days): (Date, i32, Vec<i16>) =
-        sqlx::query_as("select app_today(), daily_goal, work_days from organization where organization_id = $1")
-            .bind(member.organization)
+        sqlx::query_as("select app_today($1), daily_goal, work_days from center_calendar where center_id = $1")
+            .bind(center_id)
             .fetch_one(&mut *tx)
             .await?;
     let groups: Vec<GroupRow> = sqlx::query_as(
@@ -118,7 +121,7 @@ async fn show(
     .await?;
     let free: Vec<FreeRow> = sqlx::query_as(
         "select p.is_release, p.quadrant_id, q.code, count(*)::int as points,
-                (count(*) filter (where l.due_on >= $2 - 7 and l.due_on < app_today() and not l.is_done))::int as missed,
+                (count(*) filter (where l.due_on >= $2 - 7 and l.due_on < app_today($1) and not l.is_done))::int as missed,
                 (array_agg(l.membership_id order by l.due_on desc nulls last, p.point_code))[1] as last_person,
                 (array_agg(l.due_on order by l.due_on desc nulls last, p.point_code))[1] as last_day,
                 case when count(l.quantity) = count(*) and min(l.quantity) = max(l.quantity)
@@ -167,6 +170,10 @@ async fn show(
             .bind(start)
             .fetch_one(&mut *tx)
             .await?;
+    let previous = match previous {
+        Some(day) => Some(first_day(&mut tx, day).await?),
+        None => None,
+    };
     let absences_of = |id: Uuid| {
         let own = absences.iter().filter(|a| a.membership_id == id);
         own.map(|a| Absence {
@@ -211,7 +218,7 @@ async fn show(
                 quantity: f.quantity,
             })
             .collect(),
-        previous: previous.map(week::start),
+        previous,
     }))
 }
 
@@ -249,7 +256,6 @@ async fn lock_center(conn: &mut PgConnection, member: &Member, center: Uuid) -> 
 
 async fn moves(State(app): State<App>, member: Member, Json(new): Json<Moves>) -> Result<Json<Moved>> {
     member.require(PLANNERS)?;
-    let start = first_day(new.week)?;
     if new.moves.is_empty() || new.moves.len() > MAX_MOVES {
         return Err(ApiError::Invalid("invalid_moves"));
     }
@@ -261,6 +267,7 @@ async fn moves(State(app): State<App>, member: Member, Json(new): Json<Moves>) -
         ChangeKind::Moved
     };
     let mut tx = member.begin(&app).await?;
+    let start = first_day(&mut tx, new.week).await?;
     lock_center(&mut tx, &member, new.center_id).await?;
     let mut total = Moved { moved: 0, skipped: 0 };
     if !begin_change(&mut tx, &member, new.id, new.center_id, kind).await? {
@@ -347,7 +354,7 @@ async fn move_points(
             .bind(start)
             .fetch_all(&mut *conn)
             .await?;
-            if to.is_some_and(|to| week::start(to.due_on) != start) {
+            if to.is_some_and(|to| !(start..=start + Duration::days(6)).contains(&to.due_on)) {
                 return Err(ApiError::Invalid("invalid_date"));
             }
             (None, points, 0)
@@ -480,19 +487,19 @@ struct CopyRow {
 /// Plans one or more weeks like another one: the same people, days and capsules.
 async fn copy(State(app): State<App>, member: Member, Json(new): Json<CopyWeek>) -> Result<Json<CopiedWeek>> {
     member.require(PLANNERS)?;
-    let (from, to) = (first_day(new.from)?, first_day(new.to)?);
     if new.weeks == 0 || new.weeks > MAX_WEEKS {
         return Err(ApiError::Invalid("invalid_weeks"));
     }
+    let mut tx = member.begin(&app).await?;
+    let (from, to) = (first_day(&mut tx, new.from).await?, first_day(&mut tx, new.to).await?);
     if to <= from {
         return Err(ApiError::Invalid("invalid_period"));
     }
-    let mut tx = member.begin(&app).await?;
     lock_center(&mut tx, &member, new.center_id).await?;
     let rows: Vec<CopyRow> = sqlx::query_as(
         "select p.is_release, p.point_id, p.membership_id, u.display_name as name, t.due_on, p.quantity,
                 p.is_active and m.role = 'field' and m.is_active and u.is_active
-                and t.due_on between app_today() and app_today() + 366
+                and t.due_on between app_today($1) and app_today($1) + 366
                 and exists (select 1 from membership_center c where c.membership_id = m.id and c.center_id = $1)
                 and not exists (select 1 from absence a where a.membership_id = m.id and a.cancelled_at is null
                                                           and t.due_on between a.from_on and a.to_on)

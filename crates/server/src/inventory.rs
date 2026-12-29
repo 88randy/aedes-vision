@@ -218,8 +218,10 @@ pub fn read_lot((id, code, supply_id, supply_name, u, maker_code, expires_on): L
     Ok(Lot { id, code, supply_id, supply_name, unit: unit(&u)?, maker_code, expires_on })
 }
 
-async fn today(conn: &mut PgConnection) -> Result<Date> {
-    Ok(sqlx::query_scalar("select app_today()").fetch_one(conn).await?)
+/// Of a center, or of the organization when several have it.
+async fn today(conn: &mut PgConnection, center: Option<Uuid>) -> Result<Date> {
+    let query = "select case when $1::uuid is null then app_today() else app_today($1) end";
+    Ok(sqlx::query_scalar(query).bind(center).fetch_one(conn).await?)
 }
 
 async fn stock(
@@ -271,7 +273,7 @@ async fn stock(
         }
     }
     Ok(Json(Stock {
-        today: today(&mut tx).await?,
+        today: today(&mut tx, Some(center_id)).await?,
         supplies: all_supplies(&mut tx).await?,
         lots,
         warehouses,
@@ -430,9 +432,9 @@ async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) ->
          and ($8::uuid is null or l.supply_id = $8)
          and ($9::uuid is null or $9 in (m.from_warehouse_id, m.to_warehouse_id))
          and m.happened_at >= $4::date::timestamp at time zone
-             (select time_zone from organization where organization_id = app_organization_id())
+             (select time_zone from center_calendar where center_id = $3)
          and m.happened_at < ($5::date + 1)::timestamp at time zone
-             (select time_zone from organization where organization_id = app_organization_id())
+             (select time_zone from center_calendar where center_id = $3)
          order by m.happened_at desc, m.id desc limit $7"
     ))
     .bind(member.role.covers_every_center())
@@ -466,11 +468,11 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     let movements = in_period(&app, &member, &period, MAX_EXPORT).await?;
     let mut tx = member.begin(&app).await?;
     let zone: Vec<String> = sqlx::query_scalar(
-        "select to_char(at at time zone (select time_zone from organization
-                                         where organization_id = app_organization_id()), 'YYYY-MM-DD HH24:MI')
+        "select to_char(at at time zone (select time_zone from center_calendar where center_id = $2), 'YYYY-MM-DD HH24:MI')
          from unnest($1::timestamptz[]) with ordinality as t (at, place) order by place",
     )
     .bind(movements.iter().map(|m| m.at).collect::<Vec<_>>())
+    .bind(period.center_id)
     .fetch_all(&mut *tx)
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "movements_downloaded").await?;
@@ -582,7 +584,7 @@ async fn lot(State(app): State<App>, member: Member, Path(code): Path<String>) -
         quantity,
     });
     Ok(Json(LotDetail {
-        today: today(&mut tx).await?,
+        today: today(&mut tx, None).await?,
         lot,
         held: held.collect(),
         movements: rows.into_iter().map(read_movement).collect::<Result<_>>()?,
@@ -741,7 +743,7 @@ async fn enter(State(app): State<App>, member: Member, Json(new): Json<NewEntry>
         let expires = expires.ok_or(ApiError::Invalid("unknown_supply"))?;
         let expires_on = if expires {
             let date = new.expires_on.ok_or(ApiError::Invalid("missing_expiry"))?;
-            if date < today(&mut tx).await? {
+            if date < today(&mut tx, Some(new.center_id)).await? {
                 return Err(ApiError::Invalid("already_expired"));
             }
             Some(date)
@@ -838,8 +840,9 @@ async fn operate(State(app): State<App>, member: Member, Json(operation): Json<O
     };
     for item in items {
         let expired: Option<bool> =
-            sqlx::query_scalar("select coalesce(expires_on < app_today(), false) from supply_lot where id = $1")
+            sqlx::query_scalar("select coalesce(expires_on < app_today($2), false) from supply_lot where id = $1")
                 .bind(item.lot_id)
+                .bind(center_id)
                 .fetch_optional(&mut *tx)
                 .await?;
         let expired = expired.ok_or(ApiError::NotFound)?;

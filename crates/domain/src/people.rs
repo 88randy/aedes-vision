@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    access::Role,
+    access::{CenterPlace, Role},
     inventory::CarriedLot,
     signatures::{Paper, Side},
 };
@@ -17,12 +17,15 @@ pub const RECORD_DAYS: i32 = 30;
 pub struct NewCenter {
     pub code: String,
     pub name: String,
+    #[serde(default)]
+    pub place: CenterPlace,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CenterChange {
     pub name: String,
     pub is_active: bool,
+    pub place: CenterPlace,
 }
 
 /// A member of the organization. The id is the membership, not the account.

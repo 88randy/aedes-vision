@@ -12,7 +12,7 @@ use crate::{
     dates,
     feedback::tell,
     inventory::{amount, kind_name},
-    motorcycles::km,
+    measures::road,
     signatures::{SignaturePad, paper_folio},
 };
 
@@ -64,7 +64,7 @@ pub fn Sign(paper: FieldPaper) -> impl IntoView {
     let name = title(&paper);
     let motorcycle = |name: String, odometer: i32, note: Option<String>| {
         view! {
-            <p>{format!("{name}, con {}", km(odometer))}</p>
+            <p>{format!("{name}, con {}", road(odometer))}</p>
             {note.map(|note| view! { <p class="said">{note}</p> })}
         }
     };

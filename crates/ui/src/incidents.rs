@@ -11,7 +11,8 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, count, matches, number, remote, work},
+    measures::{count, number},
+    parts::{CenterChoice, Check, Form, Panel, Remote, Sending, Shape, matches, remote, work},
     points::SHOWN,
 };
 

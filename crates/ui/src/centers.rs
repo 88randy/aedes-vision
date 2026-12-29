@@ -1,5 +1,5 @@
 use aedes_domain::{
-    access::Center,
+    access::{Center, CenterPlace},
     people::{CenterChange, NewCenter},
 };
 use leptos::prelude::*;
@@ -7,7 +7,10 @@ use leptos::prelude::*;
 use crate::{
     api,
     feedback::tell,
-    parts::{Check, Form, Panel, Sending, TextField, work},
+    map::HomeMap,
+    organization::ZoneOptions,
+    parts::{Check, DaysChoice, Form, Panel, Sending, TextField, work},
+    region::zone_name,
 };
 
 #[component]
@@ -55,13 +58,28 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
     let id = center.as_ref().map(|c| c.id);
     let code = RwSignal::new(center.as_ref().map(|c| c.code.clone()).unwrap_or_default());
     let name = RwSignal::new(center.as_ref().map(|c| c.name.clone()).unwrap_or_default());
-    let active = RwSignal::new(center.is_none_or(|c| c.is_active));
+    let active = RwSignal::new(center.as_ref().is_none_or(|c| c.is_active));
+    let place = center.map(|c| c.place).unwrap_or_default();
+    let zone = RwSignal::new(place.time_zone.unwrap_or_default());
+    let goal = RwSignal::new(place.daily_goal.map(|goal| goal.to_string()).unwrap_or_default());
+    let has_own_days = RwSignal::new(place.work_days.is_some());
+    let days = RwSignal::new(place.work_days.unwrap_or_else(|| vec![1, 2, 3, 4, 5]));
+    let home = RwSignal::new(place.home);
+    let region = Signal::derive(move || work.organization.value().map(|o| o.region));
     let submit = move || {
         let (code, name, is_active) = (code.get_untracked(), name.get_untracked(), active.get_untracked());
+        let (zone, goal) = (zone.get_untracked(), goal.get_untracked());
+        let place = CenterPlace {
+            time_zone: (!zone.is_empty()).then_some(zone),
+            // What is not a number is refused, not forgotten.
+            daily_goal: (!goal.trim().is_empty()).then(|| goal.trim().parse().unwrap_or(0)),
+            work_days: has_own_days.get_untracked().then(|| days.get_untracked()),
+            home: home.get_untracked(),
+        };
         let request = async move {
             match id {
-                None => api::post::<Center>("/api/centers", &NewCenter { code, name }).await.map(|_| ()),
-                Some(id) => api::put(&format!("/api/centers/{id}"), &CenterChange { name, is_active }).await,
+                None => api::post::<Center>("/api/centers", &NewCenter { code, name, place }).await.map(|_| ()),
+                Some(id) => api::put(&format!("/api/centers/{id}"), &CenterChange { name, is_active, place }).await,
             }
         };
         sending.run(request, move |()| {
@@ -75,6 +93,37 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
             <Form sending action=if is_new { "Agregar centro" } else { "Guardar cambios" } submit>
                 <TextField label="Nombre" value=name />
                 <TextField label="Clave" value=code disabled=!is_new />
+                <details class="more" open=!is_new>
+                    <summary>"Lo propio de este centro"</summary>
+                    <div class="stack">
+                        <div class="field">
+                            <label for="center-zone">"Zona horaria"</label>
+                            <select id="center-zone" on:change=move |e| zone.set(event_target_value(&e))>
+                                <option value="" selected=move || zone.with(String::is_empty)>
+                                    {move || {
+                                        let own = region.get().map(|r| format!(": {}", zone_name(&r.time_zone)));
+                                        format!("La de la organización{}", own.unwrap_or_default())
+                                    }}
+                                </option>
+                                <ZoneOptions
+                                    country=Signal::derive(move || region.get().map(|r| r.country).unwrap_or_default())
+                                    value=zone
+                                />
+                            </select>
+                        </div>
+                        <div class="hinted">
+                            <TextField label="Puntos por persona al día" value=goal kind="number" optional=true />
+                        <span class="soft">"Si lo dejas vacío, usa la meta de Ajustes."</span>
+                        </div>
+                        <Check
+                            label="Trabaja otros días que la organización"
+                            checked=has_own_days
+                            change=Callback::new(move |v| has_own_days.set(v))
+                        />
+                        <Show when=move || has_own_days.get()><DaysChoice days /></Show>
+                        <HomeMap home />
+                    </div>
+                </details>
                 {(!is_new)
                     .then(|| view! { <Check label="Activo" checked=active change=Callback::new(move |v| active.set(v)) /> })}
             </Form>

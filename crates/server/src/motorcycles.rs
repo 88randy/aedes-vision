@@ -95,7 +95,7 @@ async fn read(conn: &mut PgConnection, center: Option<Uuid>, id: Option<Uuid>) -
     let rows = sqlx::query_as(
         "select m.id, m.center_id, m.plate, m.name, n.odometer, m.service_km, m.service_days,
                 coalesce(s.odometer, m.first_odometer) as last_odometer, coalesce(s.done_on, m.registered_on) as last_on,
-                app_today() as today, who.name as holder, l.folio as loan_folio, m.retire_reason
+                app_today(m.center_id) as today, who.name as holder, l.folio as loan_folio, m.retire_reason
          from motorcycle m
          join motorcycle_now n on n.id = m.id
          left join lateral (
@@ -360,7 +360,7 @@ async fn add(State(app): State<App>, member: Member, Json(new): Json<NewMotorcyc
     sqlx::query(
         "insert into motorcycle (id, organization_id, center_id, plate, name, first_odometer, registered_on, service_km,
                                  service_days, created_by)
-         values ($1, $2, $3, $4, $5, $6, app_today(), $7, $8, $9)",
+         values ($1, $2, $3, $4, $5, $6, app_today($3), $7, $8, $9)",
     )
     .bind(id)
     .bind(member.organization)
@@ -658,16 +658,17 @@ async fn month(
     // Earlier loads say where the first trip of the month started.
     let loads = read_fuel(&mut tx, Some(center_id), None, first - Duration::days(90)).await?;
     let inside: Vec<Uuid> = sqlx::query_scalar(
-        "select f.id from fuel_load f join organization o on o.organization_id = f.organization_id
+        "select f.id from fuel_load f join center_calendar o on o.organization_id = f.organization_id and o.center_id = $2
          where date_trunc('month', f.happened_at at time zone o.time_zone)::date = $1",
     )
     .bind(first)
+    .bind(center_id)
     .fetch_all(&mut *tx)
     .await?;
     let trend: Vec<(Date, i64)> = sqlx::query_as(
         "select first::date, coalesce((
              select sum(f.milliliters) from fuel_load f join motorcycle m on m.id = f.motorcycle_id
-             join organization o on o.organization_id = f.organization_id
+             join center_calendar o on o.center_id = m.center_id
              where m.center_id = $1 and f.voided_at is null
                and date_trunc('month', f.happened_at at time zone o.time_zone) = first), 0)::bigint
          from generate_series($2::date - interval '11 months', $2::date, interval '1 month') first order by first",

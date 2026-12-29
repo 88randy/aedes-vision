@@ -1,6 +1,7 @@
 // An element that draws points and says what was touched.
 import type { GeoJSONSource, Map as MapLibre } from "maplibre-gl";
 import { boundsOf, EMPTY, open } from "./base";
+import "./home";
 import "./live";
 import "./territory";
 import "./weather";

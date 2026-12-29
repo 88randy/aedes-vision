@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use aedes_domain::{access::Center, weather::WeatherReport, week};
+use aedes_domain::{access::Center, weather::WeatherReport, week::WeekStart};
 use aedes_server::weather::{Service, update};
 use axum::{Json, Router, extract::Query, http::StatusCode, routing::get};
 use common::{Seed, admin, counted, join};
@@ -103,8 +103,8 @@ async fn weather_is_brought_once_and_kept(pool: PgPool) {
     assert_eq!((conditions.temperature * 1000.0).round(), 19025.0);
     assert_eq!((conditions.rain_mm, conditions.wind_from), (1.0, 0.0));
     let last = report.weeks.last().unwrap();
-    assert_eq!((last.start, last.weather), (week::start(today()), None), "the week has not ended");
-    let then = report.weeks.iter().find(|w| w.start == week::start(today() - Duration::days(14))).unwrap();
+    assert_eq!((last.start, last.weather), (WeekStart::Sunday.of(today()), None), "the week has not ended");
+    let then = report.weeks.iter().find(|w| w.start == WeekStart::Sunday.of(today() - Duration::days(14))).unwrap();
     assert_eq!((then.weather.unwrap().rain_mm, then.counted.eggs), (7.0, 30));
     let traps = |report: WeatherReport| report.traps.into_iter().map(|t| t.eggs).collect::<Vec<_>>();
     assert_eq!(traps(report), [None]);
@@ -143,7 +143,7 @@ async fn releases_stopped_by_the_weather_are_counted(pool: PgPool) {
     ] {
         sqlx::query(statement).bind(area).bind(organization).bind(center).execute(&pool).await.unwrap();
     }
-    let day = week::start(today()) - Duration::days(3);
+    let day = WeekStart::Sunday.of(today()) - Duration::days(3);
     for statement in [
         "insert into capsule_lot (id, organization_id, center_id, code, made_on, quantity, created_by)
          select $1, $2, $3, 'M-000001', $4, 900, id from membership where organization_id = $2 limit 1",

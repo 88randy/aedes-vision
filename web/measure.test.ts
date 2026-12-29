@@ -16,9 +16,21 @@ test("sizes match the ones of the server", () => {
 });
 
 test("sizes are written for people", () => {
-  expect([4.26, 48.4, 1386].map(length)).toEqual(["4.3 m", "48 m", "1.39 km"]);
-  expect([850, 122_438].map(surface)).toEqual([
+  expect([4.26, 48.4, 1386].map((m) => length(m))).toEqual([
+    "4.3 m",
+    "48 m",
+    "1.39 km",
+  ]);
+  expect([850, 122_438].map((m2) => surface(m2))).toEqual([
     "850 m²",
     "12.24 ha (122,438 m²)",
+  ]);
+  expect([48, 1609.344].map((m) => length(m, true))).toEqual([
+    "157 ft",
+    "1 mi",
+  ]);
+  expect([850, 122_438].map((m2) => surface(m2, true))).toEqual([
+    "9,149 ft²",
+    "30.26 acres",
   ]);
 });

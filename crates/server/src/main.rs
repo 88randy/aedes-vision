@@ -15,7 +15,9 @@ const USAGE: &str = "usage:
   aedes-server health                                         (whether the server here answers)
   aedes-server migrate
   aedes-server create-admin <organization> <email> <name>   (password on standard input)
-  aedes-server reset-password <email>                         (password on standard input)";
+  aedes-server reset-password <email>                         (password on standard input)
+  aedes-server allow-organizations <email>                    (this person can create organizations)
+  aedes-server deny-organizations <email>";
 
 #[tokio::main]
 async fn main() -> Outcome {
@@ -32,6 +34,8 @@ async fn main() -> Outcome {
             admin::reset_password(&owner().await?, email, &password()?).await?;
             Ok(())
         }
+        ["allow-organizations", email] => Ok(admin::set_operator(&owner().await?, email, true).await?),
+        ["deny-organizations", email] => Ok(admin::set_operator(&owner().await?, email, false).await?),
         _ => Err(USAGE.into()),
     }
 }

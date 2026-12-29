@@ -8,6 +8,7 @@ pub mod motorcycles;
 pub mod people;
 pub mod phone;
 pub mod points;
+pub mod region;
 pub mod releases;
 pub mod report;
 pub mod results;

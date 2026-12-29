@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::region::Region;
+
 /// Shortest password accepted, in characters.
 pub const MIN_PASSWORD: usize = 12;
 
@@ -87,6 +89,7 @@ pub struct OrganizationAccess {
     pub id: Uuid,
     pub name: String,
     pub role: Role,
+    pub region: Region,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,14 +101,55 @@ pub struct Me {
     /// Empty until the second factor is done.
     pub organizations: Vec<OrganizationAccess>,
     pub active_organization: Option<Uuid>,
+    /// Only who operates the server.
+    pub can_create_organizations: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Center {
     pub id: Uuid,
     pub code: String,
     pub name: String,
     pub is_active: bool,
+    #[serde(flatten)]
+    pub place: CenterPlace,
+}
+
+/// What a center has different from its organization. Empty means the same.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CenterPlace {
+    pub time_zone: Option<String>,
+    /// Points for one person in one day.
+    pub daily_goal: Option<i32>,
+    /// From Sunday, which is 0.
+    pub work_days: Option<Vec<i16>>,
+    /// Where the map opens while there is nothing to show.
+    pub home: Option<Home>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Home {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub zoom: f64,
+}
+
+impl CenterPlace {
+    pub fn is_valid(&self) -> bool {
+        self.daily_goal.is_none_or(is_goal)
+            && self.work_days.as_deref().is_none_or(are_work_days)
+            && self.home.is_none_or(|home| {
+                home.latitude.abs() <= 85.0 && home.longitude.abs() <= 180.0 && (1.0..=20.0).contains(&home.zoom)
+            })
+    }
+}
+
+pub fn is_goal(points: i32) -> bool {
+    (1..=500).contains(&points)
+}
+
+pub fn are_work_days(days: &[i16]) -> bool {
+    (1..=7).contains(&days.len()) && days.iter().all(|day| (0..7).contains(day))
 }
 
 /// The server sends codes; the interface owns the words.

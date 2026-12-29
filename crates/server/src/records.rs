@@ -88,7 +88,7 @@ async fn read(conn: &mut PgConnection, organization: Uuid, id: Uuid, limit: Opti
                  where c.counted_by = $1 and c.counted_at > since.at and c.voided_at is null
                    and ($2::uuid[] is null or v.center_id = any($2))),
                 (select count(*) from assignment a
-                 where a.membership_id = $1 and a.due_on >= app_today() and a.cancelled_at is null
+                 where a.membership_id = $1 and a.due_on >= app_today(a.center_id) and a.cancelled_at is null
                    and ($2::uuid[] is null or a.center_id = any($2))
                    and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)),
                 (select count(distinct (happened_at at time zone zone.time_zone)::date)

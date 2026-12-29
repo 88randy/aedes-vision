@@ -17,6 +17,16 @@ Out of scope for the first version: storage temperatures of supplies, community 
 
 Roles are fixed. A membership joins a user, an organization, a role and one or more centers. Admin covers every center. A user may belong to several organizations and works in one at a time.
 
+## Countries
+
+- Each organization chooses its country, time zone, units, currency and the day its weeks start. The country fills in the rest, and each thing can be changed. Its logo goes in the menu and on every printed paper.
+- Each center can have its own time zone, daily goal, work days and place where its map opens.
+- **Days** are the ones of the center: what is due today, what is late and which week a count belongs to follow the clock of the center, not the one of the server or of the computer. The phone uses its own clock, because it is where the points are.
+- **Quantities** are stored in metric units and hundredths of the currency, and converted when they are shown or written. Changing the units or the country changes no record.
+- **Weeks** start on Sunday in the Americas and on Monday elsewhere until the organization says otherwise. This is an assumption to confirm with each program.
+- **Maps** open where the points are. Without points, at the place of the center, and without one, at the country.
+- Only accounts with that permission create organizations. Who creates one is its first admin. A list of first steps guides admins until there are visits to do.
+
 ## Flows
 
 1. **Set up.** An admin creates centers and users, and imports sampling points from Excel or CSV. The browser reads the file, the server checks each row, and all rows are saved or none. People join through a one-time link that the admin sends, and recover their account the same way.
@@ -24,7 +34,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 2. **Assign.** A supervisor picks points on the map or list, a person and a date. Assignments can repeat weekly. A point has at most one visit per day. When a person or a point leaves, its future visits become free to assign again.
 3. **Visit.** Field staff tap "Iniciar jornada" and see today's points. At a point they scan the ovitrap QR and choose a result: collected, closed house, installed, damaged, lost or removed ovitrap. When collected, they answer whether there are eggs and scan the bag QR. Then they say whether a new paddle stayed, and can scan its label and correct which ovitrap is there. The supplies they used start with what the last visit used. Field staff never enter an egg count. Labels for points, ovitraps, paddles and bags are printed from the web; their numbers are never repeated, and a label of one kind is refused as another.
 4. **Receive and count.** The lab scans the bag, which receives it, then uploads the paddle photo and marks each egg with a box or a point. The total is the number of marks. Marks not saved yet stay in that browser for three days. Saving returns to the scanner, so the photo always belongs to the bag in hand. A correction needs a reason and keeps the earlier count.
-5. **Results.** By center and epidemiological week (Sunday to Saturday): counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. An ovitrap counts once a week, however many visits it had. Every number filters the visits behind it, and each visit opens its history. A visit belongs to the day it was made, corrected with the error of the phone clock. The definitions are ours: they were not checked against an official guideline.
+5. **Results.** By center and epidemiological week: counted ovitraps with eggs, average eggs in those, bags without a count, points without a visit, a map and the last twelve weeks. An ovitrap counts once a week, however many visits it had. Every number filters the visits behind it, and each visit opens its history. A visit belongs to the day it was made, corrected with the error of the phone clock. The definitions are ours: they were not checked against an official guideline.
 
 ### Inventory
 

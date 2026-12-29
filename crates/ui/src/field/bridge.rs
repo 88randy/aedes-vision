@@ -1,5 +1,6 @@
 //! Typed access to `web/phone.ts`.
 
+use crate::region::is_imperial;
 use aedes_domain::field::Location;
 use js_sys::{Array, Function, Promise, Reflect};
 use leptos::prelude::window;
@@ -55,8 +56,10 @@ pub fn explain(code: &str) -> &'static str {
         "already_visited" => "Este punto ya se visitó hoy.",
         "already_released" => "Esta liberación ya está registrada.",
         "invalid_release_quantity" => "Escribe cuántas cápsulas liberaste.",
+        "invalid_liters" if is_imperial() => "Escribe los galones, hasta 26.",
         "invalid_liters" => "Escribe los litros, hasta 100.",
         "invalid_amount" => "Revisa el importe.",
+        "invalid_odometer" if is_imperial() => "Escribe el millaje, entre 0 y 621,370.",
         "invalid_odometer" => "Escribe el kilometraje, entre 0 y 999,999.",
         "unknown_motorcycle" => "Esa moto no está a tu nombre. Avisa a tu supervisor.",
         "unknown_lot" => "Ese lote no es de este centro. Elige otro.",

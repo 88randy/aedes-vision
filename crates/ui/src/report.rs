@@ -10,9 +10,10 @@ use time::{Date, Duration};
 use crate::{
     State, dates,
     inventory::amount,
-    motorcycles::{liters, money},
-    parts::{CenterChoice, Remote, Shape, count, number, remote, work},
-    results::short,
+    measures::{count, degrees, degrees_unit, fuel, money, number, rain_unit, rain_written, short},
+    organization::Logo,
+    parts::{CenterChoice, Remote, Shape, remote, work},
+    region,
     visits::NextStep,
 };
 
@@ -26,7 +27,7 @@ fn percent(value: Option<f64>) -> Option<String> {
 
 /// The last one that ended, because that is the one people deliver.
 fn last_over(by: Span) -> Date {
-    by.before(dates::today()).0
+    by.before(dates::today(), region::week_start()).0
 }
 
 #[component]
@@ -76,7 +77,7 @@ pub fn ReportPage() -> impl IntoView {
                     <button
                         class="quiet"
                         aria-label="Periodo anterior"
-                        on:click=move |_| on.update(|on| *on = by.get_untracked().before(*on).0)
+                        on:click=move |_| on.update(|on| *on = by.get_untracked().before(*on, region::week_start()).0)
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
                     </button>
@@ -84,7 +85,7 @@ pub fn ReportPage() -> impl IntoView {
                     <button
                         class="quiet"
                         aria-label="Periodo siguiente"
-                        on:click=move |_| on.update(|on| *on = by.get_untracked().after(*on).0)
+                        on:click=move |_| on.update(|on| *on = by.get_untracked().after(*on, region::week_start()).0)
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
                     </button>
@@ -122,7 +123,8 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
         <article class="voucher report">
             <header>
                 <div>
-                    <p class="soft">{organization}</p>
+                    <Logo />
+                        <p class="soft">{organization}</p>
                     <h1>{title}</h1>
                 </div>
                 <dl>
@@ -196,19 +198,21 @@ fn figures(report: &Report, by: Span) -> impl IntoView + use<> {
                 figure("Incidencias", detail, &|t| Some(whole(t.incidents)))
             })}
         {some(|t| t.fuel_milliliters)
-            .then(|| figure("Gasolina", liters(now.fuel_milliliters), &|t| Some(money(t.fuel_cents))))}
+            .then(|| figure("Gasolina", fuel(now.fuel_milliliters), &|t| Some(money(t.fuel_cents))))}
         {report
             .weather
             .map(|(weather, days)| {
                 let all = (report.to - report.from + Duration::DAY).whole_days();
                 let detail = format!(
-                    "De {} a {} °C, {} mm de lluvia",
-                    weather.lowest.round(),
-                    weather.highest.round(),
-                    short(weather.rain_mm),
+                    "De {} a {} {}, {} {} de lluvia",
+                    degrees(weather.lowest).round(),
+                    degrees(weather.highest).round(),
+                    degrees_unit(),
+                    rain_written(weather.rain_mm),
+                    rain_unit(),
                 );
                 let known = if days == all { String::new() } else { format!("Datos de {days} de {all} días") };
-                tile("Temperatura promedio", format!("{} °C", short(weather.temperature)), detail, known)
+                tile("Temperatura promedio", format!("{} {}", short(degrees(weather.temperature)), degrees_unit()), detail, known)
             })}
     }
 }

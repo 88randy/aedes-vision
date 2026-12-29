@@ -69,6 +69,12 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          values ($1, $2, 'invitation', sha256($3), 'x@example.test', 'X', 'lab', $4, now() + interval '1 day')",
     )
     .bind(Uuid::now_v7()).bind(org.id).bind(name.as_bytes()).bind(org.user).execute(&mut *tx).await.unwrap();
+    sqlx::query("insert into organization_logo (organization_id, png) values ($1, $2)")
+        .bind(org.id)
+        .bind(name.as_bytes())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     let point = Uuid::now_v7();
     sqlx::query(
         "insert into sampling_point (id, organization_id, center_id, code, name, latitude, longitude)

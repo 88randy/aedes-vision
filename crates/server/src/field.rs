@@ -21,7 +21,9 @@ use crate::{
     App,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
-    incidents, motorcycles, releases, signatures,
+    incidents, motorcycles,
+    organizations::RegionRow,
+    releases, signatures,
 };
 
 pub fn routes() -> Router<App> {
@@ -42,6 +44,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .bind(device.user)
     .fetch_one(&mut *tx)
     .await?;
+    let region = RegionRow::of_organization(&mut tx).await?;
     let points: Vec<PointRow> = sqlx::query_as(
         "select p.id, p.code, p.name, p.latitude, p.longitude, t.trap_code, d.paddle_code, d.since as paddle_since
          from sampling_point p join membership_center mc on mc.center_id = p.center_id and mc.membership_id = $1
@@ -59,7 +62,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
                 exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
          from assignment a
          where a.membership_id = $1 and a.cancelled_at is null
-           and a.due_on between app_today() - 1 and app_today() + 14
+           and a.due_on between app_today(a.center_id) - 1 and app_today(a.center_id) + 14
          order by a.due_on, a.id",
     )
     .bind(device.membership)
@@ -103,6 +106,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
                 Ok(FieldSupply { lot_id, name, lot_code, unit, left })
             })
             .collect::<Result<_>>()?,
+        region,
         open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,

@@ -54,7 +54,12 @@ cd ~/aedes-vision
 docker compose run --rm -T owner create-admin "Organization" ana@example.org "Ana" < password.txt && rm password.txt
 ```
 
-Repeat it for each organization. The rest is done from the web.
+That first account can add the other organizations from the web, in **Cambiar organización**. It becomes the admin of each one and invites the rest from there. To give or take that permission:
+
+```sh
+docker compose run --rm -T owner allow-organizations ana@example.org
+docker compose run --rm -T owner deny-organizations ana@example.org
+```
 
 ## New version
 
@@ -74,6 +79,8 @@ docker run --rm -v "$PWD/files:/files" protomaps/go-pmtiles extract \
   https://build.protomaps.com/20261201.pmtiles /files/new.pmtiles --bbox=-99.40,19.15,-98.90,19.60 --maxzoom=15
 mv files/new.pmtiles files/map.pmtiles
 ```
+
+The file is the same for every organization. With several countries, draw their areas in one GeoJSON file, as a MultiPolygon, and use `--region=/files/areas.geojson` in place of `--bbox`.
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 

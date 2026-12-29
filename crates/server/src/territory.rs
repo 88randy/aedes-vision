@@ -308,7 +308,7 @@ pub async fn set_active(
     if kind == Kind::Sampling && !is_active {
         sqlx::query(
             "update assignment set cancelled_at = now()
-             where point_id = $1 and cancelled_at is null and due_on >= app_today()",
+             where point_id = $1 and cancelled_at is null and due_on >= app_today(center_id)",
         )
         .bind(id)
         .execute(&mut *conn)

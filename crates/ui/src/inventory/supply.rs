@@ -1,5 +1,6 @@
 //! One supply in one center: what there is, in which lots, and its ledger.
 
+use crate::measures::number;
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
@@ -10,7 +11,7 @@ use super::{
     stock::{LotTable, Shelf, States},
     unit_name,
 };
-use crate::parts::{CenterChoice, Shape, number};
+use crate::parts::{CenterChoice, Shape};
 
 #[component]
 pub fn SupplyPage() -> impl IntoView {

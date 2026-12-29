@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 
 use aedes_domain::points::{Assignment, AssignmentsSaved, FieldPerson, MAX_WEEKS, NewAssignments, Point};
 use aedes_domain::releases::{MAX_RELEASE, NewReleasePlans};
-use aedes_domain::week;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use time::{Date, Duration};
@@ -14,7 +13,8 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Check, Remote, Sending, WeekChoice, count, matches, remote, work},
+    measures::count,
+    parts::{CenterChoice, Check, Remote, Sending, WeekChoice, matches, remote, work},
     points::{self, More, SHOWN},
 };
 
@@ -22,7 +22,7 @@ use crate::{
 pub fn Visits() -> impl IntoView {
     let work = work();
     let points = points::load();
-    let start = RwSignal::new(week::start(dates::today()));
+    let start = RwSignal::new(dates::this_week());
     let visits: Remote<Vec<Assignment>> = remote(work.state, move || {
         let (from, to) = (start.get(), start.get() + Duration::days(6));
         work.center().map(|id| format!("/api/assignments?center_id={id}&from={from}&to={to}"))
@@ -243,7 +243,7 @@ pub fn Assign(
             }
         };
         sending.run(request, move |result| {
-            start.set(week::start(due_on));
+            start.set(dates::week_of(due_on));
             saved.run(());
             if result.skipped == 0 {
                 selected.set(HashSet::new());

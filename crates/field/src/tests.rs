@@ -10,6 +10,7 @@ use aedes_domain::{
     incidents::IncidentKind,
     inventory::Unit,
     motorcycles::{FieldMotorcycle, Fuel},
+    region::Region,
     releases::Skip,
     signatures::{Drawing, Paper, PaperContent, Side},
 };
@@ -62,6 +63,7 @@ impl Remote for Arc<Fake> {
     fn snapshot(&self, _: &Session) -> std::result::Result<Snapshot, RemoteError> {
         self.answer(Snapshot {
             organization: "Norte".into(),
+            region: Region::default(),
             person_name: "Leo".into(),
             location_mode: if *self.mode_full.lock().unwrap() { LocationMode::Full } else { LocationMode::Visits },
             points: self.points.clone(),

@@ -12,7 +12,8 @@ use super::{amount, load, read_number, unit_name, warehouses::WarehouseChoice};
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, count, number, remote, work},
+    measures::{count, number},
+    parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, remote, work},
     signatures::ToSign,
 };
 

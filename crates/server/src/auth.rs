@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::{
     App, db,
     error::{ApiError, Result},
+    organizations::RegionRow,
 };
 use attempts::Attempt;
 pub use session::{ClientIp, Cookies, Member, Session};
@@ -199,9 +200,19 @@ pub(crate) async fn activate(conn: &mut PgConnection, session: &Session, organiz
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
+struct Access {
+    id: Uuid,
+    name: String,
+    role: String,
+    #[sqlx(flatten)]
+    region: RegionRow,
+}
+
 async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<OrganizationAccess>> {
-    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "select o.organization_id, o.name, m.role::text
+    let rows: Vec<Access> = sqlx::query_as(
+        "select o.organization_id as id, o.name, m.role::text, o.country, o.time_zone, o.language, o.units, o.currency,
+                o.week_start
          from membership m join organization o using (organization_id)
          where m.user_id = $1 and m.is_active order by o.name",
     )
@@ -209,17 +220,17 @@ async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<Organi
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, name, role)| {
+        .map(|Access { id, name, role, region }| {
             let role = Role::parse(&role).ok_or(ApiError::Internal("unknown role"))?;
-            Ok(OrganizationAccess { id, name, role })
+            Ok(OrganizationAccess { id, name, role, region: region.read()? })
         })
         .collect()
 }
 
 /// Describes the person, entering the organization when there is only one.
 pub(crate) async fn describe(conn: &mut PgConnection, session: &Session) -> Result<Me> {
-    let (email, display_name): (String, String) =
-        sqlx::query_as("select email, display_name from app_user where id = $1")
+    let (email, display_name, can_create_organizations): (String, String, bool) =
+        sqlx::query_as("select email, display_name, can_create_organizations from app_user where id = $1")
             .bind(session.user)
             .fetch_one(&mut *conn)
             .await?;
@@ -230,8 +241,10 @@ pub(crate) async fn describe(conn: &mut PgConnection, session: &Session) -> Resu
         second_factor: session.second_factor,
         organizations: Vec::new(),
         active_organization: None,
+        can_create_organizations: false,
     };
     if session.second_factor == SecondFactor::Done {
+        me.can_create_organizations = can_create_organizations;
         me.organizations = organizations(conn, session.user).await?;
         me.active_organization = session.organization.filter(|id| me.organizations.iter().any(|o| o.id == *id));
         if let (None, [only]) = (me.active_organization, me.organizations.as_slice()) {

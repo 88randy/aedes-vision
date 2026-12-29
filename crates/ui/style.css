@@ -4060,3 +4060,103 @@ main.page:has(.lanes) {
 .toolbar + [role="alert"]:empty {
   display: none;
 }
+
+/* The organization: its logo, its form and its first steps. */
+.logo {
+  max-width: 160px;
+  max-height: 28px;
+  object-fit: contain;
+}
+
+.bar strong:has(.logo) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voucher .logo {
+  max-width: 220px;
+  max-height: 56px;
+  margin-bottom: 8px;
+}
+
+.logo-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.logo-box .logo {
+  max-height: 48px;
+}
+
+.logo-box .two {
+  flex: 1 1 200px;
+}
+
+.logo-box .message {
+  flex-basis: 100%;
+}
+
+home-map {
+  display: block;
+  height: 220px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: var(--radius);
+}
+
+details.more > summary {
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.first-steps ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.first-steps .row > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  font-style: normal;
+  color: var(--ink-soft);
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+}
+
+.step.done {
+  color: var(--surface);
+  background: var(--action);
+  border-color: var(--action);
+}
+
+.first-steps .row:not([aria-current]) {
+  color: var(--ink-soft);
+}
+
+.logo-box .offer {
+  margin: 0;
+}
+
+.logo-box .offer span {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+}
+
+.hinted {
+  display: grid;
+  gap: 6px;
+}

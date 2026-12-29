@@ -14,7 +14,8 @@ use super::{
 };
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, number, work},
+    measures::number,
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, work},
     qr::Qr,
     scan::Scan,
 };

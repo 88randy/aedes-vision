@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use aedes_domain::{
     access::Role,
     results::{Counted, Reading, ResultRow, TrendWeek, WeekResults},
-    week::{self, Week},
 };
 use axum::{
     Json, Router,
@@ -51,7 +50,7 @@ async fn week_results(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let start = week::start(on);
+    let start = db::week_start(&mut tx).await?.of(on);
     let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
     let first = start - Duration::weeks(TREND_WEEKS - 1);
     let past = counted(&mut tx, center_id, first, start).await?;
@@ -72,14 +71,14 @@ pub(crate) async fn counted(
 ) -> Result<HashMap<Date, Counted>> {
     let weeks: Vec<(Date, i64, i64, i64)> = sqlx::query_as(
         "select week, count(*), count(*) filter (where eggs > 0), sum(eggs)::bigint
-         from (select day - extract(dow from day)::integer as week, point_id, sum(eggs) as eggs
-               from (select (v.happened_at at time zone o.time_zone)::date as day, v.point_id, c.eggs
-                     from organization o
-                     join visit v on v.organization_id = o.organization_id
+         from (select day - (extract(dow from day)::integer - week_start + 7) % 7 as week, point_id, sum(eggs) as eggs
+               from (select (v.happened_at at time zone o.time_zone)::date as day, o.week_start, v.point_id, c.eggs
+                     from center_calendar o
+                     join visit v on v.center_id = o.center_id
                       and v.happened_at >= $2::date::timestamp at time zone o.time_zone
                       and v.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
                      join egg_count c on c.visit_id = v.id and c.voided_at is null
-                     where v.center_id = $1 and v.voided_at is null) readings
+                     where o.center_id = $1 and v.voided_at is null) readings
                group by 1, 2) ovitraps
          group by 1",
     )
@@ -99,17 +98,17 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
                 v.result, v.bag_code, v.eggs
          from (select v.point_id, v.membership_id, (v.happened_at at time zone o.time_zone)::date as day,
                       v.result::text, v.bag_code, c.eggs
-               from organization o
-               join visit v on v.organization_id = o.organization_id
+               from center_calendar o
+               join visit v on v.center_id = o.center_id
                 and v.happened_at >= $2::date::timestamp at time zone o.time_zone
                 and v.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
                left join egg_count c on c.visit_id = v.id and c.voided_at is null
-               where v.center_id = $1 and v.voided_at is null
+               where o.center_id = $1 and v.voided_at is null
                union all
                select a.point_id, a.membership_id, a.due_on,
-                      case when a.due_on < app_today() then 'missed' else 'planned' end, null, null
-               from assignment a join organization o on o.organization_id = a.organization_id
-               cross join lateral (select a.due_on - extract(dow from a.due_on)::integer as start) week
+                      case when a.due_on < app_today($1) then 'missed' else 'planned' end, null, null
+               from assignment a join center_calendar o on o.center_id = a.center_id
+               cross join lateral (select a.due_on - (extract(dow from a.due_on)::integer - o.week_start + 7) % 7 as start) week
                where a.center_id = $1 and a.cancelled_at is null and a.due_on between $2 and $3
                  and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
                  and not exists (select 1 from visit v
@@ -187,6 +186,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, period.center_id).await?;
     let rows = read(&mut tx, period.center_id, period.from, period.to).await?;
+    let first_day = db::week_start(&mut tx).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "results_exported").await?;
     tx.commit().await?;
     // The mark at the start tells Excel that accents are UTF-8.
@@ -195,7 +195,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
         ["Semana", "Año", "Fecha", "Código", "Punto", "Latitud", "Longitud", "Persona", "Bolsa", "Resultado", "Huevos"];
     file.write_record(header).map_err(|_| ApiError::Internal("csv"))?;
     for row in rows {
-        let week = Week::of(row.on);
+        let week = first_day.week(row.on);
         let (reading, eggs) = match row.reading {
             Reading::Planned => ("Por visitar", None),
             Reading::Missed => ("Sin visitar", None),

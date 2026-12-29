@@ -16,7 +16,7 @@ use super::{
     pieces::{Choice, Place},
     shared,
 };
-use crate::{dates, feedback::tell, parts::number, releases::skip_name};
+use crate::{dates, feedback::tell, measures::number, releases::skip_name};
 
 #[component]
 pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl IntoView {

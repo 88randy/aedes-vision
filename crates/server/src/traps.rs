@@ -129,7 +129,7 @@ async fn list(
         "select p.id, p.code, p.name,
                 (select (max(v.happened_at) at time zone o.time_zone)::date from visit v
                  where v.point_id = p.id and v.voided_at is null)
-         from sampling_point p join organization o on o.organization_id = p.organization_id
+         from sampling_point p join center_calendar o on o.center_id = p.center_id
          where p.center_id = $1 and p.is_active
            and not exists (select 1 from trap_stay s where s.point_id = p.id and s.until is null)
          order by p.code",
@@ -281,7 +281,7 @@ async fn read(app: &App, member: &Member, period: &Period, limit: usize) -> Resu
     let mut tx = member.begin(app).await?;
     member.require_center(&mut tx, period.center_id).await?;
     let rows: Vec<PaddleLine> = sqlx::query_as(select_paddles!(
-        "join organization o on o.organization_id = d.organization_id
+        "join center_calendar o on o.center_id = d.center_id
          where d.center_id = $1
            and (d.until is null or (d.since >= $2::date::timestamp at time zone o.time_zone
                                     and d.since < ($3::date + 1)::timestamp at time zone o.time_zone))
@@ -409,7 +409,7 @@ async fn trace(State(app): State<App>, member: Member, Path(code): Path<String>)
     let counts: Vec<(Date, i32)> = sqlx::query_as(
         "select * from (select (v.happened_at at time zone o.time_zone)::date, c.eggs, v.happened_at
                         from visit v join egg_count c on c.visit_id = v.id and c.voided_at is null
-                             join organization o on o.organization_id = v.organization_id
+                             join center_calendar o on o.center_id = v.center_id
                         where v.id = any($1) order by v.happened_at desc limit 52) last order by happened_at",
     )
     .bind(&visits)

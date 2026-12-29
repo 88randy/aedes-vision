@@ -17,7 +17,8 @@ use super::{Desk, Open, absence_name, points, quadrant, work_name};
 use crate::{
     api, dates,
     feedback::{tell, tell_with_undo},
-    parts::{Form, Panel, Remote, Sending, count, remote, work},
+    measures::count,
+    parts::{Form, Panel, Remote, Sending, remote, work},
 };
 
 pub fn view(desk: Desk, open: Open) -> AnyView {

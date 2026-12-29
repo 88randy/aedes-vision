@@ -6,6 +6,7 @@ mod common;
 use aedes_domain::{
     access::{Center, Me, Role, SecondFactor},
     people::{LinkDetails, NewLink, People, Person},
+    region::Region,
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, blocked, join, person};
@@ -216,7 +217,7 @@ async fn only_admins_manage_and_only_in_their_organization(pool: PgPool) {
     boss.post(&format!("/api/people/{foreign_person}/recovery"), json!({}))
         .await
         .fails(StatusCode::NOT_FOUND, "not_found");
-    boss.put(&format!("/api/centers/{foreign_center}"), json!({ "name": "X", "is_active": false }))
+    boss.put(&format!("/api/centers/{foreign_center}"), json!({ "name": "X", "is_active": false, "place": {} }))
         .await
         .fails(StatusCode::NOT_FOUND, "not_found");
 
@@ -346,16 +347,20 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let counters: &[&str] = &["admin", "lab"];
     let count = json!({ "visit_id": id, "photo_id": id, "marks": [] });
     let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "daily_goal": 9, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
+    let organization_change = json!({ "name": "Norte", "region": Region::default() });
     let routes = [
         ("POST", "/api/problems/accept".to_owned(), json!({ "visit_id": id, "kind": "far" }), planners),
         ("POST", format!("/api/visits/{id}/void"), json!({ "reason": "Prueba" }), planners),
         ("PUT", "/api/settings".to_owned(), settings, admins),
+        ("PUT", "/api/organization".to_owned(), organization_change, admins),
+        ("PUT", "/api/organization/logo".to_owned(), json!({}), admins),
+        ("POST", "/api/organizations".to_owned(), json!({ "name": "X", "region": Region::default() }), &[]),
         ("POST", "/api/lab/bags/B-1/receive".to_owned(), json!({}), counters),
         ("POST", format!("/api/lab/visits/{id}/photos"), json!({}), counters),
         ("POST", format!("/api/lab/visits/{id}/return"), json!({}), counters),
         ("POST", "/api/lab/counts".to_owned(), count, counters),
         ("POST", "/api/centers".to_owned(), json!({ "code": "", "name": "" }), admins),
-        ("PUT", format!("/api/centers/{id}"), json!({ "name": "X", "is_active": true }), admins),
+        ("PUT", format!("/api/centers/{id}"), json!({ "name": "X", "is_active": true, "place": {} }), admins),
         ("POST", "/api/people/invitations".to_owned(), invitation, admins),
         ("POST", format!("/api/people/invitations/{id}/cancel"), json!({}), admins),
         ("PUT", format!("/api/people/{id}"), change, admins),

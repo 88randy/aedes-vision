@@ -7,7 +7,8 @@ use super::unit_name;
 use crate::{
     api,
     feedback::tell,
-    parts::{Check, Form, Panel, Remote, Sending, Shape, TextField, number, remote, work},
+    measures::number,
+    parts::{Check, Form, Panel, Remote, Sending, Shape, TextField, remote, work},
 };
 
 #[component]

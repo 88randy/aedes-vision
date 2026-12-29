@@ -8,19 +8,18 @@ use uuid::Uuid;
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{CenterChoice, Form, Remote, Sending, WithReason, count, remote, work},
+    measures::{count, distance, length_read, length_unit, length_written},
+    parts::{CenterChoice, DaysChoice, Form, Remote, Sending, WithReason, remote, work},
+    region::is_imperial,
 };
 
 fn explain(problem: &Problem) -> String {
     let amount = problem.amount.abs().round() as usize;
     match problem.kind {
-        ProblemKind::Far if amount >= 1000 => {
-            format!("La visita se guardó a {:.1} km del punto", problem.amount / 1000.0)
-        }
-        ProblemKind::Far => format!("La visita se guardó a {} del punto", count(amount, "metro", "metros")),
+        ProblemKind::Far => format!("La visita se guardó a {} del punto", distance(problem.amount)),
         ProblemKind::Nowhere if amount == 0 => "La visita se guardó sin ubicación".to_owned(),
         ProblemKind::Nowhere => {
-            format!("La ubicación de la visita es imprecisa. Puede estar a {} de ahí", count(amount, "metro", "metros"))
+            format!("La ubicación de la visita es imprecisa. Puede estar a {} de ahí", distance(problem.amount))
         }
         ProblemKind::Clock => format!(
             "El reloj del teléfono iba {} {}",
@@ -28,7 +27,7 @@ fn explain(problem: &Problem) -> String {
             if problem.amount < 0.0 { "atrasado" } else { "adelantado" },
         ),
         ProblemKind::Eggs if amount == 0 => "En campo vieron huevos y en el conteo no hay".to_owned(),
-        ProblemKind::Eggs => format!("En campo no vieron huevos y el conteo tiene {}", crate::parts::number(amount)),
+        ProblemKind::Eggs => format!("En campo no vieron huevos y el conteo tiene {}", crate::measures::number(amount)),
         ProblemKind::Late => format!(
             "La bolsa {} no ha llegado al laboratorio. Se recolectó hace {}",
             problem.bag_code.as_deref().unwrap_or_default(),
@@ -67,7 +66,7 @@ pub fn Reviews() -> impl IntoView {
                 view! {
                     <ul class="rows">{rows}</ul>
                     {(hidden > 0)
-                        .then(|| view! { <p class="soft">{format!("Se muestran las más recientes. Faltan {} más.", crate::parts::number(hidden))}</p> })}
+                        .then(|| view! { <p class="soft">{format!("Se muestran las más recientes. Faltan {} más.", crate::measures::number(hidden))}</p> })}
                 }
                 .into_any()
             })}
@@ -139,7 +138,7 @@ pub fn Rules() -> impl IntoView {
 #[component]
 fn RulesForm(settings: Settings) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let distance = RwSignal::new(settings.max_distance_m.to_string());
+    let far = RwSignal::new(length_written(settings.max_distance_m).to_string());
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
@@ -149,7 +148,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let submit = move || {
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
         let body = Settings {
-            max_distance_m: read(distance),
+            max_distance_m: length_read(read(far)),
             max_clock_min: read(clock),
             max_bag_hours: read(bag),
             route_days: read(routes),
@@ -174,37 +173,12 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             </div>
         }
     };
-    let days = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
-        .into_iter()
-        .zip(0_i16..)
-        .map(|(name, day)| {
-            let toggle = move |_| {
-                work_days.update(|days| {
-                    let before = days.len();
-                    days.retain(|d| *d != day);
-                    if days.len() == before {
-                        days.push(day);
-                    }
-                });
-            };
-            view! {
-                <button
-                    type="button"
-                    class="chip"
-                    aria-pressed=move || work_days.with(|days| days.contains(&day)).to_string()
-                    on:click=toggle
-                >
-                    {name}
-                </button>
-            }
-        })
-        .collect_view();
     view! {
         <div class="narrow">
         <h2>"Pedir revisión cuando"</h2>
         <Form sending action="Guardar ajustes" submit>
             <div class="rows">
-                {row("distance", "La visita se guarda lejos del punto, a más de", "metros", distance, ("10", "5000"))}
+                {row("distance", "La visita se guarda lejos del punto, a más de", length_unit(), far, if is_imperial() { ("40", "16400") } else { ("10", "5000") })}
                 {row("clock", "El reloj del teléfono está mal por más de", "minutos", clock, ("1", "1440"))}
                 {row("bag", "La bolsa no llega al laboratorio en", "horas", bag, ("1", "720"))}
             </div>
@@ -213,7 +187,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("goal", "Meta de cada persona por día", "puntos", goal, ("1", "500"))}
                 <fieldset class="row">
                     <legend>"Días de trabajo"</legend>
-                    <span class="chips">{days}</span>
+                    <DaysChoice days=work_days />
                 </fieldset>
             </div>
             <h2>"Recorridos"</h2>

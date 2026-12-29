@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::{
     dates,
     inventory::amount,
-    parts::{Remote, count, remote, work},
+    measures::{count, distance},
+    parts::{Remote, remote, work},
     reviews::{VoidVisit, accepted},
     scan::Scan,
     traps::Card,
@@ -132,8 +133,7 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
 fn OneStep(step: Step) -> impl IntoView {
     let place = |meters: Option<f64>| match meters {
         None => "Sin ubicación".to_owned(),
-        Some(m) if m >= 1000.0 => format!("A {:.1} km del punto", m / 1000.0),
-        Some(m) => format!("A {} del punto", count(m.round() as usize, "metro", "metros")),
+        Some(m) => format!("A {} del punto", distance(m)),
     };
     let eggs = |n: i32| if n == 0 { "sin huevos".to_owned() } else { count(n as usize, "huevo", "huevos") };
     let (what, detail) = match step.what {
