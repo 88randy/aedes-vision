@@ -4083,10 +4083,23 @@ button.sky-day:hover,
   justify-content: space-between;
 }
 
-.report .notice {
+.notice {
   padding: 12px 16px;
   background: var(--hover);
   border-radius: var(--control);
+}
+
+/* What a person has to decide about. */
+.notice.asks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+  list-style: none;
+}
+
+.legend .known {
+  background: var(--ink);
 }
 
 @media print {

@@ -136,15 +136,28 @@ pub struct Problem {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Problems {
-    /// Can be more than the ones in the list.
+    /// The visits that have one. Can be more than the ones in the list.
     pub total: i64,
     pub newest: Vec<Problem>,
+}
+
+/// One visit with everything that helps to decide whether it is right.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Review {
+    pub visit: VisitHistory,
+    /// Empty when someone already answered.
+    pub problems: Vec<Problem>,
+    /// Latitude and longitude.
+    pub point: (f64, f64),
+    /// Where the phone was.
+    pub saved: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AcceptProblem {
     pub visit_id: Uuid,
-    pub kind: ProblemKind,
+    /// The ones that the person saw.
+    pub kinds: Vec<ProblemKind>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

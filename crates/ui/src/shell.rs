@@ -38,7 +38,7 @@ use crate::{
     releases::{Lots, PlanReleases, Releases},
     report::ReportPage,
     results::Results,
-    reviews::{Reviews, Rules},
+    reviews::{ReviewPage, Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
     traps::{PaddlesPage, TrapsPage},
     visits::{NextStep, Visits},
@@ -153,6 +153,7 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/clima") view=|| view! { <Only roles=PLANNERS><Weather /></Only> } />
                     <Route path=path!("/reporte") view=|| view! { <Only roles=PLANNERS><ReportPage /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
+                    <Route path=path!("/revisar/:visit") view=|| view! { <Only roles=PLANNERS><ReviewPage /></Only> } />
                     <Route path=path!("/incidencias") view=|| view! { <Only roles=PLANNERS><Incidents /></Only> } />
                     <Route
                         path=path!("/incidencias/:code")

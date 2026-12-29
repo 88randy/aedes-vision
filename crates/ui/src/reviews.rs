@@ -1,16 +1,18 @@
 //! Visits that need someone to look at them, and when that happens.
 
-use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Settings};
+use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Review, Settings};
 use leptos::prelude::*;
-use leptos_router::components::A;
+use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
 use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    history::Record,
+    map::{Mark, PointMap},
     measures::{count, distance, length_read, length_unit, length_written},
-    parts::{CenterChoice, DaysChoice, Form, Remote, Sending, WithReason, remote, work},
+    parts::{CenterChoice, DaysChoice, Form, Nothing, Remote, Sending, Shape, WithReason, remote, work},
     region::is_imperial,
 };
 
@@ -52,10 +54,21 @@ pub fn accepted(kind: ProblemKind) -> &'static str {
     }
 }
 
+/// A visit can have several problems, and it is reviewed once.
+fn by_visit(problems: Vec<Problem>) -> Vec<Vec<Problem>> {
+    let mut visits: Vec<Vec<Problem>> = Vec::new();
+    for problem in problems {
+        match visits.last_mut() {
+            Some(visit) if visit[0].visit_id == problem.visit_id => visit.push(problem),
+            _ => visits.push(vec![problem]),
+        }
+    }
+    visits
+}
+
 #[component]
 pub fn Reviews() -> impl IntoView {
     let work = work();
-    let voiding = RwSignal::new(None::<Uuid>);
     // The number in the menu can be old.
     work.problems.reload();
     view! {
@@ -64,10 +77,11 @@ pub fn Reviews() -> impl IntoView {
             .problems
             .show(move |problems| {
                 if problems.total == 0 {
-                    return view! { <p>{t!("Todo está revisado.")}</p> }.into_any();
+                    return view! { <Nothing text=t!("Todo está revisado.") icon=DONE /> }.into_any();
                 }
-                let hidden = problems.total as usize - problems.newest.len();
-                let rows = problems.newest.into_iter().map(|problem| view! { <Row problem voiding /> }).collect_view();
+                let visits = by_visit(problems.newest);
+                let hidden = (problems.total as usize).saturating_sub(visits.len());
+                let rows = visits.into_iter().map(|problems| view! { <Row problems /> }).collect_view();
                 view! {
                     <ul class="rows">{rows}</ul>
                     {(hidden > 0)
@@ -75,45 +89,140 @@ pub fn Reviews() -> impl IntoView {
                 }
                 .into_any()
             })}
-        {move || {
-            voiding
-                .get()
-                .map(|visit| {
-                    let done = Callback::new(move |()| work.problems.reload());
-                    view! { <VoidVisit visit done close=Callback::new(move |()| voiding.set(None)) /> }
-                })
-        }}
     }
 }
 
+const DONE: &str = "M20 7 10 17l-5-5";
+
 #[component]
-fn Row(problem: Problem, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
+fn Row(problems: Vec<Problem>) -> impl IntoView {
+    let first = problems[0].clone();
+    let what = problems.iter().map(|problem| view! { <strong>{explain(problem)}</strong> }).collect_view();
+    view! {
+        <li>
+            <a class="row" href=format!("/revisar/{}", first.visit_id)>
+                <span class="two">
+                    {what}
+                    <span class="soft">{format!("{} ({}). {}", first.point_name, first.point_code, first.person_name)}</span>
+                </span>
+                <time class="end">{dates::moment(first.at)}</time>
+            </a>
+        </li>
+    }
+}
+
+/// One visit: what looks wrong, where it was, everything that happened, and the answer.
+#[component]
+pub fn ReviewPage() -> impl IntoView {
     let work = work();
+    let params = use_params_map();
+    let review: Remote<Review> = remote(work.state, move || {
+        params.with(|p| p.get("visit")).map(|id| format!("/api/problems/{}", js_sys::encode_uri_component(&id)))
+    });
+    view! { {review.show_after(Shape::Text, move |review| view! { <OneReview review /> })} }
+}
+
+#[component]
+fn OneReview(review: Review) -> impl IntoView {
+    let work = work();
+    let Review { visit, problems, point, saved } = review;
+    let id = visit.visit_id;
     let sending = Sending::new(work.state);
-    let (visit_id, kind) = (problem.visit_id, problem.kind);
-    let accept = move |_| {
-        let body = AcceptProblem { visit_id, kind };
+    let voiding = RwSignal::new(false);
+    let navigate = use_navigate();
+    // To answer many of them, the next one opens on its own.
+    let go_on = Callback::new(move |()| {
+        let waiting: Vec<_> =
+            work.problems.value().into_iter().flat_map(|list| list.newest).map(|p| p.visit_id).collect();
+        let after = waiting.iter().rposition(|visit| *visit == id).map_or(0, |last| last + 1);
+        let next = waiting[after..].iter().chain(&waiting).find(|visit| **visit != id);
+        work.problems.reload();
+        navigate(&next.map_or("/revisar".to_owned(), |next| format!("/revisar/{next}")), Default::default());
+    });
+    let kinds: Vec<_> = problems.iter().map(|problem| problem.kind).collect();
+    let approve = move |_| {
+        let body = AcceptProblem { visit_id: id, kinds: kinds.clone() };
         sending.run(async move { api::post::<()>("/api/problems/accept", &body).await }, move |()| {
-            work.problems.reload();
-            tell(t!("Visita aceptada"));
+            tell(t!("Visita aprobada"));
+            go_on.run(());
         });
     };
-    let code = problem.bag_code.clone().unwrap_or_else(|| problem.point_code.clone());
+    let mark = |id: &str, name: &str, (lat, lon): (f64, f64), look| Mark {
+        id: id.to_owned(),
+        code: name.to_owned(),
+        lat,
+        lon,
+        look,
+    };
+    let mut marks = vec![mark("point", &visit.point_code, point, "assigned")];
+    marks.extend(saved.map(|saved| mark("saved", t!("Donde se guardó"), saved, "alert")));
+    let marks = Signal::stored(marks);
+    let is_pending = !problems.is_empty();
+    let is_void = visit.is_void;
+    let made = problems.first().map(|problem| {
+        view! {
+            <dl class="facts plain">
+                <dt>{t!("Fecha")}</dt><dd>{dates::full(dates::day_of(problem.at))}</dd>
+                <dt>{t!("Hora")}</dt><dd>{dates::hour(problem.at)}</dd>
+                <dt>{t!("Persona")}</dt><dd>{problem.person_name.clone()}</dd>
+            </dl>
+        }
+    });
+    let what = problems.iter().map(|problem| view! { <li>{explain(problem)}</li> }).collect_view();
+    let history = format!("/historial/{}", visit.bag_code.as_ref().unwrap_or(&visit.point_code));
+    let code = match &visit.bag_code {
+        Some(bag) => t!("{}, bolsa {bag}", visit.point_code),
+        None => visit.point_code.clone(),
+    };
     view! {
-        <li class="row">
-            <span class="two">
-                <strong>{explain(&problem)}</strong>
-                <span class="soft">
-                    {format!("{} ({}). {}, {}", problem.point_name, problem.point_code, problem.person_name, dates::moment(problem.at))}
-                </span>
-                <span class="problem" role="alert">{sending.message}</span>
-            </span>
-            <span class="end">
-                <A href=format!("/historial/{code}")>{t!("Historial")}</A>
-                <button class="quiet" on:click=move |_| voiding.set(Some(visit_id))>{t!("Anular visita")}</button>
-                <button class="secondary" disabled=sending.busy on:click=accept>{t!("Está bien")}</button>
-            </span>
-        </li>
+        <header class="title">
+            <div class="two">
+                <h1>{visit.point_name.clone()}</h1>
+                <span class="code soft">{code}</span>
+            </div>
+            {is_pending
+                .then(|| {
+                    view! {
+                        <div class="actions">
+                            <button class="quiet" disabled=sending.busy on:click=move |_| voiding.set(true)>{t!("Anular visita")}</button>
+                            <button class="primary" disabled=sending.busy on:click=approve>{t!("Aprobar visita")}</button>
+                        </div>
+                    }
+                })}
+        </header>
+        <div class="incident">
+            <section class="stack">
+                <Show when=move || !sending.message.get().is_empty()>
+                    <p class="message" role="alert">{sending.message}</p>
+                </Show>
+                {if is_pending {
+                    view! { <ul class="notice asks">{what}</ul> }.into_any()
+                } else if is_void {
+                    view! { <p class="notice">{t!("Esta visita está anulada.")}</p> }.into_any()
+                } else {
+                    view! { <p class="notice">{t!("Esta visita ya está revisada.")}</p> }.into_any()
+                }}
+                {made}
+                <div>
+                    <PointMap marks close=true pick=Callback::new(|_| ()) />
+                    <p class="legend">
+                        <span><i class="known"></i>{t!("Punto")}</span>
+                        {if saved.is_some() {
+                            view! { <span><i class="alert"></i>{t!("Donde se guardó")}</span> }.into_any()
+                        } else {
+                            view! { <span>{t!("La visita se guardó sin ubicación")}</span> }.into_any()
+                        }}
+                    </p>
+                </div>
+            </section>
+            <section class="stack">
+                <header class="title"><h2>{t!("Qué pasó")}</h2><a href=history>{t!("Ver historial")}</a></header>
+                <Record visit />
+            </section>
+        </div>
+        <Show when=move || voiding.get()>
+            <VoidVisit visit=id done=go_on close=Callback::new(move |()| voiding.set(false)) />
+        </Show>
     }
 }
 

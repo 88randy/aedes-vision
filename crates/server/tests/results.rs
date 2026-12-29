@@ -7,7 +7,8 @@ use aedes_domain::{
     access::Center,
     field::Outcome,
     results::{
-        Counted, Problem, ProblemKind, Problems, Reading, VisitHistory, WeekResults, What, WorkdayRoute, WorkdaySummary,
+        Counted, Problem, ProblemKind, Problems, Reading, Review, VisitHistory, WeekResults, What, WorkdayRoute,
+        WorkdaySummary,
     },
 };
 use axum::http::StatusCode;
@@ -113,7 +114,13 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     }
     assert_eq!(found.len(), 4);
 
-    let accept = json!({ "visit_id": far, "kind": "far" });
+    // The person sees the visit with its place before answering.
+    let review: Review = client.get(&format!("/api/problems/{far}")).await.read();
+    assert_eq!((review.visit.visit_id, review.problems[0].kind, review.problems.len()), (far, ProblemKind::Far, 1));
+    assert!(review.saved.is_some_and(|(latitude, _)| (latitude - review.point.0 - 0.001).abs() < 1e-9));
+    client.get(&format!("/api/problems/{center}")).await.fails(StatusCode::NOT_FOUND, "not_found");
+
+    let accept = json!({ "visit_id": far, "kinds": ["far"] });
     let mut other = Client::new(&pool).await;
     other.login("sup@norte.test", PASSWORD).await;
     let (first, second) = tokio::join!(
@@ -124,7 +131,7 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     statuses.sort();
     assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
     // Only a problem that exists can be accepted.
-    let healthy = json!({ "visit_id": far, "kind": "eggs" });
+    let healthy = json!({ "visit_id": far, "kinds": ["eggs"] });
     client.post("/api/problems/accept", healthy).await.fails(StatusCode::CONFLICT, "already_resolved");
 
     counted(&pool, late, 3).await;
@@ -247,7 +254,7 @@ async fn accepted_problems_return_only_when_the_visit_says_something_else(pool: 
     // Moving the point does not question old visits.
     sqlx::query("update sampling_point set latitude = 20").execute(&pool).await.unwrap();
     assert_eq!(client.get(&list).await.read::<Problems>().total, 1);
-    let accept = json!({ "visit_id": near, "kind": "eggs" });
+    let accept = json!({ "visit_id": near, "kinds": ["eggs"] });
     client.post("/api/problems/accept", accept).await.read::<()>();
     assert_eq!(client.get(&list).await.read::<Problems>().total, 0);
     sqlx::raw_sql(
