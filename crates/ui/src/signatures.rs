@@ -4,6 +4,7 @@ use aedes_domain::signatures::{Drawing, HEIGHT, MAX_POINTS, NewSignature, Paper,
 use leptos::{ev::PointerEvent, prelude::*};
 use wasm_bindgen::JsCast;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -85,7 +86,7 @@ pub fn SignaturePad(drawing: RwSignal<Drawing>, #[prop(into)] label: String) -> 
                 <path class="ink" d=move || drawing.with(Drawing::path)></path>
             </svg>
             <button type="button" class="quiet" disabled=is_empty on:click=move |_| drawing.set(Drawing::default())>
-                "Borrar"
+                {t!("Borrar")}
             </button>
         </div>
     }
@@ -94,7 +95,7 @@ pub fn SignaturePad(drawing: RwSignal<Drawing>, #[prop(into)] label: String) -> 
 #[component]
 fn Ink(drawing: Drawing) -> impl IntoView {
     view! {
-        <svg viewBox=view_box() role="img" aria-label="Firma">
+        <svg viewBox=view_box() role="img" aria-label=t!("Firma")>
             <path class="ink" d=drawing.path()></path>
         </svg>
     }
@@ -102,9 +103,9 @@ fn Ink(drawing: Drawing) -> impl IntoView {
 
 fn side_name(side: Side) -> &'static str {
     match side {
-        Side::Gives => "Entregó",
-        Side::Receives => "Recibió",
-        Side::Records => "Registró",
+        Side::Gives => t!("Entregó"),
+        Side::Receives => t!("Recibió"),
+        Side::Records => t!("Registró"),
     }
 }
 
@@ -146,7 +147,7 @@ fn One(signer: Signer, signing: RwSignal<Option<Signer>>) -> impl IntoView {
     let mark = match signer.signature {
         Some(signature) => {
             let when = format!("{}, {}", dates::full(dates::day_of(signature.at)), dates::hour(signature.at));
-            let place = signature.in_front_of.map(|name| format!(", en la pantalla de {name}")).unwrap_or_default();
+            let place = signature.in_front_of.map(|name| t!(", en la pantalla de {name}")).unwrap_or_default();
             view! {
                 <div class="mark"><Ink drawing=signature.drawing /></div>
                 <span class="soft">{when}{place}</span>
@@ -155,10 +156,10 @@ fn One(signer: Signer, signing: RwSignal<Option<Signer>>) -> impl IntoView {
         }
         None if signer.can_sign => {
             let class = if signer.is_awaited { "primary no-print" } else { "secondary no-print" };
-            view! { <div class="mark"><button class=class on:click=move |_| signing.set(Some(asked.clone()))>"Firmar"</button></div> }
+            view! { <div class="mark"><button class=class on:click=move |_| signing.set(Some(asked.clone()))>{t!("Firmar")}</button></div> }
                 .into_any()
         }
-        None => view! { <div class="mark"><span class="soft no-print">"Sin firmar"</span></div> }.into_any(),
+        None => view! { <div class="mark"><span class="soft no-print">{t!("Sin firmar")}</span></div> }.into_any(),
     };
     view! {
         <section>
@@ -179,21 +180,21 @@ fn Sign(signer: Signer, path: String, done: Callback<()>, close: Callback<()>) -
     });
     // Whoever is in front of the screen has to know whose signature it is.
     let title = match signer.name.filter(|_| signer.is_awaited) {
-        Some(name) => format!("Firma de {name}"),
-        None => "Tu firma".to_owned(),
+        Some(name) => t!("Firma de {name}"),
+        None => t!("Tu firma").to_owned(),
     };
     let submit = move || {
         let (path, body) = (path.clone(), NewSignature { side: signer.side, drawing: drawing.get_untracked() });
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             done.run(());
             close.run(());
-            tell("Firma guardada");
+            tell(t!("Firma guardada"));
         });
     };
     view! {
         <Ask title close>
-            <Form sending action="Guardar firma" submit>
-                <SignaturePad drawing label="Firma aquí" />
+            <Form sending action=t!("Guardar firma") submit>
+                <SignaturePad drawing label=t!("Firma aquí") />
             </Form>
         </Ask>
     }
@@ -214,15 +215,15 @@ pub fn ToSign(papers: &'static [Paper]) -> impl IntoView {
                 .map(|Unsigned { paper, folio, at, side, person_name }| {
                     let path = if paper == Paper::Voucher { "/movimientos" } else { "/motos/carta" };
                     let what = match (side, &person_name) {
-                        (_, None) => "llegó de otro centro",
-                        (Side::Gives, _) => "devolución",
-                        _ => "entrega",
+                        (_, None) => t!("llegó de otro centro"),
+                        (Side::Gives, _) => t!("devolución"),
+                        _ => t!("entrega"),
                     };
                     view! {
                         <li>
                             <a class="row" href=format!("{path}/{folio}")>
                                 <span class="two">
-                                    <span>{person_name.unwrap_or_else(|| "Este centro".to_owned())}</span>
+                                    <span>{person_name.unwrap_or_else(|| t!("Este centro").to_owned())}</span>
                                     <span class="soft">{format!("{}, {what}, {}", paper_folio(paper, folio), dates::moment(at))}</span>
                                 </span>
                             </a>
@@ -230,7 +231,7 @@ pub fn ToSign(papers: &'static [Paper]) -> impl IntoView {
                     }
                 })
                 .collect_view();
-            view! { <section class="stack"><h2>"Por firmar"</h2><ul class="rows">{rows}</ul></section> }
+            view! { <section class="stack"><h2>{t!("Por firmar")}</h2><ul class="rows">{rows}</ul></section> }
         })
     }
 }

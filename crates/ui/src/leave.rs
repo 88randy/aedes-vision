@@ -8,6 +8,7 @@ use wasm_bindgen::{JsCast, prelude::Closure};
 use web_sys::{Element, MouseEvent};
 
 use crate::parts::Ask;
+use crate::words::t;
 
 type Hold = Box<dyn Fn() -> bool>;
 
@@ -102,11 +103,11 @@ pub fn LeaveGuard(
     let go = StoredValue::new_local(go);
     view! {
         <Show when=move || asked.with(Option::is_some)>
-            <Ask title="¿Salir sin guardar?" close=Callback::new(move |()| asked.set(None))>
+            <Ask title=t!("¿Salir sin guardar?") close=Callback::new(move |()| asked.set(None))>
                 <p>{note}</p>
                 <div class="actions">
-                    <button class="quiet" on:click=move |_| go.with_value(|go| go())>"Salir sin guardar"</button>
-                    <button class="primary" autofocus on:click=move |_| asked.set(None)>"Seguir aquí"</button>
+                    <button class="quiet" on:click=move |_| go.with_value(|go| go())>{t!("Salir sin guardar")}</button>
+                    <button class="primary" autofocus on:click=move |_| asked.set(None)>{t!("Seguir aquí")}</button>
                 </div>
             </Ask>
         </Show>

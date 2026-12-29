@@ -1,6 +1,7 @@
 //! One visit: what happened, whether there are eggs, and which bag.
 
 use crate::feedback::tell;
+use crate::words::t;
 use aedes_domain::{
     field::{FieldPoint, FieldSupply, Left, LeftPaddle, Outcome, Used},
     phone::{Done, Phone, SaveVisit, Stop, Today},
@@ -48,17 +49,17 @@ pub fn Visit(stop: Stop, working: bool) -> impl IntoView {
             <footer>
                 {(!is_final && working)
                     .then(|| {
-                        view! { <button class="primary" on:click=move |_| again.set(true)>"Visitar otra vez"</button> }
+                        view! { <button class="primary" on:click=move |_| again.set(true)>{t!("Visitar otra vez")}</button> }
                     })}
-                <button class="quiet" on:click=move |_| shared.back()>"Volver"</button>
+                <button class="quiet" on:click=move |_| shared.back()>{t!("Volver")}</button>
             </footer>
         }
         .into_any(),
         _ if !working && rejected.is_none() => view! {
             <footer>
                 <Problem />
-                <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>"Iniciar jornada"</button>
-                <button class="quiet" on:click=move |_| shared.back()>"Volver"</button>
+                <button class="primary" disabled=shared.busy on:click=move |_| shared.start_workday()>{t!("Iniciar jornada")}</button>
+                <button class="quiet" on:click=move |_| shared.back()>{t!("Volver")}</button>
             </footer>
         }
         .into_any(),
@@ -79,13 +80,13 @@ pub fn Visit(stop: Stop, working: bool) -> impl IntoView {
 /// The ovitrap and the paddle that should be there.
 #[component]
 fn There(point: FieldPoint) -> impl IntoView {
-    let trap = point.trap.map(|code| format!("Ovitrampa {code}"));
+    let trap = point.trap.map(|code| t!("Ovitrampa {code}"));
     let paddle = point.paddle.map(|paddle| {
         let days = (dates::today() - dates::day_of(paddle.since)).whole_days().max(0) as usize;
-        let name = paddle.code.map_or("Papeleta".to_owned(), |code| format!("Papeleta {code}"));
+        let name = paddle.code.map_or(t!("Papeleta").to_owned(), |code| t!("Papeleta {code}"));
         match days {
-            0 => format!("{name}, puesta hoy"),
-            days => format!("{name}, puesta hace {}", count(days, "día", "días")),
+            0 => t!("{name}, puesta hoy"),
+            days => t!("{name}, puesta hace {}", count(days, t!("día"), t!("días"))),
         }
     });
     (trap.is_some() || paddle.is_some()).then(|| {
@@ -106,8 +107,8 @@ fn Code(id: &'static str, label: &'static str, value: RwSignal<String>) -> impl 
             <label for=id>{label}</label>
             <div class="with-scan">
                 <input id=id autocomplete="off" autocapitalize="characters" bind:value=value />
-                <button type="button" class="secondary" aria-label=format!("Escanear {}", label.to_lowercase()) on:click=move |_| scan_into(value, None)>
-                    "Escanear"
+                <button type="button" class="secondary" aria-label=t!("Escanear {}", label.to_lowercase()) on:click=move |_| scan_into(value, None)>
+                    {t!("Escanear")}
                 </button>
             </div>
         </div>
@@ -141,7 +142,7 @@ fn YesNo(id: &'static str, question: &'static str, answer: RwSignal<Option<bool>
     view! {
         <div class="field">
             <h2 id=id>{question}</h2>
-            <div class="pair" role="group" aria-labelledby=id>{choice(true, "Sí")}{choice(false, "No")}</div>
+            <div class="pair" role="group" aria-labelledby=id>{choice(true, t!("Sí"))}{choice(false, t!("No"))}</div>
         </div>
     }
 }
@@ -155,13 +156,13 @@ fn Supplies(amounts: StoredValue<Amounts>) -> impl IntoView {
         .into_iter()
         .map(|(supply, quantity)| {
             let name = supply.name.clone();
-            let less = format!("Menos {name}");
-            let more = format!("Más {name}");
+            let less = t!("Menos {name}");
+            let more = t!("Más {name}");
             view! {
                 <li>
                     <span class="two">
                         <span>{name}</span>
-                        <span class="soft">{format!("Llevas {}", amount(supply.left.max(0), supply.unit))}</span>
+                        <span class="soft">{t!("Llevas {}", amount(supply.left.max(0), supply.unit))}</span>
                     </span>
                     <span class="stepper">
                         <button
@@ -186,11 +187,11 @@ fn Supplies(amounts: StoredValue<Amounts>) -> impl IntoView {
                 .map(|(s, n)| format!("{}: {}", s.name, number(n.get().unsigned_abs() as usize)))
                 .collect()
         });
-        if used.is_empty() { "Nada".to_owned() } else { used.join(", ") }
+        if used.is_empty() { t!("Nada").to_owned() } else { used.join(", ") }
     };
     view! {
         <details class="supplies">
-            <summary><span class="two"><strong>"Insumos usados"</strong><span class="soft">{told}</span></span></summary>
+            <summary><span class="two"><strong>{t!("Insumos usados")}</strong><span class="soft">{told}</span></span></summary>
             <ul>{rows}</ul>
         </details>
     }
@@ -273,9 +274,9 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
     // The label without which the visit cannot be saved.
     let missing = Memo::new(move |_| {
         if is_collected() && eggs.get().is_some() && is_empty(bag) {
-            Some(("Escanear bolsa", bag))
+            Some((t!("Escanear bolsa"), bag))
         } else if brings.get() && is_empty(trap) {
-            Some(("Escanear ovitrampa", trap))
+            Some((t!("Escanear ovitrampa"), trap))
         } else {
             None
         }
@@ -302,7 +303,7 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
             call::<()>("save_visit", &json!({ "today": dates::today(), "visit": visit })).await?;
             shared.finish().await;
             let located = location.is_some() || corrects.is_some();
-            tell(if located { "Visita guardada" } else { "Visita guardada sin ubicación" });
+            tell(if located { t!("Visita guardada") } else { t!("Visita guardada sin ubicación") });
             Ok(())
         });
     };
@@ -317,39 +318,39 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
     view! {
         {reason.map(|text| view! { <p class="problem">{text}</p> })}
         <There point />
-        <div class="choices" role="group" aria-label="Qué pasó">
-            {choice(Result::Collected, "Papeleta recolectada")}
-            {choice(Result::Closed, "Casa cerrada")}
-            {(!known).then(|| choice(Result::Installed, "Instalé la ovitrampa"))}
-            {choice(Result::Damaged, "Ovitrampa dañada")}
-            {choice(Result::Lost, "No encontré la ovitrampa")}
-            {known.then(|| choice(Result::Removed, "Retiré la ovitrampa"))}
+        <div class="choices" role="group" aria-label=t!("Qué pasó")>
+            {choice(Result::Collected, t!("Papeleta recolectada"))}
+            {choice(Result::Closed, t!("Casa cerrada"))}
+            {(!known).then(|| choice(Result::Installed, t!("Instalé la ovitrampa")))}
+            {choice(Result::Damaged, t!("Ovitrampa dañada"))}
+            {choice(Result::Lost, t!("No encontré la ovitrampa"))}
+            {known.then(|| choice(Result::Removed, t!("Retiré la ovitrampa")))}
         </div>
         <Show when=is_collected>
-            <YesNo id="eggs" question="¿Tiene huevos?" answer=eggs />
+            <YesNo id="eggs" question=t!("¿Tiene huevos?") answer=eggs />
             <Show when=move || !bag.get().is_empty() || typing.get()>
                 <div class="field">
-                    <label for="bag">"Bolsa"</label>
+                    <label for="bag">{t!("Bolsa")}</label>
                     <input id="bag" autocomplete="off" autocapitalize="characters" bind:value=bag />
                 </div>
             </Show>
         </Show>
         <Show when=move || matches!(result.get(), Some(Result::Damaged | Result::Lost))>
-            <YesNo id="another" question="¿Dejaste otra ovitrampa?" answer=another />
+            <YesNo id="another" question=t!("¿Dejaste otra ovitrampa?") answer=another />
         </Show>
         <Show when=move || brings.get()>
-            <Code id="trap" label="Ovitrampa nueva" value=trap />
+            <Code id="trap" label=t!("Ovitrampa nueva") value=trap />
         </Show>
         <Show when=move || (is_collected() && !is_empty(bag)) || brings.get()>
-            <YesNo id="paddle-stays" question="¿Pusiste papeleta nueva?" answer=new_paddle />
+            <YesNo id="paddle-stays" question=t!("¿Pusiste papeleta nueva?") answer=new_paddle />
             <Show when=move || new_paddle.get() == Some(true)>
-                <Code id="paddle" label="Papeleta (opcional)" value=paddle />
+                <Code id="paddle" label=t!("Papeleta (opcional)") value=paddle />
             </Show>
             <Show when=move || is_collected() && (!known || other_trap.get())>
-                <Code id="trap-there" label="Ovitrampa (opcional)" value=trap />
+                <Code id="trap-there" label=t!("Ovitrampa (opcional)") value=trap />
             </Show>
             <Show when=move || is_collected() && known && !other_trap.get()>
-                <button class="quiet" on:click=move |_| other_trap.set(true)>"La ovitrampa es otra"</button>
+                <button class="quiet" on:click=move |_| other_trap.set(true)>{t!("La ovitrampa es otra")}</button>
             </Show>
             {move || has_supplies.then(|| view! { <Supplies amounts=if is_collected() { collecting } else { installing } /> })}
         </Show>
@@ -362,7 +363,7 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
                     view! {
                         <button class="primary" on:click=move |_| scan_into(code, is_bag.then_some(typing))>{text}</button>
                         <Show when=move || is_bag && !typing.get()>
-                            <button class="quiet" on:click=move |_| typing.set(true)>"Escribir el código"</button>
+                            <button class="quiet" on:click=move |_| typing.set(true)>{t!("Escribir el código")}</button>
                         </Show>
                     }
                         .into_any()
@@ -370,13 +371,13 @@ fn Form(point: FieldPoint, rejected: Option<Done>) -> impl IntoView {
                 None => {
                     view! {
                         <button class="primary" disabled=move || outcome().is_none() || shared.busy.get() on:click=save>
-                            "Guardar visita"
+                            {t!("Guardar visita")}
                         </button>
                     }
                         .into_any()
                 }
             }}
-            <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
+            <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>{t!("Volver")}</button>
         </footer>
     }
 }

@@ -1,5 +1,6 @@
 //! What every form of the phone uses.
 
+use crate::words::t;
 use aedes_domain::field::Location;
 use leptos::{prelude::*, task::spawn_local};
 
@@ -53,6 +54,6 @@ impl Place {
     }
 
     pub fn message(self) -> Option<&'static str> {
-        self.looking.get().then_some("Buscando tu ubicación")
+        self.looking.get().then_some(t!("Buscando tu ubicación"))
     }
 }

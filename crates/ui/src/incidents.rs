@@ -7,6 +7,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -18,14 +19,14 @@ use crate::{
 
 pub fn kind_name(kind: IncidentKind) -> &'static str {
     match kind {
-        IncidentKind::Ovitrap => "Ovitrampa",
-        IncidentKind::Community => "Vecinos",
-        IncidentKind::Safety => "Zona insegura",
-        IncidentKind::Accident => "Accidente o lesión",
-        IncidentKind::Motorcycle => "Moto",
-        IncidentKind::Phone => "Teléfono",
-        IncidentKind::Supplies => "Falta material",
-        IncidentKind::Other => "Otra cosa",
+        IncidentKind::Ovitrap => t!("Ovitrampa"),
+        IncidentKind::Community => t!("Vecinos"),
+        IncidentKind::Safety => t!("Zona insegura"),
+        IncidentKind::Accident => t!("Accidente o lesión"),
+        IncidentKind::Motorcycle => t!("Moto"),
+        IncidentKind::Phone => t!("Teléfono"),
+        IncidentKind::Supplies => t!("Falta material"),
+        IncidentKind::Other => t!("Otra cosa"),
     }
 }
 
@@ -67,7 +68,7 @@ pub fn Incidents() -> impl IntoView {
             };
             let shown: Vec<Incident> = list.with_value(|list| list.iter().filter(|i| has(i)).cloned().collect());
             if shown.is_empty() {
-                let text = if search.is_empty() { empty } else { "Ninguna incidencia coincide." };
+                let text = if search.is_empty() { empty } else { t!("Ninguna incidencia coincide.") };
                 return view! { <p class="soft">{text}</p> }.into_any();
             }
             view! { <Table shown /> }.into_any()
@@ -75,25 +76,25 @@ pub fn Incidents() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Incidencias"</h1>
+            <h1>{t!("Incidencias")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <button class="primary" on:click=move |_| adding.set(true)>"Reportar incidencia"</button>
+                <button class="primary" on:click=move |_| adding.set(true)>{t!("Reportar incidencia")}</button>
             </div>
         </header>
         <div class="filters">
             <input
                 type="search"
-                aria-label="Buscar incidencia"
-                placeholder="Buscar por folio, texto o persona"
+                aria-label=t!("Buscar incidencia")
+                placeholder=t!("Buscar por folio, texto o persona")
                 bind:value=search
             />
-            <div class="chips" role="group" aria-label="Ver">{tab(false, "Abiertas")} {tab(true, "Resueltas")}</div>
+            <div class="chips" role="group" aria-label=t!("Ver")>{tab(false, t!("Abiertas"))} {tab(true, t!("Resueltas"))}</div>
         </div>
         {move || if closed.get() {
-            solved.show_after(Shape::Table, move |list| table(list, "Todavía no hay incidencias resueltas.")).into_any()
+            solved.show_after(Shape::Table, move |list| table(list, t!("Todavía no hay incidencias resueltas."))).into_any()
         } else {
-            work.incidents.show_after(Shape::Table, move |list| table(list, "No hay incidencias abiertas.")).into_any()
+            work.incidents.show_after(Shape::Table, move |list| table(list, t!("No hay incidencias abiertas."))).into_any()
         }}
         {move || {
             let people = work.incidents.value().filter(|_| adding.get())?.people;
@@ -111,10 +112,10 @@ fn Table(shown: Vec<Incident>) -> impl IntoView {
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Incidencia"</th>
-                        <th scope="col">"Qué pasó"</th>
-                        <th scope="col">"Reportó"</th>
-                        <th scope="col">"Responsable"</th>
+                        <th scope="col">{t!("Incidencia")}</th>
+                        <th scope="col">{t!("Qué pasó")}</th>
+                        <th scope="col">{t!("Reportó")}</th>
+                        <th scope="col">{t!("Responsable")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -122,9 +123,9 @@ fn Table(shown: Vec<Incident>) -> impl IntoView {
         </div>
         <p class="soft">
             {if total > SHOWN {
-                format!("Se muestran {SHOWN} de {}. Busca para encontrar las demás.", number(total))
+                t!("Se muestran {SHOWN} de {}. Busca para encontrar las demás.", number(total))
             } else {
-                count(total, "incidencia", "incidencias")
+                count(total, t!("incidencia"), t!("incidencias"))
             }}
         </p>
     }
@@ -135,26 +136,26 @@ fn Row(incident: Incident) -> impl IntoView {
     let is_closed = incident.closed_at.is_some();
     view! {
         <tr>
-            <td data-label="Incidencia">
+            <td data-label=t!("Incidencia")>
                 <span class="two">
                     <a class="code" href=format!("/incidencias/{}", incident.code)>{incident.code.clone()}</a>
                     <span class="soft">{kind_name(incident.kind)}</span>
                 </span>
             </td>
-            <td data-label="Qué pasó">
+            <td data-label=t!("Qué pasó")>
                 <span class="two">
                     <span class="brief">{incident.description}</span>
-                    {(incident.is_urgent && !is_closed).then(|| view! { <span class="badge bad">"Urgente"</span> })}
+                    {(incident.is_urgent && !is_closed).then(|| view! { <span class="badge bad">{t!("Urgente")}</span> })}
                 </span>
             </td>
-            <td data-label="Reportó">
+            <td data-label=t!("Reportó")>
                 <span class="two"><span>{incident.reported_by}</span><span class="soft">{dates::moment(incident.at)}</span></span>
             </td>
-            <td data-label="Responsable">
+            <td data-label=t!("Responsable")>
                 {match incident.assignee {
                     Some((_, name)) => name.into_any(),
                     None if is_closed => "–".into_any(),
-                    None => view! { <span class="badge warn">"Sin asignar"</span> }.into_any(),
+                    None => view! { <span class="badge warn">{t!("Sin asignar")}</span> }.into_any(),
                 }}
             </td>
         </tr>
@@ -183,7 +184,7 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<String>("/api/incidents", &body).await }, move |code| {
             work.incidents.reload();
             navigate(&format!("/incidencias/{code}"), Default::default());
-            tell("Incidencia agregada");
+            tell(t!("Incidencia agregada"));
         });
     };
     let kinds = IncidentKind::ALL
@@ -191,10 +192,10 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
         .into_iter()
         .collect_view();
     view! {
-        <Panel title="Reportar incidencia" close>
-            <Form sending action="Reportar incidencia" submit>
+        <Panel title=t!("Reportar incidencia") close>
+            <Form sending action=t!("Reportar incidencia") submit>
                 <div class="field">
-                    <label for="incident-kind">"De qué se trata"</label>
+                    <label for="incident-kind">{t!("De qué se trata")}</label>
                     <select
                         id="incident-kind"
                         on:change=move |e| kind.set(IncidentKind::parse(&event_target_value(&e)).unwrap_or(IncidentKind::Other))
@@ -202,15 +203,15 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
                         {kinds}
                     </select>
                 </div>
-                <LongText label="Qué pasó" value=description />
+                <LongText label=t!("Qué pasó") value=description />
                 <div class="field">
-                    <label for="incident-person">"Responsable (opcional)"</label>
+                    <label for="incident-person">{t!("Responsable (opcional)")}</label>
                     <select id="incident-person" on:change=move |e| assignee.set(event_target_value(&e).parse().ok())>
-                        <option value="">"Sin asignar"</option>
+                        <option value="">{t!("Sin asignar")}</option>
                         {people_options(&people, None)}
                     </select>
                 </div>
-                <Check label="Es urgente" checked=is_urgent change=Callback::new(move |v| is_urgent.set(v)) />
+                <Check label=t!("Es urgente") checked=is_urgent change=Callback::new(move |v| is_urgent.set(v)) />
             </Form>
         </Panel>
     }
@@ -291,7 +292,7 @@ fn Detail(
     let is_urgent = incident.is_urgent;
     let first = view! {
         <li>
-            <strong>"Reportó la incidencia"</strong>
+            <strong>{t!("Reportó la incidencia")}</strong>
             <span class="soft">{format!("{}, {}", incident.reported_by, dates::moment(incident.at))}</span>
         </li>
     };
@@ -301,20 +302,20 @@ fn Detail(
                 <h1>{kind_name(incident.kind)}</h1>
                 <span class="chips">
                     <span class="code soft">{incident.code.clone()}</span>
-                    {(is_urgent && !is_closed).then(|| view! { <span class="badge bad">"Urgente"</span> })}
-                    {is_closed.then(|| view! { <span class="badge good">"Resuelta"</span> })}
+                    {(is_urgent && !is_closed).then(|| view! { <span class="badge bad">{t!("Urgente")}</span> })}
+                    {is_closed.then(|| view! { <span class="badge good">{t!("Resuelta")}</span> })}
                 </span>
             </div>
             <div class="actions">
                 {if is_closed {
-                    view! { <button class="secondary" on:click=move |_| asked.set(Some(Asked::Reopen))>"Abrir otra vez"</button> }
+                    view! { <button class="secondary" on:click=move |_| asked.set(Some(Asked::Reopen))>{t!("Abrir otra vez")}</button> }
                         .into_any()
                 } else {
                     view! {
                         <button class="quiet" disabled=sending.busy on:click=move |_| send(IncidentStep::Urgent(!is_urgent))>
-                            {if is_urgent { "Ya no es urgente" } else { "Marcar como urgente" }}
+                            {if is_urgent { t!("Ya no es urgente") } else { t!("Marcar como urgente") }}
                         </button>
-                        <button class="primary" on:click=move |_| asked.set(Some(Asked::Close))>"Resolver"</button>
+                        <button class="primary" on:click=move |_| asked.set(Some(Asked::Close))>{t!("Resolver")}</button>
                     }
                         .into_any()
                 }}
@@ -324,7 +325,7 @@ fn Detail(
             <section class="stack">
                 <p class="said">{incident.description}</p>
                 <div class="field">
-                    <label for="solver">"Responsable"</label>
+                    <label for="solver">{t!("Responsable")}</label>
                     <select
                         id="solver"
                         disabled=move || is_closed || sending.busy.get()
@@ -334,7 +335,7 @@ fn Detail(
                             }
                         }
                     >
-                        {current.is_none().then(|| view! { <option value="" selected>"Sin asignar"</option> })}
+                        {current.is_none().then(|| view! { <option value="" selected>{t!("Sin asignar")}</option> })}
                         {gone.map(|(_, name)| view! { <option value="" selected>{name}</option> })}
                         {people_options(&people, current)}
                     </select>
@@ -343,11 +344,11 @@ fn Detail(
                 {if has_place {
                     view! { <PointMap marks pick=Callback::new(|_| ()) /> }.into_any()
                 } else {
-                    view! { <p class="soft">"Se reportó sin ubicación."</p> }.into_any()
+                    view! { <p class="soft">{t!("Se reportó sin ubicación.")}</p> }.into_any()
                 }}
             </section>
             <section>
-                <h2>"Seguimiento"</h2>
+                <h2>{t!("Seguimiento")}</h2>
                 <div class="trace">
                     <div class="band" aria-hidden="true"></div>
                     <ol>{first} {events.into_iter().map(|event| view! { <Event event /> }).collect_view()}</ol>
@@ -359,8 +360,8 @@ fn Detail(
                         send(IncidentStep::Comment(comment.get_untracked()));
                     }
                 >
-                    <LongText label="Comentario" value=comment />
-                    <button class="secondary" disabled=sending.busy>"Agregar comentario"</button>
+                    <LongText label=t!("Comentario") value=comment />
+                    <button class="secondary" disabled=sending.busy>{t!("Agregar comentario")}</button>
                 </form>
             </section>
         </div>
@@ -370,12 +371,12 @@ fn Detail(
 #[component]
 fn Event(event: IncidentEvent) -> impl IntoView {
     let (what, note) = match event.what {
-        Happened::Assigned { to } => (format!("Quedó a cargo de {to}"), String::new()),
-        Happened::Commented { note } => ("Comentó".to_owned(), note),
-        Happened::Raised => ("Marcó como urgente".to_owned(), String::new()),
-        Happened::Lowered => ("Quitó lo urgente".to_owned(), String::new()),
-        Happened::Closed { note } => ("Resolvió la incidencia".to_owned(), note),
-        Happened::Reopened { note } => ("Abrió otra vez la incidencia".to_owned(), note),
+        Happened::Assigned { to } => (t!("Quedó a cargo de {to}"), String::new()),
+        Happened::Commented { note } => (t!("Comentó").to_owned(), note),
+        Happened::Raised => (t!("Marcó como urgente").to_owned(), String::new()),
+        Happened::Lowered => (t!("Quitó lo urgente").to_owned(), String::new()),
+        Happened::Closed { note } => (t!("Resolvió la incidencia").to_owned(), note),
+        Happened::Reopened { note } => (t!("Abrió otra vez la incidencia").to_owned(), note),
     };
     view! {
         <li>
@@ -391,8 +392,10 @@ fn Reason(asked: Asked, steps: Signal<String>, done: Callback<()>, close: Callba
     let sending = Sending::new(work().state);
     let text = RwSignal::new(String::new());
     let (title, label, help) = match asked {
-        Asked::Close => ("Resolver incidencia", "Qué se hizo", "Quien la reportó verá esta respuesta en su teléfono."),
-        Asked::Reopen => ("Abrir otra vez", "Por qué", "La incidencia vuelve a la lista de abiertas."),
+        Asked::Close => {
+            (t!("Resolver incidencia"), t!("Qué se hizo"), t!("Quien la reportó verá esta respuesta en su teléfono."))
+        }
+        Asked::Reopen => (t!("Abrir otra vez"), t!("Por qué"), t!("La incidencia vuelve a la lista de abiertas.")),
     };
     let submit = move || {
         let note = text.get_untracked();
@@ -401,7 +404,7 @@ fn Reason(asked: Asked, steps: Signal<String>, done: Callback<()>, close: Callba
         sending.run(async move { api::post::<()>(&path, &step).await }, move |()| {
             done.run(());
             close.run(());
-            tell(if asked == Asked::Close { "Incidencia resuelta" } else { "Incidencia abierta otra vez" });
+            tell(if asked == Asked::Close { t!("Incidencia resuelta") } else { t!("Incidencia abierta otra vez") });
         });
     };
     view! {

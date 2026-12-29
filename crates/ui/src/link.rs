@@ -6,6 +6,7 @@ use aedes_domain::{
 };
 use leptos::{prelude::*, task::spawn_local};
 
+use crate::words::t;
 use crate::{
     State, api,
     entry::{Entry, SignIn},
@@ -51,34 +52,34 @@ pub fn OpenLink(state: RwSignal<State>, link: RwSignal<Option<String>>, token: S
         Some(Err(text)) => view! {
             <Entry>
                 <h1>{text}</h1>
-                <button class="primary" on:click=move |_| leave()>"Ir al inicio"</button>
+                <button class="primary" on:click=move |_| leave()>{t!("Ir al inicio")}</button>
             </Entry>
         }
         .into_any(),
         Some(Ok(d)) if d.has_account && !matches!(state.get(), State::In(_)) => {
-            let title = format!("Entra para unirte a {}", d.organization);
+            let title = t!("Entra para unirte a {}", d.organization);
             view! { <SignIn state title /> }.into_any()
         }
         Some(Ok(d)) if d.has_account => view! {
             <Entry>
-                <h1>{format!("Únete a {}", d.organization)}</h1>
-                <Form sending action="Unirme" submit=move || run(None)><p>{d.email}</p></Form>
+                <h1>{t!("Únete a {}", d.organization)}</h1>
+                <Form sending action=t!("Unirme") submit=move || run(None)><p>{d.email}</p></Form>
             </Entry>
         }
         .into_any(),
         Some(Ok(d)) => {
             let title = match d.kind {
-                LinkKind::Invitation => format!("Te damos la bienvenida a {}", d.organization),
-                LinkKind::Recovery => "Elige una contraseña nueva".to_owned(),
+                LinkKind::Invitation => t!("Te damos la bienvenida a {}", d.organization),
+                LinkKind::Recovery => t!("Elige una contraseña nueva").to_owned(),
             };
             view! {
                 <Entry>
                     <h1>{title}</h1>
-                    <Form sending action="Guardar contraseña" submit=move || run(Some(password.get_untracked()))>
+                    <Form sending action=t!("Guardar contraseña") submit=move || run(Some(password.get_untracked()))>
                         // An email field so that password managers save the right account.
-                        <input type="email" autocomplete="username" readonly aria-label="Correo" value=d.email />
-                        <TextField label="Contraseña nueva" value=password kind="password" complete="new-password" />
-                        <p class="soft">{format!("Al menos {MIN_PASSWORD} caracteres. Una frase es fácil de recordar.")}</p>
+                        <input type="email" autocomplete="username" readonly aria-label=t!("Correo") value=d.email />
+                        <TextField label=t!("Contraseña nueva") value=password kind="password" complete="new-password" />
+                        <p class="soft">{t!("Al menos {MIN_PASSWORD} caracteres. Una frase es fácil de recordar.")}</p>
                     </Form>
                 </Entry>
             }

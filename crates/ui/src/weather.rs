@@ -10,6 +10,7 @@ use leptos::{leptos_dom::helpers::IntervalHandle, prelude::*};
 use serde::Serialize;
 use time::{Date, Duration};
 
+use crate::words::t;
 use crate::{
     dates,
     measures::{count, decimals, degrees, degrees_unit, rain, rain_unit, rain_written, short, wind, wind_unit},
@@ -61,11 +62,15 @@ const WIND: &[(f64, &str)] =
 
 fn words(factor: Factor) -> Words {
     match factor {
-        Factor::Temperature => {
-            Words { name: "Temperatura", unit: degrees_unit(), more: "calor", layer: "temperature", stops: HEAT }
-        }
-        Factor::Rain => Words { name: "Lluvia", unit: rain_unit(), more: "lluvia", layer: "rain", stops: RAIN },
-        Factor::Wind => Words { name: "Viento", unit: wind_unit(), more: "viento", layer: "wind", stops: WIND },
+        Factor::Temperature => Words {
+            name: t!("Temperatura"),
+            unit: degrees_unit(),
+            more: t!("calor"),
+            layer: "temperature",
+            stops: HEAT,
+        },
+        Factor::Rain => Words { name: t!("Lluvia"), unit: rain_unit(), more: t!("lluvia"), layer: "rain", stops: RAIN },
+        Factor::Wind => Words { name: t!("Viento"), unit: wind_unit(), more: t!("viento"), layer: "wind", stops: WIND },
     }
 }
 
@@ -86,9 +91,9 @@ fn decimals_of(factor: Factor) -> usize {
 /// Its name, its unit and how to say that there is more of it.
 fn outcome_words(outcome: Outcome) -> (&'static str, &'static str, &'static str) {
     match outcome {
-        Outcome::Eggs => ("Huevos por ovitrampa", "", "huevos"),
-        Outcome::Releases => ("Liberaciones hechas", " %", "liberaciones hechas"),
-        Outcome::Wolbachia => ("Mosquitos con Wolbachia", " %", "Wolbachia"),
+        Outcome::Eggs => (t!("Huevos por ovitrampa"), "", t!("huevos")),
+        Outcome::Releases => (t!("Liberaciones hechas"), " %", t!("liberaciones hechas")),
+        Outcome::Wolbachia => (t!("Mosquitos con Wolbachia"), " %", "Wolbachia"),
     }
 }
 
@@ -108,9 +113,19 @@ fn whole(value: f64) -> String {
 
 /// `del noreste`
 fn compass(from: f64) -> &'static str {
-    const NAMES: [&str; 8] =
-        ["del norte", "del noreste", "del este", "del sureste", "del sur", "del suroeste", "del oeste", "del noroeste"];
-    NAMES[(from / 45.0).round() as usize % 8]
+    fn names() -> [&'static str; 8] {
+        [
+            t!("del norte"),
+            t!("del noreste"),
+            t!("del este"),
+            t!("del sureste"),
+            t!("del sur"),
+            t!("del suroeste"),
+            t!("del oeste"),
+            t!("del noroeste"),
+        ]
+    }
+    names()[(from / 45.0).round() as usize % 8]
 }
 
 #[component]
@@ -124,7 +139,7 @@ pub fn Weather() -> impl IntoView {
     let lag = RwSignal::new(usual_lag(Outcome::Eggs));
     view! {
         <header class="title">
-            <h1>"Clima"</h1>
+            <h1>{t!("Clima")}</h1>
             <div class="actions">
                 <CenterChoice />
                 <WeekChoice start />
@@ -132,22 +147,22 @@ pub fn Weather() -> impl IntoView {
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
             }
             report
                 .show_after(Shape::Board, move |report| {
                     if !report.has_points {
                         return view! {
-                            <NextStep text="El clima se busca donde están los puntos. Todavía no hay." href="/puntos" link="Ir a Puntos" />
+                            <NextStep text=t!("El clima se busca donde están los puntos. Todavía no hay.") href="/puntos" link=t!("Ir a Puntos") />
                         }
                             .into_any();
                     }
                     let is_known = !report.spots.is_empty() || report.weeks.iter().any(|w| w.weather.is_some());
                     if !is_known {
                         let text = if report.is_on {
-                            "El clima llega solo. La primera vez tarda unos minutos."
+                            t!("El clima llega solo. La primera vez tarda unos minutos.")
                         } else {
-                            "El servicio de clima está apagado. Lo enciende quien administra el servidor."
+                            t!("El servicio de clima está apagado. Lo enciende quien administra el servidor.")
                         };
                         return view! { <p>{text}</p> }.into_any();
                     }
@@ -156,9 +171,9 @@ pub fn Weather() -> impl IntoView {
                         <OneWeek report factor />
                         <Effect report factor outcome lag start />
                         <p class="soft">
-                            "Datos del clima: "
+                            {t!("Datos del clima: ")}
                             <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">"Open-Meteo.com"</a>
-                            ", CC BY 4.0. Son cálculos de modelos, no mediciones en cada punto."
+                            {t!(", CC BY 4.0. Son cálculos de modelos, no mediciones en cada punto.")}
                         </p>
                     }
                         .into_any()
@@ -173,7 +188,7 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
     let chosen = RwSignal::new(None::<Date>);
     let first = report.with_value(|r| r.weeks.last().map_or_else(dates::today, |w| w.start));
     if report.with_value(|r| r.spots.is_empty()) {
-        return view! { <p>"No hay clima guardado de esta semana."</p> }.into_any();
+        return view! { <p>{t!("No hay clima guardado de esta semana.")}</p> }.into_any();
     }
     let is_mixed = report.with_value(|r| r.spots.iter().any(|s| s.is_forecast));
     let days = (0..7)
@@ -213,15 +228,15 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
     });
     let shown = move || frames.with_value(|frames| frames.iter().position(|on| *on == chosen.get()).unwrap_or(0));
     let caption = move || match factor.get() {
-        Factor::Temperature => "Temperatura media",
-        Factor::Rain => "Lluvia total",
-        Factor::Wind => "Viento más fuerte del día",
+        Factor::Temperature => t!("Temperatura media"),
+        Factor::Rain => t!("Lluvia total"),
+        Factor::Wind => t!("Viento más fuerte del día"),
     };
     let has_traps = report.with_value(|r| !r.traps.is_empty());
     view! {
         <figure class="weather-box">
             <weather-map prop:scene=move || scene.get() prop:shown=move || shown() as f64></weather-map>
-            <div class="segments glass" role="group" aria-label="Qué muestra el mapa">{layers}</div>
+            <div class="segments glass" role="group" aria-label=t!("Qué muestra el mapa")>{layers}</div>
             <Scale factor />
             <Timeline report frames chosen caption=Signal::derive(caption) />
         </figure>
@@ -229,13 +244,13 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
             .then(|| {
                 view! {
                     <p class="legend">
-                        <span><i class="alert"></i>"Con huevos"</span>
-                        <span><i></i>"Sin huevos"</span>
-                        <span><i class="unknown"></i>"Sin conteo"</span>
+                        <span><i class="alert"></i>{t!("Con huevos")}</span>
+                        <span><i></i>{t!("Sin huevos")}</span>
+                        <span><i class="unknown"></i>{t!("Sin conteo")}</span>
                     </p>
                 }
             })}
-        <div class="sky" role="group" aria-label="Días">{days}</div>
+        <div class="sky" role="group" aria-label=t!("Días")>{days}</div>
     }
     .into_any()
 }
@@ -302,17 +317,17 @@ fn Timeline(
         timer.set_value(set_interval_with_handle(next, DAY_TURN).ok());
     };
     let day = move || match chosen.get() {
-        None => "toda la semana".to_owned(),
+        None => t!("toda la semana").to_owned(),
         Some(on) => {
             let is_forecast = report.with_value(|r| r.day(on).is_some_and(|(_, is_forecast)| is_forecast));
-            format!("{}{}", dates::day(on), if is_forecast { ", pronóstico" } else { "" })
+            format!("{}{}", dates::day(on), if is_forecast { t!(", pronóstico") } else { "" })
         }
     };
     view! {
         <figcaption class="timeline glass">
             <button
                 class="play"
-                aria-label=move || if is_playing.get() { "Pausar" } else { "Ver la semana día por día" }
+                aria-label=move || if is_playing.get() { t!("Pausar") } else { t!("Ver la semana día por día") }
                 on:click=play
             >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -322,7 +337,7 @@ fn Timeline(
             <span>{move || format!("{}, {}", caption.get(), day())}</span>
             <input
                 type="range"
-                aria-label="Día en el mapa"
+                aria-label=t!("Día en el mapa")
                 aria-valuetext=day
                 min="0"
                 max=last.to_string()
@@ -347,19 +362,19 @@ fn Day(
     chosen: RwSignal<Option<Date>>,
 ) -> impl IntoView {
     let Some((conditions, is_forecast)) = day else {
-        return view! { <div class="sky-day"><strong>{dates::day(on)}</strong><span class="soft">"Sin datos"</span></div> }
+        return view! { <div class="sky-day"><strong>{dates::day(on)}</strong><span class="soft">{t!("Sin datos")}</span></div> }
             .into_any();
     };
     let done = released.map(|r| {
         view! {
             <span class="soft">
-                {format!("{} de {}", r.done, count(r.planned as usize, "liberación", "liberaciones"))}
+                {t!("{} de {}", r.done, count(r.planned as usize, t!("liberación"), t!("liberaciones")))}
             </span>
         }
     });
     let stopped = released.filter(|r| r.stopped > 0).map(|r| {
         view! {
-            <span class="badge warn">{count(r.stopped as usize, "detenida por clima", "detenidas por clima")}</span>
+            <span class="badge warn">{count(r.stopped as usize, t!("detenida por clima"), t!("detenidas por clima"))}</span>
         }
     });
     let turn = format!("rotate({:.0}deg)", conditions.wind_from + 180.0);
@@ -370,17 +385,17 @@ fn Day(
             on:click=move |_| chosen.update(|now| *now = if *now == Some(on) { None } else { Some(on) })
         >
             <strong>{dates::day(on)}</strong>
-            {(is_forecast || is_mixed).then(|| view! { <span class="soft">{if is_forecast { "Pronóstico" } else { "\u{a0}" }}</span> })}
+            {(is_forecast || is_mixed).then(|| view! { <span class="soft">{if is_forecast { t!("Pronóstico") } else { "\u{a0}" }}</span> })}
             <span class="range">
                 {format!("{}°", whole(degrees(conditions.highest)))}
                 <span class="soft">{format!(" {}°", whole(degrees(conditions.lowest)))}</span>
             </span>
-            <span>{format!("Lluvia {} {}", rain_written(conditions.rain_mm), rain_unit())}</span>
-            <span title=format!("Viento {}", compass(conditions.wind_from))>
+            <span>{t!("Lluvia {} {}", rain_written(conditions.rain_mm), rain_unit())}</span>
+            <span title=t!("Viento {}", compass(conditions.wind_from))>
                 <svg class="toward" viewBox="0 0 24 24" aria-hidden="true" style:transform=turn>
                     <path d="M12 21V4M5 11l7-7 7 7"></path>
                 </svg>
-                <span class="hidden">"Viento "</span>
+                <span class="hidden">{t!("Viento ")}</span>
                 {format!(" {} {}", whole(wind(conditions.wind_kmh)), wind_unit())}
             </span>
             {done}
@@ -492,9 +507,9 @@ fn Effect(
     let lags = (0..=MAX_LAG)
         .map(|n| {
             let text = match n {
-                0 => "de la misma semana".to_owned(),
-                1 => "de una semana antes".to_owned(),
-                n => format!("de {n} semanas antes"),
+                0 => t!("de la misma semana").to_owned(),
+                1 => t!("de una semana antes").to_owned(),
+                n => t!("de {n} semanas antes"),
             };
             view! { <option value=n.to_string() selected=move || lag.get() == n>{text}</option> }
         })
@@ -520,7 +535,7 @@ fn Effect(
         let weeks = found[0].1.len();
         if weeks < MIN_WEEKS {
             return view! {
-                <p>{format!("Todavía no se puede comparar: hay {} con los dos datos y se necesitan {MIN_WEEKS}.", count(weeks, "semana", "semanas"))}</p>
+                <p>{t!("Todavía no se puede comparar: hay {} con los dos datos y se necesitan {MIN_WEEKS}.", count(weeks, t!("semana"), t!("semanas")))}</p>
             }
             .into_any();
         }
@@ -531,28 +546,28 @@ fn Effect(
                 <table class="ledger">
                     <thead>
                         <tr>
-                            <th scope="col">"Clima"</th>
-                            <th scope="col">"Semanas con más"</th>
-                            <th scope="col">"Semanas con menos"</th>
-                            <th scope="col">"Qué se ve"</th>
+                            <th scope="col">{t!("Clima")}</th>
+                            <th scope="col">{t!("Semanas con más")}</th>
+                            <th scope="col">{t!("Semanas con menos")}</th>
+                            <th scope="col">{t!("Qué se ve")}</th>
                         </tr>
                     </thead>
                     <tbody>{rows}</tbody>
                 </table>
             </div>
             <p class="soft">
-                {format!("Compara {weeks} semanas. Que cambien juntos no prueba que el clima sea la causa.")}
+                {t!("Compara {weeks} semanas. Que cambien juntos no prueba que el clima sea la causa.")}
             </p>
         }
         .into_any()
     };
     view! {
         <section class="stack">
-            <h2>"Cómo se relaciona con los resultados"</h2>
+            <h2>{t!("Cómo se relaciona con los resultados")}</h2>
             <div class="chips">
-                <div class="chips" role="group" aria-label="Resultado">{outcomes}</div>
+                <div class="chips" role="group" aria-label=t!("Resultado")>{outcomes}</div>
                 <label class="lag">
-                    "Con el clima "
+                    {t!("Con el clima ")}
                     <select on:change=move |e| lag.set(event_target_value(&e).parse().unwrap_or(0))>{lags}</select>
                 </label>
             </div>
@@ -569,8 +584,8 @@ fn Compared(factor: Factor, outcome: Outcome, found: Option<Comparison>) -> impl
     let Some(found) = found else {
         return view! {
             <tr>
-                <td data-label="Clima">{name}</td>
-                <td data-label="Qué se ve" colspan="3" class="soft">"Fue casi igual todas las semanas"</td>
+                <td data-label=t!("Clima")>{name}</td>
+                <td data-label=t!("Qué se ve") colspan="3" class="soft">{t!("Fue casi igual todas las semanas")}</td>
             </tr>
         }
         .into_any();
@@ -581,16 +596,16 @@ fn Compared(factor: Factor, outcome: Outcome, found: Option<Comparison>) -> impl
         view! { <span class="two"><strong>{format!("{}{of}", short(value))}</strong><span class="soft">{text}</span></span> }
     };
     let seen = match found.relation {
-        Relation::More => view! { <strong>{format!("Con más {more}, más {what}")}</strong> }.into_any(),
-        Relation::Less => view! { <strong>{format!("Con más {more}, menos {what}")}</strong> }.into_any(),
-        Relation::Unclear => view! { <span class="soft">"Sin relación clara"</span> }.into_any(),
+        Relation::More => view! { <strong>{t!("Con más {more}, más {what}")}</strong> }.into_any(),
+        Relation::Less => view! { <strong>{t!("Con más {more}, menos {what}")}</strong> }.into_any(),
+        Relation::Unclear => view! { <span class="soft">{t!("Sin relación clara")}</span> }.into_any(),
     };
     view! {
         <tr>
-            <td data-label="Clima">{name}</td>
-            <td data-label="Semanas con más">{side(found.high, format!("Más de {limit}"))}</td>
-            <td data-label="Semanas con menos">{side(found.low, format!("Hasta {limit}"))}</td>
-            <td data-label="Qué se ve">{seen}</td>
+            <td data-label=t!("Clima")>{name}</td>
+            <td data-label=t!("Semanas con más")>{side(found.high, t!("Más de {limit}"))}</td>
+            <td data-label=t!("Semanas con menos")>{side(found.low, t!("Hasta {limit}"))}</td>
+            <td data-label=t!("Qué se ve")>{seen}</td>
         </tr>
     }
     .into_any()

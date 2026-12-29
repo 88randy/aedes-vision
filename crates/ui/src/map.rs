@@ -1,3 +1,4 @@
+use crate::words::t;
 use aedes_domain::access::Home;
 use leptos::prelude::*;
 use serde::Serialize;
@@ -51,12 +52,12 @@ pub fn HomeMap(home: RwSignal<Option<Home>>) -> impl IntoView {
     };
     view! {
         <div class="field">
-            <span>"Dónde abre el mapa"</span>
+            <span>{t!("Dónde abre el mapa")}</span>
             <home-map data-home=start on:pick=heard></home-map>
             <span class="soft">
                 {move || match home.get() {
-                    Some(_) => "Abre como lo ves aquí mientras no haya puntos. Después abre donde están.",
-                    None => "Muévelo a tu zona. Mientras no haya puntos, abre en tu país.",
+                    Some(_) => t!("Abre como lo ves aquí mientras no haya puntos. Después abre donde están."),
+                    None => t!("Muévelo a tu zona. Mientras no haya puntos, abre en tu país."),
                 }}
             </span>
         </div>

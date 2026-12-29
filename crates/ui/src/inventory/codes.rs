@@ -8,6 +8,7 @@ use leptos_router::hooks::use_query_map;
 use uuid::Uuid;
 
 use super::{Expires, load, lot_name};
+use crate::words::t;
 use crate::{
     dates,
     labels::{Label, Sheet},
@@ -37,13 +38,13 @@ pub fn QrCodes() -> impl IntoView {
     });
     view! {
         <header class="title no-print">
-            <h1>"Códigos QR"</h1>
+            <h1>{t!("Códigos QR")}</h1>
             <div class="actions"><CenterChoice /></div>
         </header>
         {stock
             .show(move |stock| {
                 if stock.lots.is_empty() {
-                    return view! { <p>"Registra una entrada en Existencias y aquí podrás imprimir su código."</p> }
+                    return view! { <p>{t!("Registra una entrada en Existencias y aquí podrás imprimir su código.")}</p> }
                         .into_any();
                 }
                 let today = stock.today;
@@ -68,7 +69,7 @@ pub fn QrCodes() -> impl IntoView {
                             let label = Label {
                                 code: lot.code.clone(),
                                 name: lot.supply_name.clone(),
-                                detail: lot.expires_on.map(|d| format!("Vence {}", dates::full(d))).unwrap_or_default(),
+                                detail: lot.expires_on.map(|d| t!("Vence {}", dates::full(d))).unwrap_or_default(),
                             };
                             std::iter::repeat_n(label, copies.get(&lot.id).copied().unwrap_or(0))
                         })
@@ -77,7 +78,7 @@ pub fn QrCodes() -> impl IntoView {
                     let total = labels.len();
                     view! {
                         <h2 class="no-print" aria-live="polite">
-                            {if total == 0 { "Elige cuántos códigos necesitas".to_owned() } else { format!("Hoja con {}", count(total, "código", "códigos")) }}
+                            {if total == 0 { t!("Elige cuántos códigos necesitas").to_owned() } else { t!("Hoja con {}", count(total, t!("código"), t!("códigos"))) }}
                         </h2>
                         <Sheet labels />
                     }
@@ -86,11 +87,11 @@ pub fn QrCodes() -> impl IntoView {
                     <div class="stack">
                         <div class="finders no-print">
                             <div class="field">
-                                <label for="code-search">"Buscar"</label>
-                                <input id="code-search" type="search" placeholder="Insumo o lote" bind:value=search />
+                                <label for="code-search">{t!("Buscar")}</label>
+                                <input id="code-search" type="search" placeholder=t!("Insumo o lote") bind:value=search />
                             </div>
-                            <button class="secondary" on:click=one_each>"Uno de cada lote"</button>
-                            <button class="quiet" on:click=move |_| copies.set(HashMap::new())>"Quitar todos"</button>
+                            <button class="secondary" on:click=one_each>{t!("Uno de cada lote")}</button>
+                            <button class="quiet" on:click=move |_| copies.set(HashMap::new())>{t!("Quitar todos")}</button>
                         </div>
                         <ul class="rows no-print">{rows}</ul>
                         {sheet}
@@ -123,11 +124,11 @@ fn Copies(lot: StockLot, today: time::Date, copies: RwSignal<HashMap<Uuid, usize
                     type="number"
                     min="0"
                     max=MOST.to_string()
-                    aria-label=format!("Códigos de {} {}", lot.supply_name, lot.code)
+                    aria-label=t!("Códigos de {} {}", lot.supply_name, lot.code)
                     prop:value=move || copies.with(|copies| copies.get(&id).copied().unwrap_or(0).to_string())
                     on:change=change
                 />
-                <span class="unit">"códigos"</span>
+                <span class="unit">{t!("códigos")}</span>
             </span>
         </li>
     }

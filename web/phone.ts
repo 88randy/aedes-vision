@@ -1,6 +1,8 @@
 // What the field app asks of the phone. Outside the phone, a browser and a local
 // process take its place, so the whole app can be tried and tested on a computer.
 
+import { say } from "./words";
+
 type Invoke = <T>(command: string, args?: object) => Promise<T>;
 type Position = {
   latitude: number;
@@ -29,7 +31,7 @@ async function scan(invoke: Invoke): Promise<string | null> {
   const page = document.documentElement;
   const cancel = document.createElement("button");
   cancel.className = "cancel-scan";
-  cancel.textContent = "Cancelar";
+  cancel.textContent = say("Cancelar", "Cancel");
   cancel.onclick = () => history.back();
   // The back button of the phone only leaves the camera, not the screen under it.
   const back = Promise.withResolvers<void>();
@@ -78,7 +80,7 @@ const phone = {
 
   /** The text of a QR code, or nothing when the person goes back. */
   async scan(): Promise<string | null> {
-    return invoke ? scan(invoke) : prompt("Código");
+    return invoke ? scan(invoke) : prompt(say("Código", "Code"));
   },
 
   /** Where the phone is, or nothing when it cannot be known soon. */

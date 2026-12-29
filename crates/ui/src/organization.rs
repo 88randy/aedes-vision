@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::Me,
-    region::{Country, Organization, OrganizationChange, Progress, Region, Units, time_zone},
+    region::{Country, Language, Organization, OrganizationChange, Progress, Region, Units, time_zone},
     week::WeekStart,
 };
 use leptos::prelude::*;
@@ -10,6 +10,7 @@ use leptos_router::components::A;
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::{Blob, File, HtmlInputElement};
 
+use crate::words::{languages, t};
 use crate::{
     State, api,
     feedback::tell,
@@ -58,6 +59,7 @@ impl Fields {
         self.region.update(|region| {
             region.country = country.code.to_owned();
             region.currency = country.currency.to_owned();
+            region.language = country.language();
             region.units = country.units();
             region.week_start = country.week_start();
             let zones = zones_of(country.code);
@@ -127,8 +129,8 @@ pub fn ZoneOptions(
                 .collect_view()
         };
         view! {
-            {(!near.is_empty()).then(|| view! { <optgroup label="De este país">{list(near)}</optgroup> })}
-            <optgroup label="Todas">{list(far)}</optgroup>
+            {(!near.is_empty()).then(|| view! { <optgroup label=t!("De este país")>{list(near)}</optgroup> })}
+            <optgroup label=t!("Todas")>{list(far)}</optgroup>
         }
     }
 }
@@ -138,42 +140,49 @@ fn RegionFields(fields: Fields) -> impl IntoView {
     let Fields { name, region: chosen } = fields;
     let read = move |what: fn(&Region) -> String| Signal::derive(move || chosen.with(what));
     let set = move |change: fn(&mut Region, String)| Callback::new(move |value| chosen.update(|r| change(r, value)));
-    let units = [("metric", "Kilómetros, litros y °C"), ("imperial", "Millas, galones y °F")];
-    let starts = [("0", "Domingo"), ("1", "Lunes")];
+    let units = [("metric", t!("Kilómetros, litros y °C")), ("imperial", t!("Millas, galones y °F"))];
+    let starts = [("0", t!("Domingo")), ("1", t!("Lunes"))];
     let named = |options: [(&str, &str); 2]| options.map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
     let country = read(|r| r.country.clone());
     view! {
-        <TextField label="Nombre" value=name />
+        <TextField label=t!("Nombre") value=name />
         <Choice
             id="country"
-            label="País"
+            label=t!("País")
             options=region::countries()
             value=country
             change=Callback::new(move |code: String| fields.move_to(&code))
         />
         <div class="field">
-            <label for="zone">"Zona horaria"</label>
+            <label for="zone">{t!("Zona horaria")}</label>
             <select id="zone" on:change=move |e| chosen.update(|r| r.time_zone = event_target_value(&e))>
                 <ZoneOptions country=Signal::derive(move || country.get()) value=read(|r| r.time_zone.clone()) />
             </select>
         </div>
         <Choice
+            id="language"
+            label=t!("Idioma")
+            options=languages()
+            value=read(|r| r.language.as_str().to_owned())
+            change=set(|r, value| r.language = Language::parse(&value).unwrap_or(r.language))
+        />
+        <Choice
             id="currency"
-            label="Moneda"
+            label=t!("Moneda")
             options=region::currencies()
             value=read(|r| r.currency.clone())
             change=set(|r, value| r.currency = value)
         />
         <Choice
             id="units"
-            label="Medidas"
+            label=t!("Medidas")
             options=named(units)
             value=read(|r| r.units.as_str().to_owned())
             change=set(|r, value| r.units = Units::parse(&value).unwrap_or(r.units))
         />
         <Choice
             id="week-start"
-            label="La semana empieza en"
+            label=t!("La semana empieza en")
             options=named(starts)
             value=read(|r| r.week_start.number().to_string())
             change=set(|r, value| r.week_start = if value == "1" { WeekStart::Monday } else { WeekStart::Sunday })
@@ -185,7 +194,7 @@ fn RegionFields(fields: Fields) -> impl IntoView {
 pub fn OrganizationPage() -> impl IntoView {
     let organization = work().organization;
     view! {
-        <header class="title"><h1>"Datos generales"</h1></header>
+        <header class="title"><h1>{t!("Datos generales")}</h1></header>
         {organization.show_after(Shape::Text, move |organization| view! { <Change organization /> })}
     }
 }
@@ -204,15 +213,15 @@ fn Change(organization: Organization) -> impl IntoView {
         // Everything on screen is written again, now for this country.
         sending.run(request, move |me| {
             work.state.set(State::In(me));
-            tell("Datos guardados");
+            tell(t!("Datos guardados"));
         });
     };
     view! {
         <div class="narrow">
             <ChangeLogo has_logo=organization.has_logo />
-            <Form sending action="Guardar datos" submit>
+            <Form sending action=t!("Guardar datos") submit>
                 <RegionFields fields />
-                <p class="soft">"Lo que ya se registró no cambia, solo cómo se muestra. Cada centro puede tener su propia zona horaria."</p>
+                <p class="soft">{t!("Lo que ya se registró no cambia, solo cómo se muestra. Cada centro puede tener su propia zona horaria.")}</p>
             </Form>
         </div>
     }
@@ -236,7 +245,7 @@ fn ChangeLogo(has_logo: bool) -> impl IntoView {
         };
         sending.run(request, move |is_new| {
             work.organization.reload();
-            tell(if is_new { "Logotipo guardado" } else { "Logotipo quitado" });
+            tell(if is_new { t!("Logotipo guardado") } else { t!("Logotipo quitado") });
         });
     };
     let choose = move |event| {
@@ -251,17 +260,17 @@ fn ChangeLogo(has_logo: bool) -> impl IntoView {
         <section class="card logo-box">
             <Logo />
             <div class="two">
-                <strong>"Logotipo"</strong>
-                <span class="soft">"Sale en el menú, los vales, las cartas y los reportes."</span>
+                <strong>{t!("Logotipo")}</strong>
+                <span class="soft">{t!("Sale en el menú, los vales, las cartas y los reportes.")}</span>
             </div>
             <label class="offer">
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled=sending.busy on:change=choose />
-                <span>{if has_logo { "Cambiar" } else { "Elegir imagen" }}</span>
+                <span>{if has_logo { t!("Cambiar") } else { t!("Elegir imagen") }}</span>
             </label>
             {has_logo
                 .then(|| {
                     view! {
-                        <button type="button" class="quiet" disabled=sending.busy on:click=move |_| send(None)>"Quitar"</button>
+                        <button type="button" class="quiet" disabled=sending.busy on:click=move |_| send(None)>{t!("Quitar")}</button>
                     }
                 })}
             <Show when=move || !sending.message.get().is_empty()>
@@ -285,12 +294,12 @@ pub fn CreateOrganization(state: RwSignal<State>, close: Callback<()>) -> impl I
         let body = fields.read();
         sending.run(async move { api::post::<Me>("/api/organizations", &body).await }, move |me| {
             state.set(State::In(me));
-            tell("Organización creada");
+            tell(t!("Organización creada"));
         });
     };
     view! {
-        <Panel title="Crear organización" close>
-            <Form sending action="Crear organización" submit>
+        <Panel title=t!("Crear organización") close>
+            <Form sending action=t!("Crear organización") submit>
                 <RegionFields fields />
             </Form>
         </Panel>
@@ -306,11 +315,11 @@ pub fn FirstSteps() -> impl IntoView {
     move || {
         let progress = progress.value()?;
         let steps = [
-            (progress.centers, "Un centro de trabajo", "/centros", "Ir a Centros"),
-            (progress.points, "Los puntos donde van las ovitrampas", "/puntos", "Agregar los puntos"),
-            (progress.field_people, "Quién sale a campo", "/personas", "Invitar a alguien"),
-            (progress.phones, "Un teléfono conectado", "/telefonos", "Conectar un teléfono"),
-            (progress.plans, "Las visitas de la semana", "/asignacion", "Repartir el trabajo"),
+            (progress.centers, t!("Un centro de trabajo"), "/centros", t!("Ir a Centros")),
+            (progress.points, t!("Los puntos donde van las ovitrampas"), "/puntos", t!("Agregar los puntos")),
+            (progress.field_people, t!("Quién sale a campo"), "/personas", t!("Invitar a alguien")),
+            (progress.phones, t!("Un teléfono conectado"), "/telefonos", t!("Conectar un teléfono")),
+            (progress.plans, t!("Las visitas de la semana"), "/asignacion", t!("Repartir el trabajo")),
         ];
         let next = steps.iter().position(|(ready, ..)| *ready == 0)?;
         let rows = steps
@@ -323,7 +332,7 @@ pub fn FirstSteps() -> impl IntoView {
                         <span>
                             <i class="step" class:done=is_done aria-hidden="true">{if is_done { "✓".to_owned() } else { (n + 1).to_string() }}</i>
                             {what}
-                            {is_done.then(|| view! { <span class="hidden">", listo"</span> })}
+                            {is_done.then(|| view! { <span class="hidden">{t!(", listo")}</span> })}
                         </span>
                         {(n == next).then(|| view! { <A href=href attr:class="primary">{link}</A> })}
                     </li>
@@ -332,7 +341,7 @@ pub fn FirstSteps() -> impl IntoView {
             .collect_view();
         Some(view! {
             <section class="stack first-steps">
-                <h2>"Primeros pasos"</h2>
+                <h2>{t!("Primeros pasos")}</h2>
                 <ol class="rows">{rows}</ol>
             </section>
         })

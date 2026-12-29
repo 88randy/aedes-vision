@@ -8,6 +8,7 @@ use aedes_domain::wolbachia::{
 use leptos::prelude::*;
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -18,8 +19,8 @@ use crate::{
 
 fn stage_name(stage: Stage) -> &'static str {
     match stage {
-        Stage::Adult => "Adultos",
-        Stage::Larva => "Larvas",
+        Stage::Adult => t!("Adultos"),
+        Stage::Larva => t!("Larvas"),
     }
 }
 
@@ -30,7 +31,7 @@ fn whole(value: i64) -> String {
 /// `80 %, 8 de 10`
 fn result(tested: Tested) -> Option<String> {
     let share = tested.prevalence()?;
-    Some(format!("{} %, {} de {}", short(share), whole(tested.positive), whole(tested.total())))
+    Some(t!("{} %, {} de {}", short(share), whole(tested.positive), whole(tested.total())))
 }
 
 #[derive(Clone, PartialEq)]
@@ -80,26 +81,26 @@ pub fn SamplesPage() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Muestras de mosquitos"</h1>
+            <h1>{t!("Muestras de mosquitos")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <button class="primary" on:click=move |_| open.set(Some(Open::New))>"Agregar muestra"</button>
+                <button class="primary" on:click=move |_| open.set(Some(Open::New))>{t!("Agregar muestra")}</button>
             </div>
         </header>
         {samples.show_after(Shape::Table, move |data| {
             if data.samples.is_empty() {
-                return view! { <p>"Agrega la primera muestra para saber cuántos mosquitos tienen Wolbachia."</p> }.into_any();
+                return view! { <p>{t!("Agrega la primera muestra para saber cuántos mosquitos tienen Wolbachia.")}</p> }.into_any();
             }
             let samples = StoredValue::new(data.samples);
             view! {
                 <div class="filters">
                     <input
                         type="search"
-                        aria-label="Buscar muestra"
-                        placeholder="Buscar por muestra, bolsa o cuadrante"
+                        aria-label=t!("Buscar muestra")
+                        placeholder=t!("Buscar por muestra, bolsa o cuadrante")
                         bind:value=search
                     />
-                    <div class="chips" role="group" aria-label="Ver">{tab(false, "Sin resultado")} {tab(true, "Con resultado")}</div>
+                    <div class="chips" role="group" aria-label=t!("Ver")>{tab(false, t!("Sin resultado"))} {tab(true, t!("Con resultado"))}</div>
                 </div>
                 {move || {
                     let (done, search) = (done.get(), search.get());
@@ -122,15 +123,15 @@ pub fn SamplesPage() -> impl IntoView {
         })}
         <Show when=move || !selected.get().is_empty()>
             <div class="assign">
-                <strong aria-live="polite">{move || count(selected.get().len(), "muestra elegida", "muestras elegidas")}</strong>
+                <strong aria-live="polite">{move || count(selected.get().len(), t!("muestra elegida"), t!("muestras elegidas"))}</strong>
                 <button
                     class="button"
                     disabled=move || chosen().iter().any(|s| s.state() == SampleState::Sent)
                     on:click=move |_| open.set(Some(Open::Ship(chosen())))
                 >
-                    "Enviar a laboratorio"
+                    {t!("Enviar a laboratorio")}
                 </button>
-                <button class="primary" on:click=move |_| open.set(Some(Open::Tests(chosen())))>"Capturar resultados"</button>
+                <button class="primary" on:click=move |_| open.set(Some(Open::Tests(chosen())))>{t!("Capturar resultados")}</button>
             </div>
         </Show>
         {move || {
@@ -142,9 +143,9 @@ pub fn SamplesPage() -> impl IntoView {
                 Open::Void(id) => {
                     view! {
                         <WithReason
-                            title="Anular muestra"
-                            told="Muestra anulada"
-                            text="Deja de contar en la prevalencia. Si el resultado estaba mal, anúlala y agrégala otra vez."
+                            title=t!("Anular muestra")
+                            told=t!("Muestra anulada")
+                            text=t!("Deja de contar en la prevalencia. Si el resultado estaba mal, anúlala y agrégala otra vez.")
                             path=format!("/api/pcr/samples/{id}/void")
                             done=saved
                             close
@@ -166,7 +167,7 @@ fn Table(
 ) -> impl IntoView {
     let total = shown.len();
     if total == 0 {
-        return view! { <p class="soft">"Ninguna muestra coincide."</p> }.into_any();
+        return view! { <p class="soft">{t!("Ninguna muestra coincide.")}</p> }.into_any();
     }
     let ids: Vec<Uuid> = shown.iter().take(SHOWN).map(|s| s.id).collect();
     let all = StoredValue::new(ids);
@@ -184,17 +185,17 @@ fn Table(
                             .then(|| {
                                 view! {
                                     <th scope="col">
-                                        <input type="checkbox" aria-label="Elegir todas" prop:checked=is_all on:change=toggle_all />
+                                        <input type="checkbox" aria-label=t!("Elegir todas") prop:checked=is_all on:change=toggle_all />
                                     </th>
                                 }
                             })}
-                        <th scope="col">"Muestra"</th>
-                        <th scope="col">"Cuadrante"</th>
-                        <th scope="col">"Recolectada"</th>
-                        <th scope="col">"Estado"</th>
-                        <th scope="col" class="figures">"Mosquitos"</th>
-                        <th scope="col" class="figures">"Con Wolbachia"</th>
-                        <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        <th scope="col">{t!("Muestra")}</th>
+                        <th scope="col">{t!("Cuadrante")}</th>
+                        <th scope="col">{t!("Recolectada")}</th>
+                        <th scope="col">{t!("Estado")}</th>
+                        <th scope="col" class="figures">{t!("Mosquitos")}</th>
+                        <th scope="col" class="figures">{t!("Con Wolbachia")}</th>
+                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -202,9 +203,9 @@ fn Table(
         </div>
         <p class="soft">
             {if total > SHOWN {
-                format!("Se muestran {SHOWN} de {}. Busca para encontrar las demás.", number(total))
+                t!("Se muestran {SHOWN} de {}. Busca para encontrar las demás.", number(total))
             } else {
-                count(total, "muestra", "muestras")
+                count(total, t!("muestra"), t!("muestras"))
             }}
         </p>
     }
@@ -216,16 +217,16 @@ fn Row(sample: Sample, selected: RwSignal<HashSet<Uuid>>, open: RwSignal<Option<
     let id = sample.id;
     let state = sample.state();
     let (tone, text) = match state {
-        SampleState::New => ("", "Por enviar o analizar".to_owned()),
-        SampleState::Sent => ("", format!("Enviada, {}", sample.shipment.clone().unwrap_or_default())),
+        SampleState::New => ("", t!("Por enviar o analizar").to_owned()),
+        SampleState::Sent => ("", t!("Enviada, {}", sample.shipment.clone().unwrap_or_default())),
         SampleState::Repeat => {
             let left = usize::try_from(sample.pending()).unwrap_or(0);
-            ("badge warn", format!("Repetir {}", count(left, "inválido", "inválidos")))
+            ("badge warn", t!("Repetir {}", count(left, t!("inválido"), t!("inválidos"))))
         }
-        SampleState::Done => ("", "Terminada".to_owned()),
+        SampleState::Done => ("", t!("Terminada").to_owned()),
     };
     let from = match &sample.bag_code {
-        Some(bag) => format!("{}, bolsa {bag}", stage_name(sample.stage)),
+        Some(bag) => t!("{}, bolsa {bag}", stage_name(sample.stage)),
         None => stage_name(sample.stage).to_owned(),
     };
     let toggle = move |_| {
@@ -235,7 +236,7 @@ fn Row(sample: Sample, selected: RwSignal<HashSet<Uuid>>, open: RwSignal<Option<
             }
         });
     };
-    let label = format!("Elegir {}", sample.code);
+    let label = t!("Elegir {}", sample.code);
     view! {
         <tr>
             {(state != SampleState::Done)
@@ -251,15 +252,15 @@ fn Row(sample: Sample, selected: RwSignal<HashSet<Uuid>>, open: RwSignal<Option<
                         </td>
                     }
                 })}
-            <td data-label="Muestra">
+            <td data-label=t!("Muestra")>
                 <span class="two"><span class="code">{sample.code.clone()}</span><span class="soft">{from}</span></span>
             </td>
-            <td data-label="Cuadrante" class="code">{sample.quadrant_code.clone()}</td>
-            <td data-label="Recolectada">{dates::full(sample.collected_on)}</td>
-            <td data-label="Estado"><span class=tone>{text}</span></td>
-            <td data-label="Mosquitos" class="figures">{whole(sample.quantity.into())}</td>
-            <td data-label="Con Wolbachia" class="figures">{result(sample.tested).unwrap_or_else(|| "–".to_owned())}</td>
-            <td><button class="quiet" on:click=move |_| open.set(Some(Open::Void(id)))>"Anular"</button></td>
+            <td data-label=t!("Cuadrante") class="code">{sample.quadrant_code.clone()}</td>
+            <td data-label=t!("Recolectada")>{dates::full(sample.collected_on)}</td>
+            <td data-label=t!("Estado")><span class=tone>{text}</span></td>
+            <td data-label=t!("Mosquitos") class="figures">{whole(sample.quantity.into())}</td>
+            <td data-label=t!("Con Wolbachia") class="figures">{result(sample.tested).unwrap_or_else(|| "–".to_owned())}</td>
+            <td><button class="quiet" on:click=move |_| open.set(Some(Open::Void(id)))>{t!("Anular")}</button></td>
         </tr>
     }
 }
@@ -295,23 +296,23 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
         sending.run(async move { api::post::<String>("/api/pcr/samples", &body).await }, move |_| {
             saved.run(());
             close.run(());
-            tell("Muestra agregada");
+            tell(t!("Muestra agregada"));
         });
     };
     let options = StoredValue::new(quadrants);
     view! {
-        <Panel title="Agregar muestra" close>
-            <Form sending action="Agregar muestra" submit>
+        <Panel title=t!("Agregar muestra") close>
+            <Form sending action=t!("Agregar muestra") submit>
                 <div class="field">
-                    <label for="source">"De dónde vienen"</label>
+                    <label for="source">{t!("De dónde vienen")}</label>
                     <select id="source" on:change=move |e| from_bag.set(event_target_value(&e) == "bag")>
-                        <option value="quadrant">"Capturados en un cuadrante"</option>
-                        <option value="bag">"Criados de los huevos de una bolsa"</option>
+                        <option value="quadrant">{t!("Capturados en un cuadrante")}</option>
+                        <option value="bag">{t!("Criados de los huevos de una bolsa")}</option>
                     </select>
                 </div>
                 {move || {
                     if from_bag.get() {
-                        return view! { <TextField label="Código de la bolsa" value=bag /> }.into_any();
+                        return view! { <TextField label=t!("Código de la bolsa") value=bag /> }.into_any();
                     }
                     let options = options
                         .get_value()
@@ -320,13 +321,13 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
                         .collect_view();
                     view! {
                         <div class="field">
-                            <label for="quadrant">"Cuadrante"</label>
+                            <label for="quadrant">{t!("Cuadrante")}</label>
                             <select
                                 id="quadrant"
                                 required
                                 on:change=move |e| quadrant.set(event_target_value(&e).parse().ok())
                             >
-                                <option value="">"Elige el cuadrante"</option>
+                                <option value="">{t!("Elige el cuadrante")}</option>
                                 {options}
                             </select>
                         </div>
@@ -334,21 +335,21 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
                         .into_any()
                 }}
                 <div class="pair">
-                    <TextField label="Cuántos mosquitos" value=quantity kind="number" />
+                    <TextField label=t!("Cuántos mosquitos") value=quantity kind="number" />
                     <div class="field">
-                        <label for="stage">"Etapa"</label>
+                        <label for="stage">{t!("Etapa")}</label>
                         <select
                             id="stage"
                             on:change=move |e| {
                                 stage.set(if event_target_value(&e) == "larva" { Stage::Larva } else { Stage::Adult })
                             }
                         >
-                            <option value="adult">"Adultos"</option>
-                            <option value="larva">"Larvas"</option>
+                            <option value="adult">{t!("Adultos")}</option>
+                            <option value="larva">{t!("Larvas")}</option>
                         </select>
                     </div>
                 </div>
-                <TextField label="Recolectada el" value=collected kind="date" />
+                <TextField label=t!("Recolectada el") value=collected kind="date" />
             </Form>
         </Panel>
     }
@@ -377,23 +378,23 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, saved: Callback<()>, close
         sending.run(async move { api::post::<String>("/api/pcr/shipments", &body).await }, move |_| {
             saved.run(());
             close.run(());
-            tell("Envío registrado");
+            tell(t!("Envío registrado"));
         });
     };
     let known = laboratories.into_iter().map(|name| view! { <option value=name></option> }).collect_view();
     view! {
-        <Panel title="Enviar a laboratorio" close>
-            <Form sending action="Registrar envío" submit>
+        <Panel title=t!("Enviar a laboratorio") close>
+            <Form sending action=t!("Registrar envío") submit>
                 <p>
-                    {format!("{}, {} mosquitos", count(list.len(), "muestra", "muestras"), whole(mosquitoes.into()))}
+                    {t!("{}, {} mosquitos", count(list.len(), t!("muestra"), t!("muestras")), whole(mosquitoes.into()))}
                 </p>
                 <div class="field">
-                    <label for="laboratory">"Laboratorio"</label>
+                    <label for="laboratory">{t!("Laboratorio")}</label>
                     <input id="laboratory" list="laboratories" required autocomplete="off" bind:value=laboratory />
                     <datalist id="laboratories">{known}</datalist>
                 </div>
-                <TextField label="Enviada el" value=sent kind="date" />
-                <TextField label="Guía (opcional)" value=tracking optional=true />
+                <TextField label=t!("Enviada el") value=sent kind="date" />
+                <TextField label=t!("Guía (opcional)") value=tracking optional=true />
             </Form>
         </Panel>
     }
@@ -421,17 +422,15 @@ fn Results(list: Vec<Sample>, saved: Callback<()>, close: Callback<()>) -> impl 
                 let sample = sample.clone();
                 move || {
                     if positive.get().is_empty() || negative.get().is_empty() {
-                        return view! { <span class="soft">{format!("De {}", whole(pending.into()))}</span> }
-                            .into_any();
+                        return view! { <span class="soft">{t!("De {}", whole(pending.into()))}</span> }.into_any();
                     }
                     match read(&sample, positive, negative) {
-                        None => {
-                            view! { <span class="problem">{format!("Son más de {}", whole(pending.into()))}</span> }
-                                .into_any()
-                        }
+                        None => view! { <span class="problem">{t!("Son más de {}", whole(pending.into()))}</span> }
+                            .into_any(),
                         Some(test) => {
                             let invalid = usize::try_from(test.invalid).unwrap_or(0);
-                            view! { <span class="soft">{count(invalid, "inválido", "inválidos")}</span> }.into_any()
+                            view! { <span class="soft">{count(invalid, t!("inválido"), t!("inválidos"))}</span> }
+                                .into_any()
                         }
                     }
                 }
@@ -452,10 +451,10 @@ fn Results(list: Vec<Sample>, saved: Callback<()>, close: Callback<()>) -> impl 
                 <li>
                     <span class="two">
                         <span class="code">{sample.code.clone()}</span>
-                        <span class="soft">{format!("Cuadrante {}", sample.quadrant_code)}</span>
+                        <span class="soft">{t!("Cuadrante {}", sample.quadrant_code)}</span>
                     </span>
-                    {input("con Wolbachia", positive)}
-                    {input("sin Wolbachia", negative)}
+                    {input(t!("con Wolbachia"), positive)}
+                    {input(t!("sin Wolbachia"), negative)}
                     <span role="status">{hint}</span>
                 </li>
             }
@@ -472,18 +471,18 @@ fn Results(list: Vec<Sample>, saved: Callback<()>, close: Callback<()>) -> impl 
         sending.run(async move { api::post::<()>("/api/pcr/tests", &body).await }, move |()| {
             saved.run(());
             close.run(());
-            tell("Resultados capturados");
+            tell(t!("Resultados capturados"));
         });
     };
     view! {
-        <Panel title="Capturar resultados" close>
-            <Form sending action="Guardar resultados" submit>
-                <TextField label="Analizadas el" value=tested kind="date" />
+        <Panel title=t!("Capturar resultados") close>
+            <Form sending action=t!("Guardar resultados") submit>
+                <TextField label=t!("Analizadas el") value=tested kind="date" />
                 <ul class="answers">
                     <li aria-hidden="true" class="soft">
-                        <span>"Muestra"</span>
-                        <span>"Con Wolbachia"</span>
-                        <span>"Sin Wolbachia"</span>
+                        <span>{t!("Muestra")}</span>
+                        <span>{t!("Con Wolbachia")}</span>
+                        <span>{t!("Sin Wolbachia")}</span>
                         <span></span>
                     </li>
                     {fields}

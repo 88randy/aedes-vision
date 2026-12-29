@@ -16,6 +16,7 @@ use aedes_domain::inventory::{Expiry, Holder, Lot, MovementKind, Stock, Unit, ex
 use leptos::prelude::*;
 use time::Date;
 
+use crate::words::t;
 use crate::{
     dates,
     measures::number,
@@ -40,13 +41,13 @@ fn load() -> Remote<Stock> {
 
 fn unit_name(unit: Unit, many: bool) -> &'static str {
     let (one, several) = match unit {
-        Unit::Piece => ("pieza", "piezas"),
-        Unit::Box => ("caja", "cajas"),
-        Unit::Package => ("paquete", "paquetes"),
-        Unit::Liter => ("litro", "litros"),
-        Unit::Milliliter => ("mililitro", "mililitros"),
-        Unit::Kilogram => ("kilo", "kilos"),
-        Unit::Gram => ("gramo", "gramos"),
+        Unit::Piece => (t!("pieza"), t!("piezas")),
+        Unit::Box => (t!("caja"), t!("cajas")),
+        Unit::Package => (t!("paquete"), t!("paquetes")),
+        Unit::Liter => (t!("litro"), t!("litros")),
+        Unit::Milliliter => (t!("mililitro"), t!("mililitros")),
+        Unit::Kilogram => (t!("kilo"), t!("kilos")),
+        Unit::Gram => (t!("gramo"), t!("gramos")),
     };
     if many { several } else { one }
 }
@@ -68,14 +69,14 @@ fn folio(number: i32) -> String {
 
 pub fn kind_name(kind: MovementKind) -> &'static str {
     match kind {
-        MovementKind::Entry => "Entrada",
-        MovementKind::Transfer => "Traslado",
-        MovementKind::HandOut => "Entrega",
-        MovementKind::GiveBack => "Devolución",
-        MovementKind::Use => "Uso",
-        MovementKind::Loss => "Pérdida",
-        MovementKind::Count => "Ajuste por conteo",
-        MovementKind::Reversal => "Corrección",
+        MovementKind::Entry => t!("Entrada"),
+        MovementKind::Transfer => t!("Traslado"),
+        MovementKind::HandOut => t!("Entrega"),
+        MovementKind::GiveBack => t!("Devolución"),
+        MovementKind::Use => t!("Uso"),
+        MovementKind::Loss => t!("Pérdida"),
+        MovementKind::Count => t!("Ajuste por conteo"),
+        MovementKind::Reversal => t!("Corrección"),
     }
 }
 
@@ -88,25 +89,23 @@ fn holder_name(holder: Holder) -> String {
 fn Expires(on: Option<Date>, today: Date) -> impl IntoView {
     let date = on?;
     Some(match expiry(on, today) {
-        Expiry::Expired => {
-            view! { <span class="badge bad">{format!("Venció el {}", dates::full(date))}</span> }.into_any()
-        }
+        Expiry::Expired => view! { <span class="badge bad">{t!("Venció el {}", dates::full(date))}</span> }.into_any(),
         Expiry::Soon => {
             let text = match (date - today).whole_days() {
-                0 => "Vence hoy".to_owned(),
-                1 => "Vence mañana".to_owned(),
-                days => format!("Vence en {days} días"),
+                0 => t!("Vence hoy").to_owned(),
+                1 => t!("Vence mañana").to_owned(),
+                days => t!("Vence en {days} días"),
             };
             view! { <span class="badge warn">{text}</span> }.into_any()
         }
-        Expiry::Fine => view! { <span class="soft">{format!("Vence el {}", dates::full(date))}</span> }.into_any(),
+        Expiry::Fine => view! { <span class="soft">{t!("Vence el {}", dates::full(date))}</span> }.into_any(),
     })
 }
 
 /// `L-000001, lote A-77 del fabricante`
 fn lot_name(lot: &Lot) -> String {
     match &lot.maker_code {
-        Some(maker) => format!("Lote {maker} del fabricante"),
+        Some(maker) => t!("Lote {maker} del fabricante"),
         None => String::new(),
     }
 }

@@ -8,6 +8,7 @@ use leptos_router::{
     path,
 };
 
+use crate::words::t;
 use crate::{
     State, api,
     board::Assignments,
@@ -43,6 +44,8 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     let shared = Work::new(state, &me);
     provide_context(shared);
     provide_context(me.clone());
+    // The menu is already in the language of the organization.
+    untrack(|| shared.settle());
     let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization);
     let name = active.map(|o| o.name.clone()).unwrap_or_default();
     let several = me.organizations.len() > 1 || me.can_create_organizations;
@@ -66,9 +69,9 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <strong><Logo /> {name}</strong>
                     <Sections />
                     <div class="actions">
-                        {several.then(|| view! { <button class="quiet" on:click=switch>"Cambiar organización"</button> })}
-                        <A href="/cuenta" attr:class="quiet">"Mi cuenta"</A>
-                        <button class="quiet" on:click=leave>"Salir"</button>
+                        {several.then(|| view! { <button class="quiet" on:click=switch>{t!("Cambiar organización")}</button> })}
+                        <A href="/cuenta" attr:class="quiet">{t!("Mi cuenta")}</A>
+                        <button class="quiet" on:click=leave>{t!("Salir")}</button>
                     </div>
                 </div>
             </header>
@@ -152,93 +155,106 @@ fn Screens() -> impl IntoView {
 }
 
 type Page = (&'static str, &'static str);
+type Section = (&'static str, &'static str, &'static [Role], Vec<Page>);
 
 /// Each section with its icon and its pages. The first page opens with the section.
-const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
-    (
-        "Resultados",
-        "M4 20V10M10 20V4M16 20v-7M21 20H3",
-        PLANNERS,
-        &[("/resultados", "Huevos"), ("/wolbachia", "Wolbachia"), ("/clima", "Clima"), ("/reporte", "Reporte")],
-    ),
-    (
-        "Por revisar",
-        "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1",
-        PLANNERS,
-        &[("/revisar", "Visitas"), ("/incidencias", "Incidencias")],
-    ),
-    ("Historial", "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2", PLANNERS, &[("/historial", "Historial")]),
-    ("Asignación", "M4 5h4v14H4ZM10 5h4v9h-4ZM16 5h4v6h-4Z", PLANNERS, &[("/asignacion", "Asignación")]),
-    (
-        "Visitas",
-        "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
-        PLANNERS,
-        &[("/visitas", "Plan"), ("/recorridos", "Recorridos")],
-    ),
-    (
-        "Liberaciones",
-        "M12 9v10M12 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 11C9 7 5 6 3 8c0 3 4 5 9 4M12 11c3-4 7-5 9-3 0 3-4 5-9 4M9 21l3-4 3 4",
-        PLANNERS,
-        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan")],
-    ),
-    (
-        "Laboratorio",
-        "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
-        COUNTERS,
-        &[("/laboratorio", "Conteo de huevos"), ("/muestras", "Muestras de mosquitos")],
-    ),
-    (
-        "Inventario",
-        "M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10M8 5l8 4",
-        PLANNERS,
-        &[
-            ("/existencias", "Existencias"),
-            ("/capsulas", "Cápsulas"),
-            ("/entregas", "Entregas"),
-            ("/movimientos", "Movimientos"),
-            ("/insumos", "Insumos"),
-            ("/almacenes", "Almacenes"),
-            ("/codigos", "Códigos QR"),
-        ],
-    ),
-    (
-        "Motos",
-        "M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM6 17h6l4-7h-6l-3 3M16 10l-2-4h3M16 10l2 3",
-        PLANNERS,
-        &[("/motos", "Motos"), ("/gasolina", "Gasolina")],
-    ),
-    (
-        "Territorio",
-        "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
-        PLANNERS,
-        &[
-            ("/mapa", "Mapa"),
-            ("/cuadrantes", "Cuadrantes"),
-            ("/puntos", "Puntos"),
-            ("/ovitrampas", "Ovitrampas"),
-            ("/papeletas", "Papeletas"),
-            ("/etiquetas", "Etiquetas"),
-        ],
-    ),
-    (
-        "Organización",
-        "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1",
-        ADMINS,
-        &[
-            ("/personas", "Personas"),
-            ("/telefonos", "Teléfonos"),
-            ("/centros", "Centros"),
-            ("/organizacion", "Datos generales"),
-            ("/ajustes", "Ajustes"),
-        ],
-    ),
-    (
-        "Personas",
-        "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5",
-        &[Role::Supervisor],
-        &[("/personas", "Personas")],
-    ),
-];
+fn sections() -> Vec<Section> {
+    vec![
+        (
+            t!("Resultados"),
+            "M4 20V10M10 20V4M16 20v-7M21 20H3",
+            PLANNERS,
+            vec![
+                ("/resultados", t!("Huevos")),
+                ("/wolbachia", "Wolbachia"),
+                ("/clima", t!("Clima")),
+                ("/reporte", t!("Reporte")),
+            ],
+        ),
+        (
+            t!("Por revisar"),
+            "M12 4 3 20h18L12 4ZM12 10v4M12 17v.1",
+            PLANNERS,
+            vec![("/revisar", t!("Visitas")), ("/incidencias", t!("Incidencias"))],
+        ),
+        (
+            t!("Historial"),
+            "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2",
+            PLANNERS,
+            vec![("/historial", t!("Historial"))],
+        ),
+        (t!("Asignación"), "M4 5h4v14H4ZM10 5h4v9h-4ZM16 5h4v6h-4Z", PLANNERS, vec![("/asignacion", t!("Asignación"))]),
+        (
+            t!("Visitas"),
+            "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
+            PLANNERS,
+            vec![("/visitas", t!("Plan")), ("/recorridos", t!("Recorridos"))],
+        ),
+        (
+            t!("Liberaciones"),
+            "M12 9v10M12 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 11C9 7 5 6 3 8c0 3 4 5 9 4M12 11c3-4 7-5 9-3 0 3-4 5-9 4M9 21l3-4 3 4",
+            PLANNERS,
+            vec![("/liberaciones", t!("Semana")), ("/plan-liberaciones", t!("Plan"))],
+        ),
+        (
+            t!("Laboratorio"),
+            "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
+            COUNTERS,
+            vec![("/laboratorio", t!("Conteo de huevos")), ("/muestras", t!("Muestras de mosquitos"))],
+        ),
+        (
+            t!("Inventario"),
+            "M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10M8 5l8 4",
+            PLANNERS,
+            vec![
+                ("/existencias", t!("Existencias")),
+                ("/capsulas", t!("Cápsulas")),
+                ("/entregas", t!("Entregas")),
+                ("/movimientos", t!("Movimientos")),
+                ("/insumos", t!("Insumos")),
+                ("/almacenes", t!("Almacenes")),
+                ("/codigos", t!("Códigos QR")),
+            ],
+        ),
+        (
+            t!("Motos"),
+            "M6 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM18 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM6 17h6l4-7h-6l-3 3M16 10l-2-4h3M16 10l2 3",
+            PLANNERS,
+            vec![("/motos", t!("Motos")), ("/gasolina", t!("Gasolina"))],
+        ),
+        (
+            t!("Territorio"),
+            "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14",
+            PLANNERS,
+            vec![
+                ("/mapa", t!("Mapa")),
+                ("/cuadrantes", t!("Cuadrantes")),
+                ("/puntos", t!("Puntos")),
+                ("/ovitrampas", t!("Ovitrampas")),
+                ("/papeletas", t!("Papeletas")),
+                ("/etiquetas", t!("Etiquetas")),
+            ],
+        ),
+        (
+            t!("Organización"),
+            "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1",
+            ADMINS,
+            vec![
+                ("/personas", t!("Personas")),
+                ("/telefonos", t!("Teléfonos")),
+                ("/centros", t!("Centros")),
+                ("/organizacion", t!("Datos generales")),
+                ("/ajustes", t!("Ajustes")),
+            ],
+        ),
+        (
+            t!("Personas"),
+            "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5",
+            &[Role::Supervisor],
+            vec![("/personas", t!("Personas"))],
+        ),
+    ]
+}
 
 fn is_open(path: &str, page: &str) -> bool {
     path == page || path.strip_prefix(page).is_some_and(|rest| rest.starts_with('/'))
@@ -249,20 +265,21 @@ fn Sections() -> impl IntoView {
     let work = work();
     let path = use_location().pathname;
     keep_in_sight(path);
-    let links = SECTIONS
-        .iter()
+    let links = sections()
+        .into_iter()
         .filter(|(_, _, roles, _)| roles.contains(&work.role))
         .map(|(title, icon, _, pages)| {
+            let first = pages[0].0;
             let current = move || pages.iter().any(|(href, _)| is_open(&path.get(), href)).then_some("page");
             let waiting = move || {
                 let count = work.problems.value().map_or(0, |problems| problems.total as usize)
                     + work.incidents.value().map_or(0, |open| open.incidents.len());
-                (*title == "Por revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
+                (first == "/revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
             };
-            view! { <a href=pages[0].0 aria-current=current><Icon path=icon />{*title} {waiting}</a> }
+            view! { <a href=first aria-current=current><Icon path=icon />{title} {waiting}</a> }
         })
         .collect_view();
-    view! { <nav aria-label="Secciones">{links}</nav> }
+    view! { <nav aria-label=t!("Secciones")>{links}</nav> }
 }
 
 /// On a phone the menus are wider than the screen, so they move to where the person is.
@@ -288,14 +305,14 @@ fn Pages() -> impl IntoView {
     let path = use_location().pathname;
     move || {
         let path = path.get();
-        let (_, _, _, pages) = SECTIONS
-            .iter()
+        let (_, _, _, pages) = sections()
+            .into_iter()
             .find(|(_, _, roles, pages)| roles.contains(&role) && pages.iter().any(|(href, _)| is_open(&path, href)))?;
         let links = pages
             .iter()
-            .map(|(href, text)| view! { <a href=*href aria-current=is_open(&path, href).then_some("page")>{*text}</a> })
+            .map(|&(href, text)| view! { <a href=href aria-current=is_open(&path, href).then_some("page")>{text}</a> })
             .collect_view();
-        (pages.len() > 1).then(|| view! { <nav class="pages no-print" aria-label="Páginas">{links}</nav> })
+        (pages.len() > 1).then(|| view! { <nav class="pages no-print" aria-label=t!("Páginas")>{links}</nav> })
     }
 }
 
@@ -313,7 +330,7 @@ fn Only(roles: &'static [Role], children: ChildrenFn) -> impl IntoView {
 fn Start() -> impl IntoView {
     match work().role {
         Role::Supervisor | Role::Admin => view! { <Redirect path="/resultados" /> }.into_any(),
-        Role::Field => view! { <h1>"Tus visitas están en la app del teléfono"</h1> }.into_any(),
+        Role::Field => view! { <h1>{t!("Tus visitas están en la app del teléfono")}</h1> }.into_any(),
         Role::Lab => view! { <Redirect path="/laboratorio" /> }.into_any(),
     }
 }

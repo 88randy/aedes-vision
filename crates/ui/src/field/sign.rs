@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use serde_json::json;
 
 use super::{Problem, Screen, bridge::call, shared};
+use crate::words::t;
 use crate::{
     dates,
     feedback::tell,
@@ -18,10 +19,10 @@ use crate::{
 
 fn title(paper: &FieldPaper) -> &'static str {
     match &paper.content {
-        PaperContent::Voucher { .. } if paper.side == Side::Receives => "Insumos que recibiste",
-        PaperContent::Voucher { .. } => "Cierre de tu día",
-        PaperContent::Loan { .. } => "Moto que recibiste",
-        PaperContent::Return { .. } => "Moto que devolviste",
+        PaperContent::Voucher { .. } if paper.side == Side::Receives => t!("Insumos que recibiste"),
+        PaperContent::Voucher { .. } => t!("Cierre de tu día"),
+        PaperContent::Loan { .. } => t!("Moto que recibiste"),
+        PaperContent::Return { .. } => t!("Moto que devolviste"),
     }
 }
 
@@ -43,7 +44,7 @@ pub fn ToSign(papers: Vec<FieldPaper>) -> impl IntoView {
                 }
             })
             .collect_view();
-        view! { <section class="stack"><h2>"Por firmar"</h2><ul class="rows">{rows}</ul></section> }
+        view! { <section class="stack"><h2>{t!("Por firmar")}</h2><ul class="rows">{rows}</ul></section> }
     })
 }
 
@@ -57,14 +58,14 @@ pub fn Sign(paper: FieldPaper) -> impl IntoView {
             let signature = SignPaper { paper: kind, folio, drawing: drawing.get_untracked() };
             call::<()>("sign", &json!({ "today": dates::today(), "signature": signature })).await?;
             shared.finish().await;
-            tell("Firma guardada");
+            tell(t!("Firma guardada"));
             Ok(())
         });
     };
     let name = title(&paper);
     let motorcycle = |name: String, odometer: i32, note: Option<String>| {
         view! {
-            <p>{format!("{name}, con {}", road(odometer))}</p>
+            <p>{t!("{name}, con {}", road(odometer))}</p>
             {note.map(|note| view! { <p class="said">{note}</p> })}
         }
     };
@@ -102,13 +103,13 @@ pub fn Sign(paper: FieldPaper) -> impl IntoView {
                 {format!(", {}, {}", paper.other_name, dates::moment(paper.at))}
             </p>
             {content}
-            <SignaturePad drawing label="Firma aquí" />
+            <SignaturePad drawing label=t!("Firma aquí") />
             <footer>
                 <Problem />
                 <button class="primary" disabled=move || !is_ready() || shared.busy.get() on:click=save>
-                    "Guardar firma"
+                    {t!("Guardar firma")}
                 </button>
-                <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
+                <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>{t!("Volver")}</button>
             </footer>
         </main>
     }

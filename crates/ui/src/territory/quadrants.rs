@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use uuid::Uuid;
 
 use super::{load, panel::surface};
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -21,16 +22,16 @@ pub fn Quadrants() -> impl IntoView {
     let open = RwSignal::new(None::<Uuid>);
     let actions = work.is_admin().then(|| {
         view! {
-            <a class="button" href="/cuadrantes/importar">"Importar cuadrantes"</a>
-            <a class="primary" href="/mapa?dibujar=si">"Dibujar cuadrante"</a>
+            <a class="button" href="/cuadrantes/importar">{t!("Importar cuadrantes")}</a>
+            <a class="primary" href="/mapa?dibujar=si">{t!("Dibujar cuadrante")}</a>
         }
     });
     view! {
         <header class="title">
-            <h1>"Cuadrantes"</h1>
+            <h1>{t!("Cuadrantes")}</h1>
             <div class="actions"><CenterChoice />{actions}</div>
         </header>
-        <input type="search" aria-label="Buscar cuadrante" placeholder="Buscar por nombre" bind:value=search />
+        <input type="search" aria-label=t!("Buscar cuadrante") placeholder=t!("Buscar por nombre") bind:value=search />
         {territory
             .show(move |territory| {
                 let list = move || {
@@ -42,9 +43,9 @@ pub fn Quadrants() -> impl IntoView {
                     let rows: Vec<_> = quadrants.map(|area| row(&territory, area, open)).collect();
                     if rows.is_empty() {
                         let text = if wanted.is_empty() {
-                            "Todavía no hay cuadrantes en este centro."
+                            t!("Todavía no hay cuadrantes en este centro.")
                         } else {
-                            "Ningún cuadrante coincide."
+                            t!("Ningún cuadrante coincide.")
                         };
                         view! { <p>{text}</p> }.into_any()
                     } else {
@@ -70,11 +71,11 @@ fn contents(territory: &Territory, area: &Area) -> String {
     let spots = |kind| territory.spots.iter().filter(|s| s.is_active && s.kind == kind && inside(s.area_id)).count();
     let mut parts = vec![];
     if area.kind == Kind::Quadrant {
-        parts.push(count(blocks, "manzana", "manzanas"));
+        parts.push(count(blocks, t!("manzana"), t!("manzanas")));
     }
-    parts.push(count(spots(Kind::Sampling), "punto de muestreo", "puntos de muestreo"));
+    parts.push(count(spots(Kind::Sampling), t!("punto de muestreo"), t!("puntos de muestreo")));
     if area.kind == Kind::Quadrant {
-        parts.push(count(spots(Kind::Release), "de liberación", "de liberación"));
+        parts.push(count(spots(Kind::Release), t!("de liberación"), t!("de liberación")));
     }
     parts.join(" · ")
 }
@@ -94,7 +95,7 @@ fn row(territory: &Territory, area: &Area, open: RwSignal<Option<Uuid>>) -> impl
                     <span class="soft">{contents(territory, area)}</span>
                 </span>
                 <span class="end">
-                    {(!area.is_active).then(|| view! { <span class="badge">"Retirado"</span> })}
+                    {(!area.is_active).then(|| view! { <span class="badge">{t!("Retirado")}</span> })}
                     <span>{surface(area.shape.size().area_m2)}</span>
                 </span>
             </button>
@@ -104,11 +105,11 @@ fn row(territory: &Territory, area: &Area, open: RwSignal<Option<Uuid>>) -> impl
 
 fn event_text(event: SpotEvent) -> &'static str {
     match event {
-        SpotEvent::Created => "se agregó",
-        SpotEvent::Moved => "se movió",
-        SpotEvent::Kept => "se dejó fuera de la nueva forma",
-        SpotEvent::Retired => "se retiró",
-        SpotEvent::Restored => "se reactivó",
+        SpotEvent::Created => t!("se agregó"),
+        SpotEvent::Moved => t!("se movió"),
+        SpotEvent::Kept => t!("se dejó fuera de la nueva forma"),
+        SpotEvent::Retired => t!("se retiró"),
+        SpotEvent::Restored => t!("se reactivó"),
     }
 }
 
@@ -129,7 +130,7 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
         let id = shown.get();
         saved.with(|saved| {
             if let Some(spot) = saved.spot(id) {
-                let title = if spot.kind == Kind::Sampling { "Punto de muestreo" } else { "Punto de liberación" };
+                let title = if spot.kind == Kind::Sampling { t!("Punto de muestreo") } else { t!("Punto de liberación") };
                 let (title, is_active) = (format!("{title} {}", spot.code), spot.is_active);
                 return view! {
                     <Panel title close>
@@ -143,7 +144,7 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
             let quadrant = area.quadrant_id.and_then(|id| saved.area(id));
             let back = quadrant.map(|quadrant| {
                 let id = quadrant.id;
-                let text = format!("Cuadrante {}", quadrant.code);
+                let text = t!("Cuadrante {}", quadrant.code);
                 view! { <button class="button" on:click=move |_| shown.set(id)>{text}</button> }
             });
             let blocks = saved
@@ -157,7 +158,7 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
                             <button class="row" on:click=move |_| shown.set(id)>
                                 <span class="code">{block.code.clone()}</span>
                                 <span class="end">
-                                    {(!block.is_active).then(|| view! { <span class="badge">"Retirada"</span> })}
+                                    {(!block.is_active).then(|| view! { <span class="badge">{t!("Retirada")}</span> })}
                                     <span>{surface(block.shape.size().area_m2)}</span>
                                 </span>
                             </button>
@@ -168,9 +169,9 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
             let map = quadrant.unwrap_or(area);
             let link = map.is_active.then(|| {
                 let href = format!("/mapa?cuadrante={}", map.code);
-                view! { <a class="button" href=href on:click=move |_| close.run(())>"Ver en el mapa"</a> }
+                view! { <a class="button" href=href on:click=move |_| close.run(())>{t!("Ver en el mapa")}</a> }
             });
-            let kind = if is_quadrant { "Cuadrante" } else { "Manzana" };
+            let kind = if is_quadrant { t!("Cuadrante") } else { t!("Manzana") };
             let inside = contents(saved, area);
             let (title, size) = (format!("{kind} {}", area.code), surface(area.shape.size().area_m2));
             let is_active = area.is_active;
@@ -179,8 +180,8 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
                     <div class="stack">
                         <p>{size} " · " {inside.clone()}</p>
                         <div class="offers">{link}{back}</div>
-                        {(!blocks.is_empty()).then(|| view! { <h3>"Manzanas"</h3><ul class="rows">{blocks}</ul> })}
-                        <h3>"Historial"</h3>
+                        {(!blocks.is_empty()).then(|| view! { <h3>{t!("Manzanas")}</h3><ul class="rows">{blocks}</ul> })}
+                        <h3>{t!("Historial")}</h3>
                         {history.show(|history| view! { <Past history /> })}
                         <Change id path="areas" is_active inside done close />
                     </div>
@@ -198,10 +199,10 @@ fn Past(history: AreaHistory) -> impl IntoView {
     for (i, version) in history.versions.iter().enumerate() {
         let previous = history.versions.get(i + 1);
         let what = match previous {
-            None => "Se creó",
-            Some(previous) if previous.is_active && !version.is_active => "Se retiró",
-            Some(previous) if !previous.is_active && version.is_active => "Se reactivó",
-            Some(_) => "Cambió su forma",
+            None => t!("Se creó"),
+            Some(previous) if previous.is_active && !version.is_active => t!("Se retiró"),
+            Some(previous) if !previous.is_active && version.is_active => t!("Se reactivó"),
+            Some(_) => t!("Cambió su forma"),
         };
         let size = surface(version.shape.size().area_m2);
         past.push((version.at, format!("{what} · {size}"), version.reason.clone(), version.person_name.clone()));
@@ -245,17 +246,19 @@ fn Change(
         sending.run(request, move |()| {
             close.run(());
             done.run(());
-            tell(if is_active { "Se retiró" } else { "Se reactivó" });
+            tell(if is_active { t!("Se retiró") } else { t!("Se reactivó") });
         });
     };
     let (title, action, note) = match (is_active, inside.is_empty()) {
-        (true, true) => ("Retirar", "Retirar", "Ya no se podrá usar. Lo registrado se conserva.".to_owned()),
+        (true, true) => {
+            (t!("Retirar"), t!("Retirar"), t!("Ya no se podrá usar. Lo registrado se conserva.").to_owned())
+        }
         (true, false) => (
-            "Retirar",
-            "Retirar",
-            format!("También se retira lo que tiene dentro: {inside}. Lo registrado se conserva."),
+            t!("Retirar"),
+            t!("Retirar"),
+            t!("También se retira lo que tiene dentro: {inside}. Lo registrado se conserva."),
         ),
-        (false, _) => ("Reactivar", "Reactivar", "Vuelve a usarse como estaba.".to_owned()),
+        (false, _) => (t!("Reactivar"), t!("Reactivar"), t!("Vuelve a usarse como estaba.").to_owned()),
     };
     work.is_admin().then(|| {
         view! {
@@ -264,7 +267,7 @@ fn Change(
                 <p>{note}</p>
                 <Form sending action submit>
                     <div class="field">
-                        <label for="state-reason">"Motivo"</label>
+                        <label for="state-reason">{t!("Motivo")}</label>
                         <textarea id="state-reason" rows=2 required maxlength=1000 bind:value=reason></textarea>
                     </div>
                 </Form>

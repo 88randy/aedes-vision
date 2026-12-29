@@ -4,6 +4,7 @@ use aedes_domain::wolbachia::{PERIODS, Prevalence, QuadrantPrevalence, Tested};
 use leptos::prelude::*;
 use time::Date;
 
+use crate::words::t;
 use crate::{
     dates,
     measures::{count, number, short},
@@ -22,7 +23,7 @@ fn percent(value: f64) -> String {
 
 /// `Entre 49 % y 94.3 %`
 fn range(tested: Tested) -> String {
-    tested.interval().map_or_else(String::new, |(low, high)| format!("Entre {} y {}", percent(low), percent(high)))
+    tested.interval().map_or_else(String::new, |(low, high)| t!("Entre {} y {}", percent(low), percent(high)))
 }
 
 #[component]
@@ -36,7 +37,7 @@ pub fn Wolbachia() -> impl IntoView {
     });
     let options = PERIODS
         .map(|n| {
-            let text = if n == 52 { "Un año".to_owned() } else { format!("{n} semanas") };
+            let text = if n == 52 { t!("Un año").to_owned() } else { t!("{n} semanas") };
             view! { <option value=n.to_string() selected=n == weeks.get_untracked()>{text}</option> }
         })
         .collect_view();
@@ -46,7 +47,7 @@ pub fn Wolbachia() -> impl IntoView {
             <div class="actions">
                 <CenterChoice />
                 <select
-                    aria-label="Periodo"
+                    aria-label=t!("Periodo")
                     on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(PERIODS[1]))
                 >
                     {options}
@@ -56,7 +57,7 @@ pub fn Wolbachia() -> impl IntoView {
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
             }
             report.show_after(Shape::Figures, move |report| view! { <Report report start /> }).into_any()
         }}
@@ -70,12 +71,12 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     let measured = report.quadrants.iter().filter(|q| q.tested.total() > 0).count();
     let trend = report.trend.iter().any(|(_, t)| t.total() > 0).then(|| {
         let values = report.trend.iter().map(|(first, t)| (*first, t.prevalence())).collect();
-        view! { <Bars title="Mosquitos con Wolbachia" unit=" %" top=Some(100.0) values start /> }
+        view! { <Bars title=t!("Mosquitos con Wolbachia") unit=" %" top=Some(100.0) values start /> }
     });
     if report.quadrants.is_empty() {
         return view! {
             {trend}
-            <p>"No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio."</p>
+            <p>{t!("No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio.")}</p>
         }
         .into_any();
     }
@@ -83,19 +84,19 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     view! {
         <dl class="figures">
             <div class="figure">
-                <dt>"Mosquitos con Wolbachia"</dt>
-                <dd><strong>{total.prevalence().map_or_else(|| "Sin datos".to_owned(), percent)}</strong></dd>
+                <dt>{t!("Mosquitos con Wolbachia")}</dt>
+                <dd><strong>{total.prevalence().map_or_else(|| t!("Sin datos").to_owned(), percent)}</strong></dd>
                 <dd class="soft">{range(total)}</dd>
             </div>
             <div class="figure">
-                <dt>"Mosquitos analizados"</dt>
+                <dt>{t!("Mosquitos analizados")}</dt>
                 <dd><strong>{number(whole(total.total()))}</strong></dd>
-                <dd class="soft">{format!("En {}", count(measured, "cuadrante", "cuadrantes"))}</dd>
+                <dd class="soft">{t!("En {}", count(measured, t!("cuadrante"), t!("cuadrantes")))}</dd>
             </div>
             <div class="figure">
-                <dt>"Sin resultado"</dt>
+                <dt>{t!("Sin resultado")}</dt>
                 <dd><strong>{number(whole(pending))}</strong></dd>
-                <dd class="soft">"No cuentan en el porcentaje"</dd>
+                <dd class="soft">{t!("No cuentan en el porcentaje")}</dd>
             </div>
         </dl>
         {trend}
@@ -103,18 +104,18 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Cuadrante"</th>
-                        <th scope="col">"Con Wolbachia"</th>
-                        <th scope="col">"Rango probable"</th>
-                        <th scope="col" class="figures">"Analizados"</th>
-                        <th scope="col" class="figures">"Sin resultado"</th>
-                        <th scope="col" class="figures">"Liberados"</th>
+                        <th scope="col">{t!("Cuadrante")}</th>
+                        <th scope="col">{t!("Con Wolbachia")}</th>
+                        <th scope="col">{t!("Rango probable")}</th>
+                        <th scope="col" class="figures">{t!("Analizados")}</th>
+                        <th scope="col" class="figures">{t!("Sin resultado")}</th>
+                        <th scope="col" class="figures">{t!("Liberados")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
             </table>
         </div>
-        <p class="soft">"Mientras más mosquitos se analizan, más angosto es el rango."</p>
+        <p class="soft">{t!("Mientras más mosquitos se analizan, más angosto es el rango.")}</p>
     }
     .into_any()
 }
@@ -130,16 +131,16 @@ fn Row(quadrant: QuadrantPrevalence) -> impl IntoView {
             </span>
         }
         .into_any(),
-        None => view! { <span class="soft">"Sin datos"</span> }.into_any(),
+        None => view! { <span class="soft">{t!("Sin datos")}</span> }.into_any(),
     };
     view! {
         <tr>
-            <td data-label="Cuadrante" class="code">{quadrant.code}</td>
-            <td data-label="Con Wolbachia">{share}</td>
-            <td data-label="Rango probable">{range(tested)}</td>
-            <td data-label="Analizados" class="figures">{number(whole(tested.total()))}</td>
-            <td data-label="Sin resultado" class="figures">{number(whole(quadrant.pending))}</td>
-            <td data-label="Liberados" class="figures">{number(whole(quadrant.released))}</td>
+            <td data-label=t!("Cuadrante") class="code">{quadrant.code}</td>
+            <td data-label=t!("Con Wolbachia")>{share}</td>
+            <td data-label=t!("Rango probable")>{range(tested)}</td>
+            <td data-label=t!("Analizados") class="figures">{number(whole(tested.total()))}</td>
+            <td data-label=t!("Sin resultado") class="figures">{number(whole(quadrant.pending))}</td>
+            <td data-label=t!("Liberados") class="figures">{number(whole(quadrant.released))}</td>
         </tr>
     }
 }

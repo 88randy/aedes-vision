@@ -7,6 +7,7 @@ use uuid::Uuid;
 use wasm_bindgen_futures::JsFuture;
 
 use super::{Thing, json, load, panel::surface};
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -37,7 +38,7 @@ pub fn ImportQuadrants() -> impl IntoView {
         unreadable.set("");
         if chosen.size() > MAX_IMPORT_BYTES as f64 {
             input.set_value("");
-            return unreadable.set("El archivo pesa más de 10 MB. Divídelo.");
+            return unreadable.set(t!("El archivo pesa más de 10 MB. Divídelo."));
         }
         spawn_local(async move {
             let text = JsFuture::from(chosen.text()).await.ok().and_then(|text| text.as_string());
@@ -50,18 +51,18 @@ pub fn ImportQuadrants() -> impl IntoView {
     };
     view! {
         <header class="title">
-            <h1>"Importar cuadrantes"</h1>
+            <h1>{t!("Importar cuadrantes")}</h1>
             <div class="actions"><CenterChoice /></div>
         </header>
         <div class="narrow">
-            <p>"Usa un archivo GeoJSON con un polígono por cuadrante. Nada se guarda hasta que lo revises."</p>
+            <p>{t!("Usa un archivo GeoJSON con un polígono por cuadrante. Nada se guarda hasta que lo revises.")}</p>
             <div class="field">
-                <label for="property">"Propiedad que tiene el nombre"</label>
+                <label for="property">{t!("Propiedad que tiene el nombre")}</label>
                 <input id="property" class="code" autocomplete="off" bind:value=property />
             </div>
             <label class="file">
                 <input type="file" accept=".geojson,.json,application/geo+json" on:change=choose />
-                <span>{move || file.get().map_or_else(|| "Elegir archivo".to_owned(), |(name, _)| name)}</span>
+                <span>{move || file.get().map_or_else(|| t!("Elegir archivo").to_owned(), |(name, _)| name)}</span>
             </label>
             <p class="message" role="alert">
                 {move || rows.get().and_then(Result::err).map_or_else(|| unreadable.get(), api::explain)}
@@ -88,11 +89,11 @@ fn Review(rows: Vec<Row>, center: Option<Uuid>) -> impl IntoView {
         .zip(&rows)
         .map(|(n, row)| {
             let result = match &row.problem {
-                None => view! { <td>"Listo"</td> }.into_any(),
+                None => view! { <td>{t!("Listo")}</td> }.into_any(),
                 Some((code, other)) => {
                     let text = match (*code, other) {
-                        ("overlap", Some(other)) => format!("Se encima con {other}."),
-                        ("code_taken", _) => "El nombre ya existe o se repite.".to_owned(),
+                        ("overlap", Some(other)) => t!("Se encima con {other}."),
+                        ("code_taken", _) => t!("El nombre ya existe o se repite.").to_owned(),
                         (code, _) => api::explain(code).to_owned(),
                     };
                     view! { <td class="problem">{text}</td> }.into_any()
@@ -111,31 +112,31 @@ fn Review(rows: Vec<Row>, center: Option<Uuid>) -> impl IntoView {
         let request = async move { api::post::<usize>("/api/territory/import", &body).await };
         sending.run(request, move |saved| {
             navigate("/cuadrantes", Default::default());
-            tell(count(saved, "cuadrante importado", "cuadrantes importados"));
+            tell(count(saved, t!("cuadrante importado"), t!("cuadrantes importados")));
         });
     };
-    let found = count(total, "cuadrante", "cuadrantes");
+    let found = count(total, t!("cuadrante"), t!("cuadrantes"));
     view! {
         <section class="stack">
             {if wrong == 0 {
                 view! {
                     <div class="filters">
-                        <p role="status">{format!("Todo está bien: {found}.")}</p>
-                        <button class="primary" disabled=sending.busy on:click=save>{format!("Guardar {found}")}</button>
+                        <p role="status">{t!("Todo está bien: {found}.")}</p>
+                        <button class="primary" disabled=sending.busy on:click=save>{t!("Guardar {found}")}</button>
                     </div>
                 }
                     .into_any()
             } else {
-                let verb = if wrong == 1 { "tiene un problema" } else { "tienen problemas" };
-                let text = format!("{wrong} de {found} {verb}. Corrige el archivo y elígelo otra vez.");
+                let verb = if wrong == 1 { t!("tiene un problema") } else { t!("tienen problemas") };
+                let text = t!("{wrong} de {found} {verb}. Corrige el archivo y elígelo otra vez.");
                 view! { <p class="problem" role="alert">{text}</p> }.into_any()
             }}
             <p class="message" role="alert">{sending.message}</p>
             <territory-map prop:saved=json(&things)></territory-map>
-            <p class="soft">"Línea continua: listo. Línea punteada: con problema."</p>
+            <p class="soft">{t!("Línea continua: listo. Línea punteada: con problema.")}</p>
             <div class="scroll">
                 <table class="listing">
-                    <thead><tr><th>"N.º"</th><th>"Cuadrante"</th><th>"Área"</th><th>"Resultado"</th></tr></thead>
+                    <thead><tr><th>{t!("N.º")}</th><th>{t!("Cuadrante")}</th><th>{t!("Área")}</th><th>{t!("Resultado")}</th></tr></thead>
                     <tbody>{list}</tbody>
                 </table>
             </div>

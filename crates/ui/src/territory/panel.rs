@@ -1,6 +1,7 @@
 //! What is being changed, beside the map.
 
 use crate::measures::number;
+use crate::words::t;
 use aedes_domain::{
     shapes::Shape,
     territory::{Decision, Issue, Item, Kind, Outside, Place},
@@ -30,23 +31,23 @@ pub fn surface(m2: f64) -> String {
 fn explain(issue: &Issue, kind: Kind) -> String {
     let other = issue.other.as_deref().unwrap_or_default();
     match issue.code.as_str() {
-        "invalid_code_format" => "Escribe un nombre con letras, números y guiones, de hasta 20.".to_owned(),
-        "code_taken" => "Ya existe otro con ese nombre. Usa uno distinto.".to_owned(),
-        "center_required" => "Elige el centro.".to_owned(),
-        "crossing_lines" => "Las líneas se cruzan. Mueve una esquina.".to_owned(),
-        "invalid_shape" | "too_many_corners" => "La forma no es válida. Dibújala otra vez.".to_owned(),
-        "outside_block" => "El punto debe quedar dentro de una manzana. Muévelo a otro lugar.".to_owned(),
+        "invalid_code_format" => t!("Escribe un nombre con letras, números y guiones, de hasta 20.").to_owned(),
+        "code_taken" => t!("Ya existe otro con ese nombre. Usa uno distinto.").to_owned(),
+        "center_required" => t!("Elige el centro.").to_owned(),
+        "crossing_lines" => t!("Las líneas se cruzan. Mueve una esquina.").to_owned(),
+        "invalid_shape" | "too_many_corners" => t!("La forma no es válida. Dibújala otra vez.").to_owned(),
+        "outside_block" => t!("El punto debe quedar dentro de una manzana. Muévelo a otro lugar.").to_owned(),
         "outside_quadrant" if kind == Kind::Block => {
-            "La manzana debe quedar dentro de un cuadrante. Muévela o dibújala otra vez.".to_owned()
+            t!("La manzana debe quedar dentro de un cuadrante. Muévela o dibújala otra vez.").to_owned()
         }
-        "outside_quadrant" => "El punto debe quedar dentro de un cuadrante. Muévelo a otro lugar.".to_owned(),
-        "outside_its_quadrant" => format!("La manzana se sale del cuadrante {other}."),
-        "block_left_out" => format!("La manzana {other} queda fuera. Corrígela también o agranda el cuadrante."),
-        "other_center" => "El punto no puede pasar a otro centro. Déjalo en un cuadrante del suyo.".to_owned(),
-        "changed_meanwhile" => "Alguien más lo cambió. Deshaz tu cambio para ver cómo quedó.".to_owned(),
-        "overlap" => format!("Se encima con el cuadrante {other}."),
-        "too_close" => format!("Está muy cerca de {other}. Lo recomendable son 50 m o más."),
-        _ => "Revisa este elemento.".to_owned(),
+        "outside_quadrant" => t!("El punto debe quedar dentro de un cuadrante. Muévelo a otro lugar.").to_owned(),
+        "outside_its_quadrant" => t!("La manzana se sale del cuadrante {other}."),
+        "block_left_out" => t!("La manzana {other} queda fuera. Corrígela también o agranda el cuadrante."),
+        "other_center" => t!("El punto no puede pasar a otro centro. Déjalo en un cuadrante del suyo.").to_owned(),
+        "changed_meanwhile" => t!("Alguien más lo cambió. Deshaz tu cambio para ver cómo quedó.").to_owned(),
+        "overlap" => t!("Se encima con el cuadrante {other}."),
+        "too_close" => t!("Está muy cerca de {other}. Lo recomendable son 50 m o más."),
+        _ => t!("Revisa este elemento.").to_owned(),
     }
 }
 
@@ -55,7 +56,7 @@ pub fn Side() -> impl IntoView {
     let editor = editor();
     let is_admin = editor.work.is_admin();
     view! {
-        <aside class="side" aria-label="Cambios">
+        <aside class="side" aria-label=t!("Cambios")>
             <Pick />
             {is_admin.then(|| view! { <Pending /> })}
             <Selected />
@@ -87,12 +88,12 @@ fn Pick() -> impl IntoView {
                 .collect_view()
         })
     };
-    let label = if editor.work.is_admin() { "Cuadrante a corregir" } else { "Cuadrante" };
+    let label = if editor.work.is_admin() { t!("Cuadrante a corregir") } else { t!("Cuadrante") };
     view! {
         <div class="card field">
             <label for="pick">{label}</label>
             <select id="pick" on:change=choose>
-                <option value="" disabled selected>"Elige un cuadrante"</option>
+                <option value="" disabled selected>{t!("Elige un cuadrante")}</option>
                 {options}
             </select>
         </div>
@@ -108,16 +109,16 @@ fn Pending() -> impl IntoView {
     let has_changes = move || total() != 0;
     let blocked = move || drafting.draft.with(|draft| drafting.plan.with(|plan| plan.blocked(draft)));
     let fix = move || match blocked() {
-        Some("undecided_points") => "Decide qué pasa con los puntos que quedan fuera.",
-        Some("invalid_reason") => "Escribe el motivo del cambio.",
-        Some(_) => "Revisa los elementos marcados para poder guardar.",
+        Some("undecided_points") => t!("Decide qué pasa con los puntos que quedan fuera."),
+        Some("invalid_reason") => t!("Escribe el motivo del cambio."),
+        Some(_) => t!("Revisa los elementos marcados para poder guardar."),
         None => "",
     };
     let is_busy = editor.sending.busy;
     view! {
         <section class="card pending" aria-labelledby="pending-title">
             <header>
-                <h2 id="pending-title">"Cambios sin guardar"</h2>
+                <h2 id="pending-title">{t!("Cambios sin guardar")}</h2>
                 <Show when=has_changes>
                     <span class="total-changes">{total}</span>
                 </Show>
@@ -127,7 +128,7 @@ fn Pending() -> impl IntoView {
                 fallback=|| {
                     view! {
                         <p class="soft">
-                            "Todavía no hay cambios. Dibuja un cuadrante o coloca un punto en el mapa; lo que hagas se queda aquí hasta que lo guardes."
+                            {t!("Todavía no hay cambios. Dibuja un cuadrante o coloca un punto en el mapa; lo que hagas se queda aquí hasta que lo guardes.")}
                         </p>
                     }
                 }
@@ -146,9 +147,9 @@ fn Pending() -> impl IntoView {
                     disabled=move || is_busy.get() || blocked().is_some()
                     on:click=move |_| editor.save()
                 >
-                    {move || if is_busy.get() { "Guardando…" } else { "Guardar cambios" }}
+                    {move || if is_busy.get() { t!("Guardando…") } else { t!("Guardar cambios") }}
                 </button>
-                <button class="quiet" disabled=is_busy on:click=move |_| editor.discard()>"Descartar todo"</button>
+                <button class="quiet" disabled=is_busy on:click=move |_| editor.discard()>{t!("Descartar todo")}</button>
             </Show>
         </section>
     }
@@ -156,13 +157,13 @@ fn Pending() -> impl IntoView {
 
 fn row_title(item: &Item) -> String {
     match (item.kind, item.before.is_none()) {
-        (Kind::Quadrant, true) => "Cuadrante nuevo".to_owned(),
-        (Kind::Block, true) => "Manzana nueva".to_owned(),
-        (Kind::Sampling, true) => "Punto de muestreo nuevo".to_owned(),
-        (Kind::Release, true) => "Punto de liberación nuevo".to_owned(),
-        (Kind::Quadrant, false) => format!("Forma cambiada: {}", item.code),
-        (Kind::Block, false) => format!("Forma cambiada de la manzana: {}", item.code),
-        (_, false) => format!("Punto movido: {}", item.code),
+        (Kind::Quadrant, true) => t!("Cuadrante nuevo").to_owned(),
+        (Kind::Block, true) => t!("Manzana nueva").to_owned(),
+        (Kind::Sampling, true) => t!("Punto de muestreo nuevo").to_owned(),
+        (Kind::Release, true) => t!("Punto de liberación nuevo").to_owned(),
+        (Kind::Quadrant, false) => t!("Forma cambiada: {}", item.code),
+        (Kind::Block, false) => t!("Forma cambiada de la manzana: {}", item.code),
+        (_, false) => t!("Punto movido: {}", item.code),
     }
 }
 
@@ -170,20 +171,20 @@ fn row_title(item: &Item) -> String {
 fn row_place(editor: Editor, id: Uuid) -> Option<String> {
     editor.drafting.plan.with(|plan| {
         if let Some(planned) = plan.areas.iter().find(|planned| planned.area.id == id) {
-            return Some(format!("Área: {}", surface(planned.area.shape.size().area_m2)));
+            return Some(t!("Área: {}", surface(planned.area.shape.size().area_m2)));
         }
         let area = plan.spots.iter().find(|planned| planned.spot.id == id)?.spot.area_id?;
         let planned = plan.areas.iter().find(|planned| planned.area.id == area);
         editor.saved.with(|saved| {
             let area = planned.map(|planned| &planned.area).or_else(|| saved.area(area))?;
-            let Some(quadrant) = area.quadrant_id else { return Some(format!("Cuadrante {}", area.code)) };
+            let Some(quadrant) = area.quadrant_id else { return Some(t!("Cuadrante {}", area.code)) };
             let drawn = plan.areas.iter().find(|planned| planned.area.id == quadrant);
             let quadrant = drawn.map(|planned| &planned.area).or_else(|| saved.area(quadrant))?;
             // Not drawn by anyone, so it is worth saying.
             let is_added = editor.drafting.history.with(|history| history.item(area.id).is_none());
             let is_added = is_added && planned.is_some_and(|planned| planned.is_new);
-            let note = if is_added { ", que se creará con la forma del cuadrante" } else { "" };
-            Some(format!("Manzana {}{note} · Cuadrante {}", area.code, quadrant.code))
+            let note = if is_added { t!(", que se creará con la forma del cuadrante") } else { "" };
+            Some(t!("Manzana {}{note} · Cuadrante {}", area.code, quadrant.code))
         })
     })
 }
@@ -204,9 +205,9 @@ fn Row(id: Uuid) -> impl IntoView {
     let name = is_new.then(|| {
         let field = format!("name-{id}");
         let label = match kind {
-            Kind::Quadrant => "Nombre del cuadrante",
-            Kind::Block => "Nombre de la manzana",
-            _ => "Nombre del punto",
+            Kind::Quadrant => t!("Nombre del cuadrante"),
+            Kind::Block => t!("Nombre de la manzana"),
+            _ => t!("Nombre del punto"),
         };
         view! {
             <div class="field">
@@ -237,7 +238,7 @@ fn Row(id: Uuid) -> impl IntoView {
             .collect_view();
         view! {
             <div class="field">
-                <label for=field.clone()>"Centro"</label>
+                <label for=field.clone()>{t!("Centro")}</label>
                 <select
                     id=field
                     on:change=move |event| {
@@ -261,13 +262,13 @@ fn Row(id: Uuid) -> impl IntoView {
         editor.load(id);
         order("fit", Some(id));
     };
-    let (drop_text, drop_icon) = if is_new { ("Quitar", REMOVE) } else { ("Deshacer el cambio", UNDO) };
+    let (drop_text, drop_icon) = if is_new { (t!("Quitar"), REMOVE) } else { (t!("Deshacer el cambio"), UNDO) };
     view! {
         <li class:chosen=move || editor.selected.get() == Some(id)>
             <header>
                 <Icon path=kind_icon(kind) />
                 <strong>{move || item.get().map(|item| row_title(&item))}</strong>
-                <button class="quiet" data-tip="Ver en el mapa" aria-label="Ver en el mapa" on:click=see>
+                <button class="quiet" data-tip=t!("Ver en el mapa") aria-label=t!("Ver en el mapa") on:click=see>
                     <Icon path=LOCATE />
                 </button>
                 <button class="quiet" data-tip=drop_text aria-label=drop_text on:click=move |_| editor.drop(id)>
@@ -312,21 +313,21 @@ fn LeftOut() -> impl IntoView {
         };
         view! {
             <fieldset>
-                <legend><span class="code">{spot.code}</span>" queda fuera de " <span class="code">{spot.area}</span></legend>
-                {choice(Decision::Keep, "Dejarlo donde está")}
-                {choice(Decision::Retire, "Retirar el punto")}
+                <legend><span class="code">{spot.code}</span>{t!(" queda fuera de ")} <span class="code">{spot.area}</span></legend>
+                {choice(Decision::Keep, t!("Dejarlo donde está"))}
+                {choice(Decision::Retire, t!("Retirar el punto"))}
             </fieldset>
         }
     };
     view! {
         <Show when=move || outside.with(|spots| !spots.is_empty())>
             <div class="outside">
-                <p>"Decide qué pasa con cada punto, o muévelo adentro en el mapa."</p>
+                <p>{t!("Decide qué pasa con cada punto, o muévelo adentro en el mapa.")}</p>
                 <For each=move || outside.get() key=|spot| (spot.id, spot.area.clone()) let:spot>
                     {row(spot)}
                 </For>
                 <div class="field">
-                    <label for="reason">"Motivo del cambio"</label>
+                    <label for="reason">{t!("Motivo del cambio")}</label>
                     <textarea id="reason" rows=2 maxlength=1000 bind:value=drafting.reason></textarea>
                 </div>
             </div>
@@ -355,7 +356,7 @@ fn Selected() -> impl IntoView {
             shape.four_points().into_iter().map(|position| (Kind::Sampling, Place::Spot(position))).collect()
         };
         if places.is_empty() {
-            return editor.tell("No queda espacio libre en este cuadrante.", false);
+            return editor.tell(t!("No queda espacio libre en este cuadrante."), false);
         }
         editor.saved.with_untracked(|saved| {
             editor.drafting.history.update(|history| {
@@ -376,8 +377,8 @@ fn Selected() -> impl IntoView {
                     let is_saved = item.before.is_some();
                     let id = item.id;
                     let offer = match item.kind {
-                        Kind::Quadrant => Some("Proponer manzanas"),
-                        Kind::Block => Some("Proponer 4 puntos"),
+                        Kind::Quadrant => Some(t!("Proponer manzanas")),
+                        Kind::Block => Some(t!("Proponer 4 puntos")),
                         _ => None,
                     };
                     let code = item.code.clone();
@@ -386,12 +387,12 @@ fn Selected() -> impl IntoView {
                         .map(|text| view! { <button class="button" on:click=move |_| propose(&item)>{text}</button> });
                     let open = is_saved
                         .then(|| {
-                            let text = if is_admin { "Historial y retiro" } else { "Historial" };
+                            let text = if is_admin { t!("Historial y retiro") } else { t!("Historial") };
                             view! { <button class="button" on:click=move |_| record.set(Some(id))>{text}</button> }
                         });
                     view! {
                         <section class="card">
-                            <h2>"Elegido: " <span class="code">{code}</span></h2>
+                            <h2>{t!("Elegido: ")} <span class="code">{code}</span></h2>
                             <div class="offers">{offer} {open}</div>
                         </section>
                     }
@@ -439,21 +440,21 @@ fn Legend() -> impl IntoView {
         let centers = editor.work.active_centers();
         let rows = centers.into_iter().enumerate().map(|(i, center)| {
             let look = if i == 0 { "line first" } else { "line second" };
-            view! { <li><i class=look></i>"Cuadrante de " {center.name}</li> }
+            view! { <li><i class=look></i>{t!("Cuadrante de ")} {center.name}</li> }
         });
         rows.collect_view()
     };
     let is_measuring = move || editor.tool.get() == Tool::Measure;
     view! {
         <section class="card" aria-labelledby="legend-title">
-            <h2 id="legend-title">"Qué ves en el mapa"</h2>
+            <h2 id="legend-title">{t!("Qué ves en el mapa")}</h2>
             <ul class="looks">
                 {centers}
-                <li><i class="line block"></i>"Manzana"</li>
-                <li><i class="spot sampling"></i>"Punto de muestreo"</li>
-                <li><i class="spot release"></i>"Punto de liberación"</li>
+                <li><i class="line block"></i>{t!("Manzana")}</li>
+                <li><i class="spot sampling"></i>{t!("Punto de muestreo")}</li>
+                <li><i class="spot release"></i>{t!("Punto de liberación")}</li>
                 <Show when=is_measuring>
-                    <li><i class="line ruler"></i>"Regla"</li>
+                    <li><i class="line ruler"></i>{t!("Regla")}</li>
                 </Show>
             </ul>
         </section>

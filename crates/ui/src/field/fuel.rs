@@ -11,6 +11,7 @@ use super::{
     pieces::Choice,
     shared,
 };
+use crate::words::t;
 use crate::{
     dates,
     feedback::tell,
@@ -40,7 +41,7 @@ pub fn Refuel() -> impl IntoView {
             let load = SaveFuel { motorcycle_id: motorcycle.id, fuel: fields.read() };
             call::<()>("save_fuel", &json!({ "today": dates::today(), "load": load })).await?;
             shared.finish().await;
-            tell("Gasolina guardada");
+            tell(t!("Gasolina guardada"));
             Ok(())
         });
     };
@@ -57,27 +58,27 @@ pub fn Refuel() -> impl IntoView {
                 view! { <Choice text chosen=is_chosen choose=Callback::new(move |()| chosen.set(Some(m.id))) /> }
             })
             .collect_view();
-        view! { <div class="choices" role="group" aria-label="Moto">{choices}</div> }.into_any()
+        view! { <div class="choices" role="group" aria-label=t!("Moto")>{choices}</div> }.into_any()
     };
     let loads = move || {
         let own = own.get();
         (!own.is_empty()).then(|| {
             let rows = own.into_iter().map(|load| view! { <Own load /> }).collect_view();
-            view! { <section class="stack"><h2>"Tus cargas"</h2><ul class="rows">{rows}</ul></section> }
+            view! { <section class="stack"><h2>{t!("Tus cargas")}</h2><ul class="rows">{rows}</ul></section> }
         })
     };
     view! {
         <main class="phone">
-            <h1>"Registrar gasolina"</h1>
+            <h1>{t!("Registrar gasolina")}</h1>
             {choices}
             {fields.show(move || current().map_or(0, |m| m.odometer))}
             {loads}
             <footer>
                 <Problem />
                 <button class="primary" disabled=move || !fields.is_ready() || shared.busy.get() on:click=save>
-                    "Guardar gasolina"
+                    {t!("Guardar gasolina")}
                 </button>
-                <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>"Volver"</button>
+                <button class="quiet" disabled=shared.busy on:click=move |_| shared.back()>{t!("Volver")}</button>
             </footer>
         </main>
     }

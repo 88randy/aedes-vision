@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     dates,
     inventory::amount,
@@ -38,18 +39,18 @@ pub fn History() -> impl IntoView {
         navigate(&format!("/historial/{}", String::from(js_sys::encode_uri_component(&code))), Default::default());
     });
     view! {
-        <header class="title"><h1>"Historial"</h1></header>
-        <Scan label="Código del punto, la ovitrampa, la papeleta o la bolsa" action="Buscar" value=typed found message="" />
+        <header class="title"><h1>{t!("Historial")}</h1></header>
+        <Scan label=t!("Código del punto, la ovitrampa, la papeleta o la bolsa") action=t!("Buscar") value=typed found message="" />
         <Show when=move || !code.get().is_empty()>
             {trace
                 .show(move |found| found.map(|found| view! { <Card trace=found changed=Callback::new(move |()| trace.reload()) /> }))}
             {visits
                 .show(move |visits| {
                     if visits.is_empty() {
-                        return view! { <p>"No hay visitas con ese código."</p> }.into_any();
+                        return view! { <p>{t!("No hay visitas con ese código.")}</p> }.into_any();
                     }
                     let list = visits.into_iter().map(|visit| view! { <Visit visit voiding /> }).collect_view();
-                    view! { <h2>"Visitas"</h2>{list} }.into_any()
+                    view! { <h2>{t!("Visitas")}</h2>{list} }.into_any()
                 })}
         </Show>
         {move || {
@@ -73,28 +74,28 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
         let href = format!("/api/lab/photos/{photo}");
         view! {
             <a class="thumb" href=href.clone() target="_blank" rel="external">
-                <img src=href.clone() alt="Foto de la papeleta" loading="lazy" />
+                <img src=href.clone() alt=t!("Foto de la papeleta") loading="lazy" />
             </a>
         }
     });
     let mut facts = Vec::new();
     if let Some(paddle) = visit.paddle_code {
-        facts.push(("Papeleta recogida", paddle));
+        facts.push((t!("Papeleta recogida"), paddle));
     }
     if let Some(days) = visit.days {
-        facts.push(("Tiempo en el punto", count(days.unsigned_abs() as usize, "día", "días")));
+        facts.push((t!("Tiempo en el punto"), count(days.unsigned_abs() as usize, t!("día"), t!("días"))));
     }
     if let Some(trap) = visit.left.trap_code.clone() {
-        facts.push(("Ovitrampa", trap));
+        facts.push((t!("Ovitrampa"), trap));
     }
     match visit.left.new_paddle() {
-        (Some(true), code) => facts.push(("Papeleta nueva", code.unwrap_or("Sin código").to_owned())),
-        (Some(false), _) => facts.push(("Papeleta nueva", "No dejó".to_owned())),
+        (Some(true), code) => facts.push((t!("Papeleta nueva"), code.unwrap_or(t!("Sin código")).to_owned())),
+        (Some(false), _) => facts.push((t!("Papeleta nueva"), t!("No dejó").to_owned())),
         (None, _) => {}
     }
     if !visit.supplies.is_empty() {
         let used = visit.supplies.iter().map(|s| format!("{}, {}", s.supply_name, amount(s.quantity, s.unit)));
-        facts.push(("Insumos", used.collect::<Vec<_>>().join("; ")));
+        facts.push((t!("Insumos"), used.collect::<Vec<_>>().join("; ")));
     }
     let facts = (!facts.is_empty()).then(|| {
         let facts = facts.into_iter().map(|(name, value)| view! { <dt>{name}</dt><dd>{value}</dd> }).collect_view();
@@ -108,15 +109,15 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
                     <h2>{visit.point_name}</h2>
                     <span class="code soft">
                         {match visit.bag_code {
-                            Some(bag) => format!("{}, bolsa {bag}", visit.point_code),
+                            Some(bag) => t!("{}, bolsa {bag}", visit.point_code),
                             None => visit.point_code,
                         }}
                     </span>
                 </div>
                 {if visit.is_void {
-                    view! { <span class="badge">"Anulada"</span> }.into_any()
+                    view! { <span class="badge">{t!("Anulada")}</span> }.into_any()
                 } else {
-                    view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>"Anular visita"</button> }.into_any()
+                    view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>{t!("Anular visita")}</button> }.into_any()
                 }}
             </header>
             {facts}
@@ -132,38 +133,36 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
 #[component]
 fn OneStep(step: Step) -> impl IntoView {
     let place = |meters: Option<f64>| match meters {
-        None => "Sin ubicación".to_owned(),
-        Some(m) => format!("A {} del punto", distance(m)),
+        None => t!("Sin ubicación").to_owned(),
+        Some(m) => t!("A {} del punto", distance(m)),
     };
-    let eggs = |n: i32| if n == 0 { "sin huevos".to_owned() } else { count(n as usize, "huevo", "huevos") };
+    let eggs = |n: i32| if n == 0 { t!("sin huevos").to_owned() } else { count(n as usize, t!("huevo"), t!("huevos")) };
     let (what, detail) = match step.what {
-        What::Assigned { to, due_on } => {
-            (format!("Asignó la visita a {to}"), format!("Para el {}", dates::day(due_on)))
-        }
+        What::Assigned { to, due_on } => (t!("Asignó la visita a {to}"), t!("Para el {}", dates::day(due_on))),
         What::Collected { has_eggs, meters } => {
-            (format!("Recolectó la papeleta, {}", if has_eggs { "con huevos" } else { "sin huevos" }), place(meters))
+            (t!("Recolectó la papeleta, {}", if has_eggs { t!("con huevos") } else { t!("sin huevos") }), place(meters))
         }
-        What::Closed { meters } => ("Encontró la casa cerrada".to_owned(), place(meters)),
-        What::Damaged { meters } => ("Encontró la ovitrampa dañada".to_owned(), place(meters)),
-        What::Lost { meters } => ("No encontró la ovitrampa".to_owned(), place(meters)),
-        What::Installed { meters } => ("Instaló la ovitrampa".to_owned(), place(meters)),
-        What::Removed { meters } => ("Retiró la ovitrampa".to_owned(), place(meters)),
-        What::Received => ("Recibió la bolsa en el laboratorio".to_owned(), String::new()),
-        What::Counted { eggs: n } => (format!("Contó: {}", eggs(n)), String::new()),
-        What::Corrected { eggs: n, reason } => (format!("Corrigió el conteo: {}", eggs(n)), reason),
+        What::Closed { meters } => (t!("Encontró la casa cerrada").to_owned(), place(meters)),
+        What::Damaged { meters } => (t!("Encontró la ovitrampa dañada").to_owned(), place(meters)),
+        What::Lost { meters } => (t!("No encontró la ovitrampa").to_owned(), place(meters)),
+        What::Installed { meters } => (t!("Instaló la ovitrampa").to_owned(), place(meters)),
+        What::Removed { meters } => (t!("Retiró la ovitrampa").to_owned(), place(meters)),
+        What::Received => (t!("Recibió la bolsa en el laboratorio").to_owned(), String::new()),
+        What::Counted { eggs: n } => (t!("Contó: {}", eggs(n)), String::new()),
+        What::Corrected { eggs: n, reason } => (t!("Corrigió el conteo: {}", eggs(n)), reason),
         What::Accepted { kind } => (accepted(kind).to_owned(), String::new()),
         What::Sampled { code, quantity } => (
-            format!("Tomó {} para la muestra {code}", count(quantity as usize, "mosquito", "mosquitos")),
+            t!("Tomó {} para la muestra {code}", count(quantity as usize, t!("mosquito"), t!("mosquitos"))),
             String::new(),
         ),
         What::Tested { code, positive, negative, invalid } => (
-            format!("Guardó el resultado de Wolbachia de {code}"),
-            format!(
+            t!("Guardó el resultado de Wolbachia de {code}"),
+            t!(
                 "{positive} con Wolbachia, {negative} sin Wolbachia, {}",
-                count(invalid as usize, "inválido", "inválidos")
+                count(invalid as usize, t!("inválido"), t!("inválidos"))
             ),
         ),
-        What::Voided { reason } => ("Anuló la visita".to_owned(), reason),
+        What::Voided { reason } => (t!("Anuló la visita").to_owned(), reason),
     };
     view! {
         <li>

@@ -14,6 +14,7 @@ use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::{Desk, Open, absence_name, points, quadrant, work_name};
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::{tell, tell_with_undo},
@@ -80,7 +81,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
                         on:change=move |_| choose(id)
                     />
                     <span>{p.name.clone()}</span>
-                    <span class="soft">{if is_free { points(total) } else { "No está".to_owned() }}</span>
+                    <span class="soft">{if is_free { points(total) } else { t!("No está").to_owned() }}</span>
                 </label>
             }
         });
@@ -93,7 +94,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
                 let slot = Slot { person_id: id, due_on };
                 let load = match board.absence(slot) {
                     Some(kind) => absence_name(kind).to_owned(),
-                    None => format!("{} de {}", board.load(slot), board.goal),
+                    None => t!("{} de {}", board.load(slot), board.goal),
                 };
                 view! {
                     <label class="choice day-choice">
@@ -111,7 +112,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
             });
             view! {
                 <fieldset>
-                    <legend>"Día"</legend>
+                    <legend>{t!("Día")}</legend>
                     <div class="choices">{days.collect_view()}</div>
                 </fieldset>
             }
@@ -123,7 +124,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
         let (before, goal) = board.with_value(|board| (board.load(slot), board.goal));
         let after = if source.slot == Some(slot) { before } else { before + limit() };
         let class = if after > goal { "badge warn" } else { "soft" };
-        let text = format!("Ese día quedaría con {after} de {goal} puntos.");
+        let text = t!("Ese día quedaría con {after} de {goal} puntos.");
         Some(view! { <p role="status"><span class=class>{text}</span></p> })
     };
     let is_ready = move || {
@@ -148,22 +149,22 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
         <Panel title close>
             <form class="stack" on:submit=submit>
                 <fieldset>
-                    <legend>"Persona"</legend>
+                    <legend>{t!("Persona")}</legend>
                     <div class="choices list">{people}</div>
                 </fieldset>
                 {days}
                 <div class="field">
-                    <label for="how-many">"Cuántos puntos"</label>
+                    <label for="how-many">{t!("Cuántos puntos")}</label>
                     <input id="how-many" type="number" min="1" max=available.to_string() required bind:value=how_many />
                     <span class="soft">
-                        {format!("Hay {}. Si pones menos, se toman por manzana.", points(available))}
+                        {t!("Hay {}. Si pones menos, se toman por manzana.", points(available))}
                     </span>
                 </div>
                 {is_release
                     .then(|| {
                         view! {
                             <div class="field">
-                                <label for="capsules">"Cápsulas en cada punto"</label>
+                                <label for="capsules">{t!("Cápsulas en cada punto")}</label>
                                 <input
                                     id="capsules"
                                     type="number"
@@ -177,10 +178,10 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
                     })}
                 {result}
                 <button class="primary" disabled=move || !is_ready()>
-                    {if source.slot.is_some() { "Mover" } else { "Asignar" }}
+                    {if source.slot.is_some() { t!("Mover") } else { t!("Asignar") }}
                 </button>
-                {source.slot.is_some().then(|| view! { <button type="button" class="secondary" on:click=remove>"Quitar de la semana"</button> })}
-                <A href=by_point attr:class="quiet">"Elegir punto por punto"</A>
+                {source.slot.is_some().then(|| view! { <button type="button" class="secondary" on:click=remove>{t!("Quitar de la semana")}</button> })}
+                <A href=by_point attr:class="quiet">{t!("Elegir punto por punto")}</A>
             </form>
         </Panel>
     }
@@ -202,14 +203,14 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
         let body = NewAbsence { person_id: id, kind: kind.get_untracked(), from, to };
         sending.run(async move { api::post::<Uuid>("/api/absences", &body).await }, move |_| {
             desk.asked.reload();
-            tell("Días registrados");
+            tell(t!("Días registrados"));
         });
     };
     let cancel = move |absence: Uuid| {
         let path = format!("/api/absences/{absence}/cancel");
         sending.run(async move { api::post::<()>(&path, &()).await }, move |()| {
             desk.asked.reload();
-            tell("Ausencia quitada");
+            tell(t!("Ausencia quitada"));
         });
     };
     let absences = move || {
@@ -220,14 +221,14 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
                 let when = if absence.from == absence.to {
                     dates::day(absence.from)
                 } else {
-                    format!("{} al {}", dates::day(absence.from), dates::day(absence.to))
+                    t!("{} al {}", dates::day(absence.from), dates::day(absence.to))
                 };
-                let label = format!("Quitar {} del {when}", absence_name(absence.kind).to_lowercase());
+                let label = t!("Quitar {} del {when}", absence_name(absence.kind).to_lowercase());
                 view! {
                     <li class="row">
                         <span class="two"><span>{absence_name(absence.kind)}</span><span class="soft">{when}</span></span>
                         <button class="quiet" aria-label=label disabled=sending.busy on:click=move |_| cancel(absence.id)>
-                            "Quitar"
+                            {t!("Quitar")}
                         </button>
                     </li>
                 }
@@ -258,11 +259,12 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
             board.share(&sources, &others)
         });
         if moves.is_empty() {
-            desk.message
-                .set("Nadie más tiene espacio esta semana. Mueve los cuadrantes uno por uno o sube la meta por día.");
+            desk.message.set(t!(
+                "Nadie más tiene espacio esta semana. Mueve los cuadrantes uno por uno o sube la meta por día."
+            ));
         }
         desk.open.set(None);
-        desk.send(moves, "Lo pendiente quedó repartido entre los demás.".to_owned());
+        desk.send(moves, t!("Lo pendiente quedó repartido entre los demás.").to_owned());
     };
     let pending = move || {
         let ((_, away), (_, all)) = (own(true), own(false));
@@ -271,8 +273,8 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
                 .then(|| {
                     view! {
                         <div class="card">
-                            <p>{format!("Tiene {} en días que no estará.", points(away))}</p>
-                            <button class="primary" on:click=move |_| hand_over(true)>"Repartir entre los demás"</button>
+                            <p>{t!("Tiene {} en días que no estará.", points(away))}</p>
+                            <button class="primary" on:click=move |_| hand_over(true)>{t!("Repartir entre los demás")}</button>
                         </div>
                     }
                 })}
@@ -280,7 +282,7 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
                 .then(|| {
                     view! {
                         <button class="secondary" on:click=move |_| hand_over(false)>
-                            {format!("Repartir todo lo pendiente, {}", points(all))}
+                            {t!("Repartir todo lo pendiente, {}", points(all))}
                         </button>
                     }
                 })}
@@ -308,17 +310,17 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
                 {is_active
                     .then(|| {
                         view! {
-                            <h3>"Días que no está"</h3>
+                            <h3>{t!("Días que no está")}</h3>
                             {absences}
-                            <Form sending action="Agregar" submit>
-                                <div class="choices" role="group" aria-label="Motivo">{kinds}</div>
+                            <Form sending action=t!("Agregar") submit>
+                                <div class="choices" role="group" aria-label=t!("Motivo")>{kinds}</div>
                                 <div class="pair">
                                     <div class="field">
-                                        <label for="away-from">"Desde"</label>
+                                        <label for="away-from">{t!("Desde")}</label>
                                         <input id="away-from" type="date" required bind:value=from />
                                     </div>
                                     <div class="field">
-                                        <label for="away-to">"Hasta"</label>
+                                        <label for="away-to">{t!("Hasta")}</label>
                                         <input id="away-to" type="date" required bind:value=to />
                                     </div>
                                 </div>
@@ -333,7 +335,7 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
 /// People with their points, before saying yes.
 fn summary(people: Vec<(String, usize)>) -> impl IntoView {
     let rows = people.into_iter().map(|(name, amount)| {
-        view! { <li class="row"><span>{name}</span><span class="soft">{count(amount, "punto", "puntos")}</span></li> }
+        view! { <li class="row"><span>{name}</span><span class="soft">{count(amount, t!("punto"), t!("puntos"))}</span></li> }
     });
     view! { <ul class="rows">{rows.collect_view()}</ul> }
 }
@@ -362,28 +364,28 @@ fn Share(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
     let is_empty = moves.is_empty();
     let accept = move |_| {
         desk.open.set(None);
-        desk.send(moves.clone(), "El trabajo quedó repartido.".to_owned());
+        desk.send(moves.clone(), t!("El trabajo quedó repartido.").to_owned());
     };
     view! {
-        <Panel title="Repartir lo que falta" close>
+        <Panel title=t!("Repartir lo que falta") close>
             <div class="stack">
                 <p>
-                    {format!(
+                    {t!(
                         "Cada cuadrante va con quien lo tuvo antes si tiene espacio, sin pasar de {goal} puntos por día ni usar sus descansos.",
                     )}
                 </p>
                 {(!is_empty).then(|| summary(people))}
                 {(left > 0)
-                    .then(|| view! { <p class="notice">{format!("{} no caben en la semana y quedan sin asignar.", points(left))}</p> })}
+                    .then(|| view! { <p class="notice">{t!("{} no caben en la semana y quedan sin asignar.", points(left))}</p> })}
                 {(unknown > 0)
                     .then(|| {
-                        let text = format!(
+                        let text = t!(
                             "{} de liberación nunca han tenido cápsulas. Asígnalos una vez a mano para decir cuántas.",
                             points(unknown),
                         );
                         view! { <p class="notice">{text}</p> }
                     })}
-                {(!is_empty).then(|| view! { <button class="primary" on:click=accept.clone()>"Repartir"</button> })}
+                {(!is_empty).then(|| view! { <button class="primary" on:click=accept.clone()>{t!("Repartir")}</button> })}
             </div>
         </Panel>
     }
@@ -421,11 +423,11 @@ fn Repeat(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
         sending.run(ask(true), move |(id, _)| {
             desk.open.set(None);
             desk.asked.reload();
-            tell_with_undo("La semana quedó repetida.", move || desk.undo(id));
+            tell_with_undo(t!("La semana quedó repetida."), move || desk.undo(id));
         });
     };
     let options = (1..=MAX_WEEKS)
-        .map(|n| view! { <option value=n.to_string()>{count(usize::from(n), "semana", "semanas")}</option> })
+        .map(|n| view! { <option value=n.to_string()>{count(usize::from(n), t!("semana"), t!("semanas"))}</option> })
         .collect_view();
     let last = move || to + Duration::weeks(i64::from(weeks.get()) - 1);
     let result = move || {
@@ -434,15 +436,15 @@ fn Repeat(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
             let people = found.people.into_iter().map(|(name, n)| (name, amount(n))).collect();
             view! {
                 {if is_empty {
-                    view! { <p class="notice">"No hay nada nuevo que copiar."</p> }.into_any()
+                    view! { <p class="notice">{t!("No hay nada nuevo que copiar.")}</p> }.into_any()
                 } else {
                     summary(people).into_any()
                 }}
                 {(found.skipped > 0)
                     .then(|| {
-                        let text = format!(
+                        let text = t!(
                             "{} no se copian: el día ya pasó, ya tienen a alguien o la persona no está.",
-                            count(amount(found.skipped), "visita o liberación", "visitas o liberaciones"),
+                            count(amount(found.skipped), t!("visita o liberación"), t!("visitas o liberaciones")),
                         );
                         view! { <p class="soft">{text}</p> }
                     })}
@@ -450,15 +452,15 @@ fn Repeat(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
         })
     };
     view! {
-        <Panel title="Repetir semana" close>
-            <Form sending action="Repetir" submit>
-                <p>{format!("Copia a las mismas personas, días y cápsulas de la {}.", lower_first(&dates::week(from)))}</p>
+        <Panel title=t!("Repetir semana") close>
+            <Form sending action=t!("Repetir") submit>
+                <p>{t!("Copia a las mismas personas, días y cápsulas de la {}.", lower_first(&dates::week(from)))}</p>
                 <div class="field">
-                    <label for="weeks">"Cuántas semanas"</label>
+                    <label for="weeks">{t!("Cuántas semanas")}</label>
                     <select id="weeks" on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(1))>
                         {options}
                     </select>
-                    <span class="soft">{move || format!("Hasta la {}", lower_first(&dates::week(last())))}</span>
+                    <span class="soft">{move || t!("Hasta la {}", lower_first(&dates::week(last())))}</span>
                 </div>
                 {result}
                 <p class="message" role="alert">{asking.message}</p>
@@ -481,16 +483,16 @@ fn Changes(desk: Desk, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<()>(&format!("/api/board/changes/{id}/undo"), &()).await }, move |()| {
             changes.reload();
             desk.asked.reload();
-            tell("Todo quedó como estaba");
+            tell(t!("Todo quedó como estaba"));
         });
     };
     let row = move |change: Change| {
         let id = change.id;
         let lines = change.lines.iter().map(|line| view! { <span>{say(line)}</span> }).collect_view();
         let end = if change.is_undone {
-            view! { <span class="badge">"Deshecho"</span> }.into_any()
+            view! { <span class="badge">{t!("Deshecho")}</span> }.into_any()
         } else {
-            view! { <button class="quiet" disabled=sending.busy on:click=move |_| undo(id)>"Deshacer"</button> }
+            view! { <button class="quiet" disabled=sending.busy on:click=move |_| undo(id)>{t!("Deshacer")}</button> }
                 .into_any()
         };
         view! {
@@ -503,11 +505,11 @@ fn Changes(desk: Desk, close: Callback<()>) -> impl IntoView {
         }
     };
     view! {
-        <Panel title="Cambios" close>
+        <Panel title=t!("Cambios") close>
             <p class="message" role="alert">{sending.message}</p>
             {changes.show(move |changes| {
                 if changes.is_empty() {
-                    return view! { <p>"Aquí aparece cada cambio, con quién lo hizo."</p> }.into_any();
+                    return view! { <p>{t!("Aquí aparece cada cambio, con quién lo hizo.")}</p> }.into_any();
                 }
                 view! { <ul class="rows">{changes.into_iter().map(row).collect_view()}</ul> }.into_any()
             })}
@@ -518,14 +520,14 @@ fn Changes(desk: Desk, close: Callback<()>) -> impl IntoView {
 /// `C-1, 12 visitas: de Leo, lun 4 ene, a Ana, mar 5 ene`
 fn say(line: &ChangeLine) -> String {
     let what = match line.work {
-        Work::Visit => count(amount(line.points), "visita", "visitas"),
-        Work::Release => count(amount(line.points), "liberación", "liberaciones"),
+        Work::Visit => count(amount(line.points), t!("visita"), t!("visitas")),
+        Work::Release => count(amount(line.points), t!("liberación"), t!("liberaciones")),
     };
     let place = |named: &(String, Date)| format!("{}, {}", named.0, dates::day(named.1));
     let path = match (&line.from, &line.to) {
-        (Some(from), Some(to)) => format!("de {} a {}", place(from), place(to)),
-        (None, Some(to)) => format!("para {}", place(to)),
-        (Some(from), None) => format!("ya no las tiene {}", place(from)),
+        (Some(from), Some(to)) => t!("de {} a {}", place(from), place(to)),
+        (None, Some(to)) => t!("para {}", place(to)),
+        (Some(from), None) => t!("ya no las tiene {}", place(from)),
         (None, None) => String::new(),
     };
     format!("{}, {what}: {path}", quadrant(line.code.as_deref()))

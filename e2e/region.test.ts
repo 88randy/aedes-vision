@@ -1,7 +1,7 @@
 // The same application for another country: its time, its money, its units and its logo.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { api, enterAsAdmin, open, shot } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -114,19 +114,26 @@ test("each organization works with what its country uses", async () => {
   expect(await panel.getByLabel("Zona horaria").inputValue()).toBe(
     "America/New_York",
   );
+  expect(await panel.getByLabel("Idioma").inputValue()).toBe("en");
   await shot(page, "region-create");
   await panel.getByRole("button", { name: "Crear organización" }).click();
   await page.locator(".bar").getByText("Condado Sur").waitFor();
-  await page.getByRole("link", { name: "Organización", exact: true }).click();
-  await page.getByRole("link", { name: "Ajustes" }).click();
-  await page.getByText("pies", { exact: true }).waitFor();
+  // And speaks its language.
+  await page.getByRole("link", { name: "Organization", exact: true }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByText("feet", { exact: true }).waitFor();
   await page.locator("#distance").fill("300");
-  await page.getByRole("button", { name: "Guardar ajustes" }).click();
-  await page.getByText("Ajustes guardados.").waitFor();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await page.getByText("Settings saved.").waitFor();
   await page.reload();
-  await page.getByText("pies", { exact: true }).waitFor();
+  await page.getByText("feet", { exact: true }).waitFor();
   expect(await page.locator("#distance").inputValue()).toBe("300");
   await shot(page, "region-imperial");
+  await api(page, "/centers", { code: "S1", name: "South" });
+  await page.reload();
+  await page.getByRole("link", { name: "Inventory" }).click();
+  await page.getByRole("link", { name: "Warehouses" }).click();
+  await page.getByText("Main", { exact: true }).waitFor();
 
   expect(problems).toEqual([]);
 }, 90_000);

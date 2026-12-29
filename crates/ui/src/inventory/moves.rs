@@ -9,6 +9,7 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::{folio, kind_name, load, table::MovementTable, warehouses::WarehouseChoice};
+use crate::words::{language, t};
 use crate::{
     api, dates,
     feedback::tell,
@@ -20,7 +21,7 @@ use crate::{
 pub fn Movements() -> impl IntoView {
     view! {
         <header class="title">
-            <h1>"Movimientos"</h1>
+            <h1>{t!("Movimientos")}</h1>
             <div class="actions"><CenterChoice /></div>
         </header>
         <Ledger />
@@ -46,7 +47,7 @@ pub fn Ledger(
         work.center();
         warehouse.set(None);
     });
-    let left = move || if warehouse.get().is_some() { "Queda en el almacén" } else { "Queda en el centro" };
+    let left = move || if warehouse.get().is_some() { t!("Queda en el almacén") } else { t!("Queda en el centro") };
     let query = move || {
         let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
         let is_valid = first <= last && last - first <= Duration::days(366);
@@ -58,7 +59,7 @@ pub fn Ledger(
     };
     let found: Remote<Found> =
         remote(work.state, move || query().map(|query| format!("/api/inventory/movements{query}")));
-    let quick = [("Hoy", 0), ("7 días", 6), ("30 días", 29), ("Un año", 364)].map(|(text, days)| {
+    let quick = [(t!("Hoy"), 0), (t!("7 días"), 6), (t!("30 días"), 29), (t!("Un año"), 364)].map(|(text, days)| {
         let start = (today - Duration::days(days)).to_string();
         let is_on = {
             let start = start.clone();
@@ -80,36 +81,36 @@ pub fn Ledger(
     let kinds = MovementKind::ALL.map(|kind| view! { <option value=kind.as_str()>{kind_name(kind)}</option> });
     view! {
         <div class="finders">
-            <div class="chips" role="group" aria-label="Periodo">{quick}</div>
+            <div class="chips" role="group" aria-label=t!("Periodo")>{quick}</div>
             {move || {
                 query()
                     .map(|query| {
                         view! {
-                            <a class="button" rel="external" download="movimientos.csv" href=format!("/api/inventory/movements.csv{query}")>
-                                "Descargar para Excel"
+                            <a class="button" rel="external" download=t!("movimientos.csv") href=format!("/api/inventory/movements.csv{query}&language={}", language().as_str())>
+                                {t!("Descargar para Excel")}
                             </a>
                         }
                     })
             }}
         </div>
         <div class="finders">
-            <div class="field"><label for="from">"Desde"</label><input id="from" type="date" bind:value=from /></div>
-            <div class="field"><label for="to">"Hasta"</label><input id="to" type="date" bind:value=to /></div>
+            <div class="field"><label for="from">{t!("Desde")}</label><input id="from" type="date" bind:value=from /></div>
+            <div class="field"><label for="to">{t!("Hasta")}</label><input id="to" type="date" bind:value=to /></div>
             <div class="field">
-                <label for="kind">"Tipo"</label>
+                <label for="kind">{t!("Tipo")}</label>
                 <select id="kind" on:change=move |e| kind.set(MovementKind::parse(&event_target_value(&e)))>
-                    <option value="">"Todos"</option>
+                    <option value="">{t!("Todos")}</option>
                     {kinds}
                 </select>
             </div>
             <WarehouseChoice stock chosen=warehouse all=true />
             <div class="field">
-                <label for="movement-search">"Buscar"</label>
-                <input id="movement-search" type="search" placeholder="Folio, insumo, lote o persona" bind:value=search />
+                <label for="movement-search">{t!("Buscar")}</label>
+                <input id="movement-search" type="search" placeholder=t!("Folio, insumo, lote o persona") bind:value=search />
             </div>
         </div>
         <Show when=move || query().is_none() && work.center().is_some()>
-            <p class="message">"Elige un periodo de hasta un año."</p>
+            <p class="message">{t!("Elige un periodo de hasta un año.")}</p>
         </Show>
         <Show when=move || query().is_some()>
             {found.show_after(Shape::Table, move |found| {
@@ -119,7 +120,7 @@ pub fn Ledger(
                         .then(|| {
                             view! {
                                 <p class="hint">
-                                    {format!("Se muestran los {} más recientes. Elige menos días para ver el resto.", number(MAX_MOVEMENTS))}
+                                    {t!("Se muestran los {} más recientes. Elige menos días para ver el resto.", number(MAX_MOVEMENTS))}
                                 </p>
                             }
                         })}
@@ -165,14 +166,14 @@ pub fn Undo(id: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoView 
         sending.run(request, move |()| {
             done.run(());
             close.run(());
-            tell("Movimiento deshecho");
+            tell(t!("Movimiento deshecho"));
         });
     };
     view! {
-        <Panel title="Deshacer movimiento" close>
-            <Form sending action="Deshacer movimiento" submit>
-                <p>"La cantidad regresa a donde estaba. El movimiento y su corrección se quedan en la lista."</p>
-                <TextField label="Motivo" value=reason />
+        <Panel title=t!("Deshacer movimiento") close>
+            <Form sending action=t!("Deshacer movimiento") submit>
+                <p>{t!("La cantidad regresa a donde estaba. El movimiento y su corrección se quedan en la lista.")}</p>
+                <TextField label=t!("Motivo") value=reason />
             </Form>
         </Panel>
     }

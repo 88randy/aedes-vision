@@ -39,7 +39,9 @@ mod traps;
 mod visits;
 mod weather;
 mod wolbachia;
+mod words;
 
+use crate::words::t;
 use aedes_domain::access::{Me, SecondFactor};
 use leptos::{prelude::*, task::spawn_local};
 
@@ -57,12 +59,14 @@ pub enum State {
 
 pub fn web() {
     console_error_panic_hook::set_once();
+    words::begin();
     leptos::mount::mount_to_body(Root);
     leptos::mount::mount_to_body(feedback::Feedback);
 }
 
 pub fn field() {
     console_error_panic_hook::set_once();
+    words::begin();
     leptos::mount::mount_to_body(field::Field);
     leptos::mount::mount_to_body(feedback::Feedback);
 }
@@ -86,7 +90,7 @@ fn Root() -> impl IntoView {
         (State::Unreachable(text), _) => view! {
             <main class="page">
                 <h1>{text}</h1>
-                <div><button class="primary" on:click=move |_| load()>"Reintentar"</button></div>
+                <div><button class="primary" on:click=move |_| load()>{t!("Reintentar")}</button></div>
             </main>
         }
         .into_any(),

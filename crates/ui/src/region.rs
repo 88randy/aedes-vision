@@ -10,6 +10,8 @@ use aedes_domain::{
 use time::{OffsetDateTime, UtcOffset};
 use wasm_bindgen::prelude::wasm_bindgen;
 
+use crate::words;
+
 #[wasm_bindgen(module = "/src/region.js")]
 extern "C" {
     fn ahead(zone: &str, milliseconds: f64) -> f64;
@@ -68,6 +70,7 @@ fn locale(region: &Region) -> String {
 
 /// From now on everything is written for this region. Without a time zone, the one of the device.
 pub fn enter(region: &Region, zone: Option<&str>, home: Option<Home>) {
+    words::speak(region.language);
     place(region, home);
     let known = marks(&locale(region), &region.currency);
     let [thousands, decimal, before_money, after_money, decimals, hours] = known.as_slice() else { return };

@@ -12,6 +12,7 @@ use super::{
     marks::Steps,
     upload::AddPhoto,
 };
+use crate::words::t;
 use crate::{
     State, api, dates,
     leave::{LeaveGuard, Way},
@@ -21,7 +22,7 @@ use crate::{
 };
 
 fn eggs(marks: usize) -> String {
-    if marks == 0 { "sin huevos".to_owned() } else { count(marks, "huevo", "huevos") }
+    if marks == 0 { t!("sin huevos").to_owned() } else { count(marks, t!("huevo"), t!("huevos")) }
 }
 
 fn stored<T: DeserializeOwned>(key: &str) -> Option<T> {
@@ -144,8 +145,8 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
     let scanned = RwSignal::new(false);
     watch_scanner(move || scanned.set(true));
     let look = preferences();
-    let field = if bag.has_eggs { "con huevos" } else { "sin huevos" };
-    let about = format!("Recolectada {} por {}. En campo: {field}.", dates::moment(bag.collected_at), bag.collected_by);
+    let field = if bag.has_eggs { t!("con huevos") } else { t!("sin huevos") };
+    let about = t!("Recolectada {} por {}. En campo: {field}.", dates::moment(bag.collected_at), bag.collected_by);
     let counts = bag.counts.clone();
     let history = move || {
         let is_reading = !correcting.get() && !counts.is_empty();
@@ -175,15 +176,15 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
     view! {
         <header class="title count-title">
             <div>
-                <h1>"Contar en foto · " <span class="code">{bag.code.clone()}</span></h1>
+                <h1>{t!("Contar en foto · ")} <span class="code">{bag.code.clone()}</span></h1>
                 <p class="soft">{format!("{} ({}). {about}", bag.point_name, bag.point_code)}</p>
             </div>
             <Show when=move || photo.with(Option::is_none)>
-                <button class="quiet" on:click=move |_| done.run(String::new())>"Volver"</button>
+                <button class="quiet" on:click=move |_| done.run(String::new())>{t!("Volver")}</button>
             </Show>
         </header>
         <Show when=move || scanned.get()>
-            <p class="problem" role="alert">"Guarda este conteo o vuelve antes de escanear otra bolsa."</p>
+            <p class="problem" role="alert">{t!("Guarda este conteo o vuelve antes de escanear otra bolsa.")}</p>
         </Show>
         {main}
         {history}
@@ -195,13 +196,13 @@ pub fn Counting(bag: Bag, done: Callback<String>) -> impl IntoView {
 fn NotThisBag(visit: Uuid, code: String, done: Callback<String>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let undo = move |_| {
-        let text = format!("{code} sigue como no recibida.");
+        let text = t!("{code} sigue como no recibida.");
         let path = format!("/api/lab/visits/{visit}/return");
         sending.run(async move { api::post::<()>(&path, &()).await }, move |()| done.run(text));
     };
     view! {
         <div>
-            <button class="quiet" disabled=sending.busy on:click=undo>"No es esta bolsa"</button>
+            <button class="quiet" disabled=sending.busy on:click=undo>{t!("No es esta bolsa")}</button>
             <p class="problem" role="alert">{sending.message}</p>
         </div>
     }
@@ -214,8 +215,8 @@ fn History(counts: Vec<EggCount>) -> impl IntoView {
         .map(|c| {
             let minutes = match c.active_s {
                 None => String::new(),
-                Some(0..60) => ", en menos de 1 min".to_owned(),
-                Some(seconds) => format!(", en {} min", (seconds + 30) / 60),
+                Some(0..60) => t!(", en menos de 1 min").to_owned(),
+                Some(seconds) => t!(", en {} min", (seconds + 30) / 60),
             };
             let about = format!("{}, {}{minutes}", c.counted_by, dates::moment(c.counted_at));
             let is_void = c.void_reason.is_some();
@@ -223,14 +224,14 @@ fn History(counts: Vec<EggCount>) -> impl IntoView {
                 <li class="row">
                     <span class="two">
                         <strong class:void=is_void>{eggs(c.marks.len())}</strong>
-                        {c.void_reason.map(|reason| view! { <span>{format!("Se corrigió: {reason}")}</span> })}
+                        {c.void_reason.map(|reason| view! { <span>{t!("Se corrigió: {reason}")}</span> })}
                     </span>
                     <span class="end soft">{about}</span>
                 </li>
             }
         })
         .collect_view();
-    view! { <section class="stack"><h2>"Conteos"</h2><ul class="rows">{rows}</ul></section> }
+    view! { <section class="stack"><h2>{t!("Conteos")}</h2><ul class="rows">{rows}</ul></section> }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -325,8 +326,8 @@ fn Stage(
     let changes = desk.can_change.then(|| {
         view! {
             <button
-                data-tip="Deshacer (Ctrl+Z)"
-                aria-label="Deshacer"
+                data-tip=t!("Deshacer (Ctrl+Z)")
+                aria-label=t!("Deshacer")
                 disabled=move || !desk.steps.with(Steps::can_undo)
                 on:click=move |_| {
                     desk.undo();
@@ -336,8 +337,8 @@ fn Stage(
                 <Icon path=UNDO />
             </button>
             <button
-                data-tip="Rehacer (Ctrl+Mayús+Z)"
-                aria-label="Rehacer"
+                data-tip=t!("Rehacer (Ctrl+Mayús+Z)")
+                aria-label=t!("Rehacer")
                 disabled=move || !desk.steps.with(Steps::can_redo)
                 on:click=move |_| {
                     desk.redo();
@@ -349,8 +350,8 @@ fn Stage(
         }
     });
     let main = match (finish, correct) {
-        (Some(finish), _) => Some((finish, "Terminar", DONE)),
-        (None, Some(correct)) => Some((correct, "Corregir conteo", FRAME)),
+        (Some(finish), _) => Some((finish, t!("Terminar"), DONE)),
+        (None, Some(correct)) => Some((correct, t!("Corregir conteo"), FRAME)),
         _ => None,
     };
     let main = main.map(|(run, text, path)| {
@@ -366,36 +367,36 @@ fn Stage(
         let chosen = desk.selected.get().and_then(|i| Some((i, desk.steps.with(|steps| steps.marks.get(i).copied())?)));
         let mark = match chosen {
             Some((i, mark)) => {
-                let kind = if mark.size.is_some() { "Caja" } else { "Punto" };
-                format!("Marca {} de {}: {kind}", i + 1, total.get())
+                let kind = if mark.size.is_some() { t!("Caja") } else { t!("Punto") };
+                t!("Marca {} de {}: {kind}", i + 1, total.get())
             }
-            None if total.get() >= MAX_MARKS => "Llegaste al límite de 5,000 marcas por foto.".to_owned(),
-            None => "No hay marcas seleccionadas.".to_owned(),
+            None if total.get() >= MAX_MARKS => t!("Llegaste al límite de 5,000 marcas por foto.").to_owned(),
+            None => t!("No hay marcas seleccionadas.").to_owned(),
         };
         if desk.can_change {
             format!("{} · {mark}", desk.tool.get().name())
         } else {
-            "Conteo guardado. Solo lectura.".to_owned()
+            t!("Conteo guardado. Solo lectura.").to_owned()
         }
     };
-    let label = format!("Foto de {code}");
+    let label = t!("Foto de {code}");
     view! {
         <section class="desk" aria-label=label>
             <DeskCanvas desk wish />
-            <div class="pill" role="toolbar" aria-label="Herramientas de marcado">
-                <button data-tip="Volver" aria-label="Volver" on:click=back><Icon path=BACK /></button>
+            <div class="pill" role="toolbar" aria-label=t!("Herramientas de marcado")>
+                <button data-tip=t!("Volver") aria-label=t!("Volver") on:click=back><Icon path=BACK /></button>
                 <hr />
                 {tools}
-                <output class="sum" aria-live="polite">{move || count(total.get(), "huevo", "huevos")}</output>
+                <output class="sum" aria-live="polite">{move || count(total.get(), t!("huevo"), t!("huevos"))}</output>
                 <hr />
-                {action("Alejar", FARTHER, |desk| desk.zoom(0.8))}
+                {action(t!("Alejar"), FARTHER, |desk| desk.zoom(0.8))}
                 <span class="percent">{move || percent(desk)}</span>
-                {action("Acercar", NEARER, |desk| desk.zoom(1.25))}
-                {action("Ajustar foto", FIT, Desk::fit)}
+                {action(t!("Acercar"), NEARER, |desk| desk.zoom(1.25))}
+                {action(t!("Ajustar foto"), FIT, Desk::fit)}
                 <hr />
                 <button
-                    data-tip="Cuadrícula (G)"
-                    aria-label="Cuadrícula"
+                    data-tip=t!("Cuadrícula (G)")
+                    aria-label=t!("Cuadrícula")
                     aria-pressed=move || desk.look.get().has_grid.to_string()
                     on:click=move |_| {
                         desk.toggle_grid();
@@ -405,7 +406,7 @@ fn Stage(
                     <Icon path=GRID />
                 </button>
                 {changes}
-                <button data-tip="Panel (S)" aria-label="Panel" on:click=move |_| open.set(Some(Open::Settings))>
+                <button data-tip=t!("Panel (S)") aria-label=t!("Panel") on:click=move |_| open.set(Some(Open::Settings))>
                     <Icon path=SLIDERS />
                 </button>
                 <More desk code open other_photo />
@@ -481,14 +482,14 @@ fn More(desk: Desk, code: String, open: RwSignal<Option<Open>>, other_photo: Opt
                 }
             }
         >
-            <summary title="Más acciones" aria-label="Más acciones"><Icon path=MORE /></summary>
+            <summary title=t!("Más acciones") aria-label=t!("Más acciones")><Icon path=MORE /></summary>
             <ul>
-                <li><button on:click=move |_| desk.real_size()>"Tamaño real (1)"</button></li>
-                <li><button on:click=move |_| open.set(Some(Open::Keys))>"Atajos (?)"</button></li>
-                <li><button on:click=move |_| open.set(Some(Open::Guide))>"Consejos para contar"</button></li>
-                <li><button on:click=move |_| download_marks(desk, &marks_name)>"Descargar marcas (JSON)"</button></li>
-                <li><button on:click=move |_| download(&address, &photo_name)>"Descargar foto"</button></li>
-                {other_photo.map(|other| view! { <li><button on:click=move |_| other.run(())>"Usar otra foto"</button></li> })}
+                <li><button on:click=move |_| desk.real_size()>{t!("Tamaño real (1)")}</button></li>
+                <li><button on:click=move |_| open.set(Some(Open::Keys))>{t!("Atajos (?)")}</button></li>
+                <li><button on:click=move |_| open.set(Some(Open::Guide))>{t!("Consejos para contar")}</button></li>
+                <li><button on:click=move |_| download_marks(desk, &marks_name)>{t!("Descargar marcas (JSON)")}</button></li>
+                <li><button on:click=move |_| download(&address, &photo_name)>{t!("Descargar foto")}</button></li>
+                {other_photo.map(|other| view! { <li><button on:click=move |_| other.run(())>{t!("Usar otra foto")}</button></li> })}
             </ul>
         </details>
     }
@@ -497,10 +498,10 @@ fn More(desk: Desk, code: String, open: RwSignal<Option<Open>>, other_photo: Opt
 /// `11 marcas: 6 cajas y 5 puntos`
 fn described(steps: &Steps) -> String {
     let (total, boxes) = (steps.marks.len(), steps.boxes());
-    let (boxes, points) = (count(boxes, "caja", "cajas"), count(total - boxes, "punto", "puntos"));
+    let (boxes, points) = (count(boxes, t!("caja"), t!("cajas")), count(total - boxes, t!("punto"), t!("puntos")));
     match total {
-        0 => "No marcaste huevos".to_owned(),
-        _ => format!("{}: {boxes} y {points}", count(total, "marca", "marcas")),
+        0 => t!("No marcaste huevos").to_owned(),
+        _ => t!("{}: {boxes} y {points}", count(total, t!("marca"), t!("marcas"))),
     }
 }
 
@@ -547,9 +548,9 @@ fn Marking(
         let marks = desk.steps.with_untracked(|steps| steps.marks.clone());
         let is_kept = key.with_value(|key| store(key, &Draft { at: js_sys::Date::now(), marks }));
         kept.set(if is_kept {
-            "Borrador guardado en este navegador."
+            t!("Borrador guardado en este navegador.")
         } else {
-            "No se pudo guardar el borrador. No cierres esta página."
+            t!("No se pudo guardar el borrador. No cierres esta página.")
         });
     });
     let found = StoredValue::new(found.unwrap_or_default());
@@ -577,23 +578,23 @@ fn Marking(
     let sure = RwSignal::new(false);
     let is_empty = move || desk.steps.with(|steps| steps.marks.is_empty());
     let ask_again = move || saw_eggs && is_empty();
-    let title = StoredValue::new(format!("Guardar el conteo de {code}"));
+    let title = StoredValue::new(t!("Guardar el conteo de {code}"));
     let name = StoredValue::new(code.clone());
     let save = move |event: ev::SubmitEvent| {
         event.prevent_default();
         let marks = desk.steps.with_untracked(|steps| steps.marks.clone());
         let code = name.get_value();
         let text = match marks.len() {
-            0 => format!("{code}: guardada sin huevos."),
-            1 => format!("{code}: 1 huevo guardado."),
-            total => format!("{code}: {} guardados.", eggs(total)),
+            0 => t!("{code}: guardada sin huevos."),
+            1 => t!("{code}: 1 huevo guardado."),
+            total => t!("{code}: {} guardados.", eggs(total)),
         };
         let corrects = corrects.map(|count_id| Correction { count_id, reason: reason.get_untracked() });
         let body = NewCount { visit_id: visit, photo_id, marks, active_s: Some(worked()), corrects };
         sending.run(async move { api::post::<()>("/api/lab/counts", &body).await }, move |()| {
             is_saved.set(true);
             key.with_value(|key| forget(key));
-            done.run(format!("{text} Escanea la siguiente."));
+            done.run(t!("{text} Escanea la siguiente."));
         });
     };
     let shut = Callback::new(move |()| {
@@ -607,7 +608,7 @@ fn Marking(
             fallback=move || {
                 view! {
                     <AddPhoto visit photo=change_photo />
-                    <div><button class="quiet" on:click=move |_| changing.set(false)>"Seguir con la misma foto"</button></div>
+                    <div><button class="quiet" on:click=move |_| changing.set(false)>{t!("Seguir con la misma foto")}</button></div>
                 }
             }
         >
@@ -623,39 +624,39 @@ fn Marking(
             />
         </Show>
         <Show when=move || open.get() == Some(Open::Recover)>
-            <Ask title="Hay marcas sin guardar de esta bolsa" close=Callback::new(move |()| recover(()))>
-                <p>{move || format!("{}. Quedaron en este navegador.", described(&Steps::new(found.get_value())))}</p>
+            <Ask title=t!("Hay marcas sin guardar de esta bolsa") close=Callback::new(move |()| recover(()))>
+                <p>{move || t!("{}. Quedaron en este navegador.", described(&Steps::new(found.get_value())))}</p>
                 <div class="actions">
-                    <button class="quiet" on:click=move |_| discard(())>"Descartarlas"</button>
-                    <button class="primary" autofocus on:click=move |_| recover(())>"Recuperar marcas"</button>
+                    <button class="quiet" on:click=move |_| discard(())>{t!("Descartarlas")}</button>
+                    <button class="primary" autofocus on:click=move |_| recover(())>{t!("Recuperar marcas")}</button>
                 </div>
             </Ask>
         </Show>
         <Show when=move || open.get() == Some(Open::Summary)>
             <Ask title=title.get_value() close=shut>
                 <form class="stack" on:submit=save>
-                    <p>{move || format!("{}. Este será el conteo oficial de la bolsa.", desk.steps.with(described))}</p>
+                    <p>{move || t!("{}. Este será el conteo oficial de la bolsa.", desk.steps.with(described))}</p>
                     {corrects
                         .map(|_| {
                             view! {
                                 <div class="field">
-                                    <label for="count-reason">"Motivo de la corrección"</label>
+                                    <label for="count-reason">{t!("Motivo de la corrección")}</label>
                                     <input id="count-reason" required minlength=3 maxlength=300 bind:value=reason />
                                 </div>
                             }
                         })}
                     <Show when=ask_again>
                         <Check
-                            label="En campo vieron huevos, pero revisé la papeleta y no tiene"
+                            label=t!("En campo vieron huevos, pero revisé la papeleta y no tiene")
                             checked=sure
                             change=Callback::new(move |on| sure.set(on))
                         />
                     </Show>
                     <p class="message" role="alert">{sending.message}</p>
                     <div class="actions">
-                        <button type="button" class="quiet" on:click=move |_| shut.run(())>"Seguir marcando"</button>
+                        <button type="button" class="quiet" on:click=move |_| shut.run(())>{t!("Seguir marcando")}</button>
                         <button class="primary" autofocus disabled=move || sending.busy.get() || (ask_again() && !sure.get())>
-                            {move || if is_empty() { "Guardar sin huevos" } else { "Guardar conteo y siguiente" }}
+                            {move || if is_empty() { t!("Guardar sin huevos") } else { t!("Guardar conteo y siguiente") }}
                         </button>
                     </div>
                 </form>
@@ -663,7 +664,7 @@ fn Marking(
         </Show>
         <LeaveGuard
             dirty=Signal::derive(move || is_dirty.get() && !is_saved.get())
-            note="El conteo no se ha guardado. Las marcas quedan como borrador en este navegador por tres días."
+            note=t!("El conteo no se ha guardado. Las marcas quedan como borrador en este navegador por tres días.")
             asked
         />
     }

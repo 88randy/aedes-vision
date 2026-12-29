@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -17,10 +18,12 @@ use crate::{
     qr::Qr,
 };
 
-const MODES: [(LocationMode, &str, &str); 2] = [
-    (LocationMode::Visits, "Solo al guardar una visita", "Comprueba que la visita fue en el punto"),
-    (LocationMode::Full, "Todo el recorrido", "Mientras la jornada está abierta. Usa más batería"),
-];
+fn modes() -> [(LocationMode, &'static str, &'static str); 2] {
+    [
+        (LocationMode::Visits, t!("Solo al guardar una visita"), t!("Comprueba que la visita fue en el punto")),
+        (LocationMode::Full, t!("Todo el recorrido"), t!("Mientras la jornada está abierta. Usa más batería")),
+    ]
+}
 
 #[derive(Clone)]
 enum Open {
@@ -38,24 +41,24 @@ pub fn Phones() -> impl IntoView {
     });
     view! {
         <header class="title">
-            <h1>"Teléfonos"</h1>
-            <button class="primary" on:click=move |_| open.set(Some(Open::Connect))>"Conectar teléfono"</button>
+            <h1>{t!("Teléfonos")}</h1>
+            <button class="primary" on:click=move |_| open.set(Some(Open::Connect))>{t!("Conectar teléfono")}</button>
         </header>
         {phones.show(move |list| {
             if list.is_empty() {
-                return view! { <p>"Conecta el teléfono de cada persona de campo."</p> }.into_any();
+                return view! { <p>{t!("Conecta el teléfono de cada persona de campo.")}</p> }.into_any();
             }
             let rows = list
                 .into_iter()
                 .map(|phone| {
                     let edit = phone.clone();
-                    let seen = phone.last_seen_at.map(|at| format!("Última conexión: {}", dates::moment(at)));
+                    let seen = phone.last_seen_at.map(|at| t!("Última conexión: {}", dates::moment(at)));
                     view! {
                         <li>
                             <button class="row" on:click=move |_| open.set(Some(Open::Phone(edit.clone())))>
                                 <span class="two"><span>{phone.person_name}</span><span class="soft">{phone.name}</span></span>
                                 <span class="end">
-                                    {(!phone.is_connected).then(|| view! { <span class="badge">"Sin conectar"</span> })}
+                                    {(!phone.is_connected).then(|| view! { <span class="badge">{t!("Sin conectar")}</span> })}
                                     <span class="soft">{seen}</span>
                                 </span>
                             </button>
@@ -77,7 +80,7 @@ pub fn Phones() -> impl IntoView {
 
 #[component]
 fn Mode(mode: RwSignal<LocationMode>) -> impl IntoView {
-    let choices = MODES
+    let choices = modes()
         .iter()
         .map(|(value, name, about)| {
             let value = *value;
@@ -89,7 +92,7 @@ fn Mode(mode: RwSignal<LocationMode>) -> impl IntoView {
             }
         })
         .collect_view();
-    view! { <fieldset><legend>"Qué ubicación registra"</legend>{choices}</fieldset> }
+    view! { <fieldset><legend>{t!("Qué ubicación registra")}</legend>{choices}</fieldset> }
 }
 
 #[component]
@@ -109,21 +112,21 @@ fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
     let form = move || {
         people.show(move |people| {
             if people.is_empty() {
-                return view! { <p>"Primero invita a una persona de campo. " <A href="/personas">"Ir a Personas"</A></p> }
+                return view! { <p>{t!("Primero invita a una persona de campo. ")} <A href="/personas">{t!("Ir a Personas")}</A></p> }
                     .into_any();
             }
             let options =
                 people.into_iter().map(|p| view! { <option value=p.id.to_string()>{p.display_name}</option> }).collect_view();
             view! {
-                <Form sending action="Crear código" submit>
+                <Form sending action=t!("Crear código") submit>
                     <div class="field">
-                        <label for="person">"Quién lo usa"</label>
+                        <label for="person">{t!("Quién lo usa")}</label>
                         <select id="person" required on:change=move |e| person.set(event_target_value(&e))>
-                            <option value="">"Elige a la persona"</option>
+                            <option value="">{t!("Elige a la persona")}</option>
                             {options}
                         </select>
                     </div>
-                    <TextField label="Nombre del teléfono" value=name />
+                    <TextField label=t!("Nombre del teléfono") value=name />
                     <Mode mode />
                 </Form>
             }
@@ -131,7 +134,7 @@ fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
         })
     };
     view! {
-        <Panel title="Conectar teléfono" close>
+        <Panel title=t!("Conectar teléfono") close>
             {move || match code.get() {
                 None => form().into_any(),
                 Some(code) => view! { <Scan code phones close /> }.into_any(),
@@ -153,11 +156,11 @@ fn Install() -> impl IntoView {
     view! {
         <Show when=move || exists.get()>
             <button class="quiet" aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|v| *v = !*v)>
-                "Instalar la aplicación primero"
+                {t!("Instalar la aplicación primero")}
             </button>
             <Show when=move || open.get()>
-                <p>"Escanea este código con la cámara del teléfono, descarga el archivo y ábrelo para instalarlo."</p>
-                <div class="qr"><Qr text=link.get_value() label="Dirección para descargar la aplicación" /></div>
+                <p>{t!("Escanea este código con la cámara del teléfono, descarga el archivo y ábrelo para instalarlo.")}</p>
+                <div class="qr"><Qr text=link.get_value() label=t!("Dirección para descargar la aplicación") /></div>
             </Show>
         </Show>
     }
@@ -177,8 +180,8 @@ fn Scan(code: NewDeviceCode, phones: Remote<Vec<Device>>, close: Callback<()>) -
         if connected.get() {
             return view! {
                 <div class="stack">
-                    <p role="status">"El teléfono ya está conectado."</p>
-                    <button class="primary" on:click=move |_| close.run(())>"Listo"</button>
+                    <p role="status">{t!("El teléfono ya está conectado.")}</p>
+                    <button class="primary" on:click=move |_| close.run(())>{t!("Listo")}</button>
                 </div>
             }
             .into_any();
@@ -186,8 +189,8 @@ fn Scan(code: NewDeviceCode, phones: Remote<Vec<Device>>, close: Callback<()>) -
         view! {
             <div class="stack">
                 <Install />
-                <p>"Abre Aedes Vision en el teléfono y escanea este código. Vence en 15 minutos."</p>
-                <div class="qr large"><Qr text=text.clone() label="Código para conectar el teléfono" /></div>
+                <p>{t!("Abre Aedes Vision en el teléfono y escanea este código. Vence en 15 minutos.")}</p>
+                <div class="qr large"><Qr text=text.clone() label=t!("Código para conectar el teléfono") /></div>
             </div>
         }
         .into_any()
@@ -203,22 +206,22 @@ fn Edit(phone: Device, close: Callback<()>) -> impl IntoView {
         let body = DeviceChange { location_mode: mode.get_untracked() };
         sending.run(async move { api::put::<()>(&format!("/api/devices/{id}"), &body).await }, move |()| {
             close.run(());
-            tell("Cambios guardados");
+            tell(t!("Cambios guardados"));
         });
     };
     let revoke = move |_| {
         let request = async move { api::post::<()>(&format!("/api/devices/{id}/revoke"), &()).await };
         sending.run(request, move |()| {
             close.run(());
-            tell("Teléfono desconectado");
+            tell(t!("Teléfono desconectado"));
         });
     };
     view! {
         <Panel title=phone.name close>
             <p>{phone.person_name}</p>
-            <Form sending action="Guardar cambios" submit><Mode mode /></Form>
-            <p class="soft">"Al desconectarlo deja de recibir y enviar datos. Para usarlo otra vez hay que escanear un código nuevo."</p>
-            <button class="quiet" on:click=revoke>"Desconectar teléfono"</button>
+            <Form sending action=t!("Guardar cambios") submit><Mode mode /></Form>
+            <p class="soft">{t!("Al desconectarlo deja de recibir y enviar datos. Para usarlo otra vez hay que escanear un código nuevo.")}</p>
+            <button class="quiet" on:click=revoke>{t!("Desconectar teléfono")}</button>
         </Panel>
     }
 }

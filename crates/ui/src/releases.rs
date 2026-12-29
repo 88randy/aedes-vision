@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use time::Date;
 use uuid::Uuid;
 
+use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
@@ -25,10 +26,10 @@ use crate::{
 
 pub fn skip_name(skip: Skip) -> &'static str {
     match skip {
-        Skip::NoAccess => "Sin acceso al punto",
-        Skip::Weather => "Lluvia o viento",
-        Skip::Damaged => "Cápsulas dañadas",
-        Skip::Unsafe => "Zona insegura",
+        Skip::NoAccess => t!("Sin acceso al punto"),
+        Skip::Weather => t!("Lluvia o viento"),
+        Skip::Damaged => t!("Cápsulas dañadas"),
+        Skip::Unsafe => t!("Zona insegura"),
     }
 }
 
@@ -40,7 +41,7 @@ fn load(start: RwSignal<Date>) -> Remote<ReleaseWeek> {
 /// What is missing before anything can be released.
 fn missing(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
     (week.places.is_empty() && week.rows.is_empty()).then(|| {
-        view! { <p>"Este centro todavía no tiene puntos de liberación. "<a href="/mapa">"Dibújalos en el mapa"</a></p> }
+        view! { <p>{t!("Este centro todavía no tiene puntos de liberación. ")}<a href="/mapa">{t!("Dibújalos en el mapa")}</a></p> }
     })
 }
 
@@ -74,12 +75,12 @@ pub fn Releases() -> impl IntoView {
     let reload = Callback::new(move |()| releases.reload());
     view! {
         <header class="title">
-            <h1>"Liberaciones"</h1>
+            <h1>{t!("Liberaciones")}</h1>
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
+                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
             }
             releases
                 .show_after(Shape::Figures, move |week| match missing(&week) {
@@ -94,9 +95,9 @@ pub fn Releases() -> impl IntoView {
                 .map(|id| {
                     view! {
                         <WithReason
-                            title="Anular liberación"
-                            told="Liberación anulada"
-                            text="Deja de contar, las cápsulas regresan al lote y el registro se queda a la vista con el motivo."
+                            title=t!("Anular liberación")
+                            told=t!("Liberación anulada")
+                            text=t!("Deja de contar, las cápsulas regresan al lote y el registro se queda a la vista con el motivo.")
                             path=format!("/api/releases/{id}/void")
                             done=reload
                             close=Callback::new(move |()| voiding.set(None))
@@ -127,13 +128,13 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
     };
     let failed = match (totals.missed, totals.skipped) {
         (0, 0) => String::new(),
-        (missed, 0) => format!("{} sin registro", number(missed)),
-        (0, skipped) => format!("{} no se pudo", number(skipped)),
-        (missed, skipped) => format!("{} sin registro, {} no se pudo", number(missed), number(skipped)),
+        (missed, 0) => t!("{} sin registro", number(missed)),
+        (0, skipped) => t!("{} no se pudo", number(skipped)),
+        (missed, skipped) => t!("{} sin registro, {} no se pudo", number(missed), number(skipped)),
     };
-    let made = count(totals.made, "liberación", "liberaciones");
+    let made = count(totals.made, t!("liberación"), t!("liberaciones"));
     let made = match totals.eggs.and_then(|eggs| usize::try_from(eggs).ok()).filter(|eggs| *eggs > 0) {
-        Some(eggs) => format!("{made}, {}", count(eggs, "huevo", "huevos")),
+        Some(eggs) => format!("{made}, {}", count(eggs, t!("huevo"), t!("huevos"))),
         None => made,
     };
     let figures = view! {
@@ -141,11 +142,11 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
             {figure(
                 Only::Made,
                 usize::try_from(totals.capsules).unwrap_or(0),
-                "Cápsulas liberadas",
+                t!("Cápsulas liberadas"),
                 made,
             )}
-            {figure(Only::Waiting, totals.waiting, "Por hacer", String::new())}
-            {figure(Only::Failed, totals.missed + totals.skipped, "No se hicieron", failed)}
+            {figure(Only::Waiting, totals.waiting, t!("Por hacer"), String::new())}
+            {figure(Only::Failed, totals.missed + totals.skipped, t!("No se hicieron"), failed)}
         </div>
     };
     let marks = marks(&week);
@@ -157,7 +158,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
     let limit = f64::from(week.max_distance_m);
     let trend = week.trend.iter().any(|(_, total)| *total > 0).then(|| {
         let values = week.trend.iter().map(|(first, total)| (*first, Some(*total as f64))).collect();
-        view! { <Bars title="Cápsulas liberadas" unit="" top=None values start /> }
+        view! { <Bars title=t!("Cápsulas liberadas") unit="" top=None values start /> }
     });
     let pick = Callback::new(move |code: String| search.set(code));
     let table = move || {
@@ -174,7 +175,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         });
         let total = shown.len();
         if total == 0 {
-            return view! { <p class="soft">"Ninguna liberación coincide."</p> }.into_any();
+            return view! { <p class="soft">{t!("Ninguna liberación coincide.")}</p> }.into_any();
         }
         let rows =
             shown.into_iter().take(SHOWN).map(|(row, place)| view! { <Row row place limit voiding /> }).collect_view();
@@ -183,13 +184,13 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
                 <table class="ledger">
                     <thead>
                         <tr>
-                            <th scope="col">"Día"</th>
-                            <th scope="col">"Punto"</th>
-                            <th scope="col">"Persona"</th>
-                            <th scope="col">"Estado"</th>
-                            <th scope="col" class="figures">"Planeadas"</th>
-                            <th scope="col" class="figures">"Liberadas"</th>
-                            <th scope="col"><span class="unseen">"Acciones"</span></th>
+                            <th scope="col">{t!("Día")}</th>
+                            <th scope="col">{t!("Punto")}</th>
+                            <th scope="col">{t!("Persona")}</th>
+                            <th scope="col">{t!("Estado")}</th>
+                            <th scope="col" class="figures">{t!("Planeadas")}</th>
+                            <th scope="col" class="figures">{t!("Liberadas")}</th>
+                            <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                         </tr>
                     </thead>
                     <tbody>{rows}</tbody>
@@ -204,9 +205,9 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         <figure class="results-map">
             <PointMap marks=Signal::stored(marks) pick />
             <figcaption class="legend">
-                <span><i class="released"></i>"Liberado"</span>
-                <span><i class="alert"></i>"No se hizo"</span>
-                <span><i class="unknown"></i>"Sin liberación o por hacer"</span>
+                <span><i class="released"></i>{t!("Liberado")}</span>
+                <span><i class="alert"></i>{t!("No se hizo")}</span>
+                <span><i class="unknown"></i>{t!("Sin liberación o por hacer")}</span>
             </figcaption>
         </figure>
         {if has_rows {
@@ -215,8 +216,8 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
                 <div class="filters">
                     <input
                         type="search"
-                        aria-label="Buscar liberación"
-                        placeholder="Buscar por punto, cuadrante o persona"
+                        aria-label=t!("Buscar liberación")
+                        placeholder=t!("Buscar por punto, cuadrante o persona")
                         bind:value=search
                     />
                 </div>
@@ -224,7 +225,7 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
             }
                 .into_any()
         } else {
-            view! { {trend}<p>"No hay liberaciones en esta semana. "<a href="/plan-liberaciones">"Planear"</a></p> }.into_any()
+            view! { {trend}<p>{t!("No hay liberaciones en esta semana. ")}<a href="/plan-liberaciones">{t!("Planear")}</a></p> }.into_any()
         }}
     }
 }
@@ -256,7 +257,7 @@ fn quadrants(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
         .collect_view();
     Some(view! {
         <figure class="chart">
-            <figcaption>"Cápsulas por cuadrante"<span class="soft">" en la semana"</span></figcaption>
+            <figcaption>{t!("Cápsulas por cuadrante")}<span class="soft">{t!(" en la semana")}</span></figcaption>
             <ul class="shares">{rows}</ul>
         </figure>
     })
@@ -288,20 +289,20 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
     let is_void = row.void_reason.is_some();
     let is_record = !matches!(row.state, ReleaseState::Planned | ReleaseState::Missed);
     let (tone, state) = match &row.state {
-        _ if is_void => ("badge", "Anulada"),
-        ReleaseState::Planned => ("", "Por hacer"),
-        ReleaseState::Missed => ("badge bad", "Sin registro"),
-        ReleaseState::Released { .. } => ("", "Liberado"),
-        ReleaseState::Skipped { .. } => ("badge warn", "No se pudo"),
+        _ if is_void => ("badge", t!("Anulada")),
+        ReleaseState::Planned => ("", t!("Por hacer")),
+        ReleaseState::Missed => ("badge bad", t!("Sin registro")),
+        ReleaseState::Released { .. } => ("", t!("Liberado")),
+        ReleaseState::Skipped { .. } => ("badge warn", t!("No se pudo")),
     };
     let detail = match (&row.state, row.void_reason) {
-        (_, Some(reason)) => format!("Motivo: {reason}"),
+        (_, Some(reason)) => t!("Motivo: {reason}"),
         (ReleaseState::Skipped { reason }, _) => skip_name(*reason).to_owned(),
-        (ReleaseState::Released { lot_code, .. }, _) => format!("Lote {lot_code}"),
+        (ReleaseState::Released { lot_code, .. }, _) => t!("Lote {lot_code}"),
         _ => String::new(),
     };
     let far = row.meters.filter(|m| *m > limit && is_record).map(|m| {
-        view! { <span class="badge warn">{format!("A {} del punto", distance(m))}</span> }
+        view! { <span class="badge warn">{t!("A {} del punto", distance(m))}</span> }
     });
     let quantity =
         |value: Option<i32>| value.map_or_else(|| "–".to_owned(), |v| number(usize::try_from(v).unwrap_or(0)));
@@ -311,22 +312,22 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
     };
     view! {
         <tr class:undone=is_void>
-            <td data-label="Día">{dates::day(row.on)}</td>
-            <td data-label="Punto">
+            <td data-label=t!("Día")>{dates::day(row.on)}</td>
+            <td data-label=t!("Punto")>
                 <span class="two">
                     <span class="code">{place.code}</span>
-                    <span class="soft">{format!("Cuadrante {}", place.quadrant_code)}</span>
+                    <span class="soft">{t!("Cuadrante {}", place.quadrant_code)}</span>
                 </span>
             </td>
-            <td data-label="Persona">{row.person_name}</td>
-            <td data-label="Estado">
+            <td data-label=t!("Persona")>{row.person_name}</td>
+            <td data-label=t!("Estado")>
                 <span class="two"><span><span class=tone>{state}</span>" "{far}</span><span class="soft">{detail}</span></span>
             </td>
-            <td data-label="Planeadas" class="figures">{quantity(row.planned)}</td>
-            <td data-label="Liberadas" class="figures">{quantity(released)}</td>
+            <td data-label=t!("Planeadas") class="figures">{quantity(row.planned)}</td>
+            <td data-label=t!("Liberadas") class="figures">{quantity(released)}</td>
             <td>
                 {(is_record && !is_void)
-                    .then(|| view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>"Anular"</button> })}
+                    .then(|| view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>{t!("Anular")}</button> })}
             </td>
         </tr>
     }
@@ -391,16 +392,16 @@ pub fn PlanReleases() -> impl IntoView {
     let is_ready = Memo::new(move |_| week.value().is_some_and(|w| missing(&w).is_none()));
     view! {
         <header class="title">
-            <h1>"Plan de liberaciones"</h1>
+            <h1>{t!("Plan de liberaciones")}</h1>
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         <Show when=move || is_ready.get() fallback=move || week.show(|week| missing(&week))>
             <PointMap marks pick />
             <div class="filters">
-                <input type="search" aria-label="Buscar punto" placeholder="Buscar por punto o cuadrante" bind:value=search />
+                <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por punto o cuadrante") bind:value=search />
             </div>
             <div class="rows">
-                <div class="row"><Check label="Elegir todos" checked=all change=toggle_all /></div>
+                <div class="row"><Check label=t!("Elegir todos") checked=all change=toggle_all /></div>
                 <ul>
                     <For each=move || shown.get().into_iter().take(SHOWN) key=|p| p.id let:place>
                         <PlanRow place selected toggle plans saved />
@@ -429,19 +430,19 @@ fn PlanRow(
         let request = async move { api::post::<()>(&format!("/api/release-plans/{plan}/cancel"), &()).await };
         sending.run(request, move |()| {
             saved.run(());
-            tell("Liberación cancelada");
+            tell(t!("Liberación cancelada"));
         });
     };
     let planned = move || {
         let list = plans.get().get(&id).cloned().unwrap_or_default();
         if list.is_empty() {
-            return view! { <span class="soft">"Sin liberación"</span> }.into_any();
+            return view! { <span class="soft">{t!("Sin liberación")}</span> }.into_any();
         }
         list.into_iter()
             .map(|row| {
                 let capsules = number(usize::try_from(row.planned.unwrap_or(0)).unwrap_or(0));
                 let text = format!("{capsules}, {}, {}", row.person_name, dates::day(row.on));
-                let label = format!("Quitar liberación de {text}");
+                let label = t!("Quitar liberación de {text}");
                 let is_open = matches!(row.state, ReleaseState::Planned | ReleaseState::Missed);
                 view! {
                     <span class="visit">
@@ -455,7 +456,7 @@ fn PlanRow(
                                         disabled=sending.busy
                                         on:click=move |_| cancel(row.id)
                                     >
-                                        "Quitar"
+                                        {t!("Quitar")}
                                     </button>
                                 }
                             })}
@@ -471,7 +472,7 @@ fn PlanRow(
                 <input type="checkbox" prop:checked=move || selected.get().contains(&id) on:change=move |_| toggle.run(id) />
                 <span class="two">
                     <span class="code">{place.code}</span>
-                    <span class="soft">{format!("Cuadrante {}", place.quadrant_code)}</span>
+                    <span class="soft">{t!("Cuadrante {}", place.quadrant_code)}</span>
                 </span>
             </label>
             <span class="end">{planned}<span class="problem" role="alert">{sending.message}</span></span>
@@ -490,15 +491,15 @@ pub fn Lots() -> impl IntoView {
     let reload = Callback::new(move |()| lots.reload());
     view! {
         <header class="title">
-            <h1>"Lotes de cápsulas"</h1>
+            <h1>{t!("Lotes de cápsulas")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <button class="primary" on:click=move |_| adding.set(true)>"Agregar lote"</button>
+                <button class="primary" on:click=move |_| adding.set(true)>{t!("Agregar lote")}</button>
             </div>
         </header>
         {lots.show_after(Shape::Table, move |lots| {
             if lots.is_empty() {
-                return view! { <p>"Agrega el primer lote y las personas de campo podrán elegirlo al liberar."</p> }.into_any();
+                return view! { <p>{t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.")}</p> }.into_any();
             }
             let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
             view! {
@@ -506,14 +507,14 @@ pub fn Lots() -> impl IntoView {
                     <table class="ledger">
                         <thead>
                             <tr>
-                                <th scope="col">"Lote"</th>
-                                <th scope="col">"Elaborado"</th>
-                                <th scope="col">"Estado"</th>
-                                <th scope="col" class="figures">"Huevos por cápsula"</th>
-                                <th scope="col" class="figures">"Recibidas"</th>
-                                <th scope="col" class="figures">"Liberadas"</th>
-                                <th scope="col" class="figures">"Quedan"</th>
-                                <th scope="col"><span class="unseen">"Acciones"</span></th>
+                                <th scope="col">{t!("Lote")}</th>
+                                <th scope="col">{t!("Elaborado")}</th>
+                                <th scope="col">{t!("Estado")}</th>
+                                <th scope="col" class="figures">{t!("Huevos por cápsula")}</th>
+                                <th scope="col" class="figures">{t!("Recibidas")}</th>
+                                <th scope="col" class="figures">{t!("Liberadas")}</th>
+                                <th scope="col" class="figures">{t!("Quedan")}</th>
+                                <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                             </tr>
                         </thead>
                         <tbody>{rows}</tbody>
@@ -532,9 +533,9 @@ pub fn Lots() -> impl IntoView {
                 .map(|id| {
                     view! {
                         <WithReason
-                            title="Cerrar lote"
-                            told="Lote cerrado"
-                            text="Ya no aparece en los teléfonos. Escribe qué pasó con las cápsulas que quedaban."
+                            title=t!("Cerrar lote")
+                            told=t!("Lote cerrado")
+                            text=t!("Ya no aparece en los teléfonos. Escribe qué pasó con las cápsulas que quedaban.")
                             path=format!("/api/capsule-lots/{id}/close")
                             done=reload
                             close=Callback::new(move |()| closing.set(None))
@@ -556,39 +557,39 @@ fn LotRow(lot: CapsuleLot, closing: RwSignal<Option<Uuid>>, counting: RwSignal<O
     let state = match lot.closed {
         Some(closed) => view! {
             <span class="two">
-                <span><span class="badge">"Cerrado"</span></span>
+                <span><span class="badge">{t!("Cerrado")}</span></span>
                 <span class="soft">{format!("{}, {}: {}", closed.person_name, dates::moment(closed.at), closed.reason)}</span>
             </span>
         }
         .into_any(),
         None if left < 0 => view! {
             <span class="two">
-                <span><span class="badge bad">"No cuadra"</span></span>
-                <span class="soft">"Se liberaron más de las que se recibieron"</span>
+                <span><span class="badge bad">{t!("No cuadra")}</span></span>
+                <span class="soft">{t!("Se liberaron más de las que se recibieron")}</span>
             </span>
         }
         .into_any(),
-        None if left == 0 => "Terminado".into_any(),
-        None => "Abierto".into_any(),
+        None if left == 0 => t!("Terminado").into_any(),
+        None => t!("Abierto").into_any(),
     };
     view! {
         <tr>
-            <td data-label="Lote"><span class="two"><span class="code">{lot.code}</span><span class="soft">{lot.strain}</span></span></td>
-            <td data-label="Elaborado">{dates::full(lot.made_on)}</td>
-            <td data-label="Estado">{state}</td>
-            <td data-label="Huevos por cápsula" class="figures">
+            <td data-label=t!("Lote")><span class="two"><span class="code">{lot.code}</span><span class="soft">{lot.strain}</span></span></td>
+            <td data-label=t!("Elaborado")>{dates::full(lot.made_on)}</td>
+            <td data-label=t!("Estado")>{state}</td>
+            <td data-label=t!("Huevos por cápsula") class="figures">
                 <button class="quiet" on:click=move |_| counting.set(Some(itself.get_value()))>
-                    {known.map_or_else(|| "Agregar".to_owned(), number)}
+                    {known.map_or_else(|| t!("Agregar").to_owned(), number)}
                 </button>
             </td>
-            <td data-label="Recibidas" class="figures">{whole(lot.quantity)}</td>
-            <td data-label="Liberadas" class="figures">{whole(lot.released)}</td>
-            <td data-label="Quedan" class="figures what">
+            <td data-label=t!("Recibidas") class="figures">{whole(lot.quantity)}</td>
+            <td data-label=t!("Liberadas") class="figures">{whole(lot.released)}</td>
+            <td data-label=t!("Quedan") class="figures what">
                 {if left < 0 { format!("−{}", whole(-left)) } else { whole(left) }}
             </td>
             <td>
                 {(!is_closed)
-                    .then(|| view! { <button class="quiet" on:click=move |_| closing.set(Some(id))>"Cerrar"</button> })}
+                    .then(|| view! { <button class="quiet" on:click=move |_| closing.set(Some(id))>{t!("Cerrar")}</button> })}
             </td>
         </tr>
     }
@@ -616,16 +617,16 @@ fn NewLot(saved: Callback<()>, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<String>("/api/capsule-lots", &body).await }, move |_| {
             saved.run(());
             close.run(());
-            tell("Lote agregado");
+            tell(t!("Lote agregado"));
         });
     };
     view! {
-        <Panel title="Agregar lote" close>
-            <Form sending action="Agregar lote" submit>
-                <TextField label="Cuántas cápsulas" value=quantity kind="number" />
-                <TextField label="Huevos por cápsula" value=eggs kind="number" />
-                <TextField label="Fecha de elaboración" value=made kind="date" />
-                <TextField label="Cepa (opcional)" value=strain optional=true />
+        <Panel title=t!("Agregar lote") close>
+            <Form sending action=t!("Agregar lote") submit>
+                <TextField label=t!("Cuántas cápsulas") value=quantity kind="number" />
+                <TextField label=t!("Huevos por cápsula") value=eggs kind="number" />
+                <TextField label=t!("Fecha de elaboración") value=made kind="date" />
+                <TextField label=t!("Cepa (opcional)") value=strain optional=true />
             </Form>
         </Panel>
     }
@@ -648,14 +649,14 @@ fn EggsOf(lot: CapsuleLot, saved: Callback<()>, close: Callback<()>) -> impl Int
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             saved.run(());
             close.run(());
-            tell("Huevos por cápsula guardados");
+            tell(t!("Huevos por cápsula guardados"));
         });
     };
     view! {
-        <Panel title=format!("Huevos por cápsula, {}", lot.code) close>
-            <Form sending action="Guardar" submit>
-                <p>"Con este dato se calculan los huevos liberados. Si no lo tienes, déjalo vacío."</p>
-                <TextField label="Huevos por cápsula" value=eggs kind="number" optional=true />
+        <Panel title=t!("Huevos por cápsula, {}", lot.code) close>
+            <Form sending action=t!("Guardar") submit>
+                <p>{t!("Con este dato se calculan los huevos liberados. Si no lo tienes, déjalo vacío.")}</p>
+                <TextField label=t!("Huevos por cápsula") value=eggs kind="number" optional=true />
             </Form>
         </Panel>
     }

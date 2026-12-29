@@ -1,6 +1,7 @@
 //! One supply in one center: what there is, in which lots, and its ledger.
 
 use crate::measures::number;
+use crate::words::t;
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
@@ -19,11 +20,11 @@ pub fn SupplyPage() -> impl IntoView {
     let params = use_params_map();
     let id = Memo::new(move |_| params.with(|p| p.get("id")).and_then(|id| id.parse::<Uuid>().ok()));
     view! {
-        <nav><a href="/existencias">"Volver a existencias"</a></nav>
+        <nav><a href="/existencias">{t!("Volver a existencias")}</a></nav>
         {stock
             .show_after(Shape::Figures, move |stock| {
                 let Some(shelf) = Shelf::read(&stock, None).into_iter().find(|s| Some(s.supply.id) == id.get()) else {
-                    return view! { <p class="message">"No encontramos ese insumo."</p> }.into_any();
+                    return view! { <p class="message">{t!("No encontramos ese insumo.")}</p> }.into_any();
                 };
                 let unit = shelf.supply.unit;
                 let tile = |text: &'static str, value: Option<i64>| {
@@ -38,25 +39,25 @@ pub fn SupplyPage() -> impl IntoView {
                     <header class="title">
                         <div>
                             <h1>{shelf.supply.name.clone()}</h1>
-                            <p class="filters"><span class="soft">{format!("Se cuenta en {}", unit_name(unit, true))}</span><States shelf=shelf.clone() today=stock.today /></p>
+                            <p class="filters"><span class="soft">{t!("Se cuenta en {}", unit_name(unit, true))}</span><States shelf=shelf.clone() today=stock.today /></p>
                         </div>
                         <div class="actions"><CenterChoice /></div>
                     </header>
                     <div class="tiles">
-                        {tile("En el centro", Some(shelf.usable))} {tile("Con personal", Some(shelf.carried))}
-                        {tile("Vencido, sin tirar", Some(shelf.expired(stock.today)))}
-                        {tile("Mínimo", shelf.supply.min_stock.map(i64::from))}
+                        {tile(t!("En el centro"), Some(shelf.usable))} {tile(t!("Con personal"), Some(shelf.carried))}
+                        {tile(t!("Vencido, sin tirar"), Some(shelf.expired(stock.today)))}
+                        {tile(t!("Mínimo"), shelf.supply.min_stock.map(i64::from))}
                     </div>
-                    <h2>"Lotes con existencia"</h2>
+                    <h2>{t!("Lotes con existencia")}</h2>
                     {if shelf.lots.is_empty() {
-                        view! { <p class="soft">"No queda ningún lote en este centro."</p> }.into_any()
+                        view! { <p class="soft">{t!("No queda ningún lote en este centro.")}</p> }.into_any()
                     } else {
                         view! { <LotTable lots=shelf.lots today=stock.today /> }.into_any()
                     }}
                 }
                     .into_any()
             })}
-        <h2>"Kárdex"</h2>
+        <h2>{t!("Kárdex")}</h2>
         {move || id.get().map(|id| view! { <Ledger supply=Some(id) changed=Callback::new(move |()| stock.reload()) /> })}
     }
 }

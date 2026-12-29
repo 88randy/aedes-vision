@@ -90,7 +90,7 @@ async fn save(conn: &mut PgConnection, change: &OrganizationChange) -> Result<()
     let zone = known_zone(&mut *conn, &region.time_zone).await?;
     sqlx::query(
         "update organization set name = $1, country = $2, time_zone = $3, language = $4, units = $5, currency = $6,
-                week_start = $7
+                week_start = $7, loan_terms = case when loan_terms = any($8) then $9 else loan_terms end
          where organization_id = app_organization_id()",
     )
     .bind(name)
@@ -100,6 +100,8 @@ async fn save(conn: &mut PgConnection, change: &OrganizationChange) -> Result<()
     .bind(region.units.as_str())
     .bind(&region.currency)
     .bind(region.week_start.number())
+    .bind(Language::ALL.map(Language::loan_terms).to_vec())
+    .bind(region.language.loan_terms())
     .execute(conn)
     .await?;
     Ok(())

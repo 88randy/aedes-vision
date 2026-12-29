@@ -4,6 +4,7 @@ use aedes_domain::inventory::{NewSupply, Supply, SupplyChange, Unit};
 use leptos::prelude::*;
 
 use super::unit_name;
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -18,12 +19,12 @@ pub fn Supplies() -> impl IntoView {
     let close = Callback::new(move |()| open.set(None));
     view! {
         <header class="title">
-            <h1>"Insumos"</h1>
-            <button class="primary" on:click=move |_| open.set(Some(None))>"Agregar insumo"</button>
+            <h1>{t!("Insumos")}</h1>
+            <button class="primary" on:click=move |_| open.set(Some(None))>{t!("Agregar insumo")}</button>
         </header>
         {supplies.show_after(Shape::Table, move |supplies| {
             if supplies.is_empty() {
-                return view! { <p>"Agrega lo que usa tu equipo: bolsas, papeletas, larvicida."</p> }.into_any();
+                return view! { <p>{t!("Agrega lo que usa tu equipo: bolsas, papeletas, larvicida.")}</p> }.into_any();
             }
             let rows = supplies
                 .into_iter()
@@ -31,18 +32,18 @@ pub fn Supplies() -> impl IntoView {
                     let edit = supply.clone();
                     let minimum = supply
                         .min_stock
-                        .map(|min| format!("Avisar con menos de {}", number(min as usize)))
-                        .unwrap_or_else(|| "Sin aviso".to_owned());
+                        .map(|min| t!("Avisar con menos de {}", number(min as usize)))
+                        .unwrap_or_else(|| t!("Sin aviso").to_owned());
                     view! {
                         <li>
                             <button class="row" on:click=move |_| open.set(Some(Some(edit.clone())))>
                                 <span class="two">
                                     <strong>{supply.name}</strong>
-                                    <span class="soft">{format!("Se cuenta en {}", unit_name(supply.unit, true))}</span>
+                                    <span class="soft">{t!("Se cuenta en {}", unit_name(supply.unit, true))}</span>
                                 </span>
                                 <span class="end">
-                                    {(!supply.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
-                                    {supply.expires.then(|| view! { <span class="badge">"Caduca"</span> })}
+                                    {(!supply.is_active).then(|| view! { <span class="badge">{t!("Inactivo")}</span> })}
+                                    {supply.expires.then(|| view! { <span class="badge">{t!("Caduca")}</span> })}
                                     <span class="soft">{minimum}</span>
                                 </span>
                             </button>
@@ -87,20 +88,20 @@ fn Edit(supply: Option<Supply>, supplies: Remote<Vec<Supply>>, close: Callback<(
         sending.run(request, move |()| {
             supplies.reload();
             close.run(());
-            tell(if is_new { "Insumo agregado" } else { "Cambios guardados" });
+            tell(if is_new { t!("Insumo agregado") } else { t!("Cambios guardados") });
         });
     };
     let units = Unit::ALL
         .map(|u| view! { <option value=u.as_str() selected=u == unit.get_untracked()>{unit_name(u, true)}</option> });
     view! {
-        <Panel title=if is_new { "Agregar insumo" } else { "Insumo" } close>
-            <Form sending action=if is_new { "Agregar insumo" } else { "Guardar cambios" } submit>
-                <TextField label="Nombre" value=name />
+        <Panel title=if is_new { t!("Agregar insumo") } else { t!("Insumo") } close>
+            <Form sending action=if is_new { t!("Agregar insumo") } else { t!("Guardar cambios") } submit>
+                <TextField label=t!("Nombre") value=name />
                 {is_new
                     .then(|| {
                         view! {
                             <div class="field">
-                                <label for="unit">"Se cuenta en"</label>
+                                <label for="unit">{t!("Se cuenta en")}</label>
                                 <select
                                     id="unit"
                                     on:change=move |e| unit.set(Unit::parse(&event_target_value(&e)).unwrap_or(Unit::Piece))
@@ -110,11 +111,11 @@ fn Edit(supply: Option<Supply>, supplies: Remote<Vec<Supply>>, close: Callback<(
                             </div>
                         }
                     })}
-                <TextField label="Avisar con menos de (opcional)" value=minimum kind="number" optional=true />
+                <TextField label=t!("Avisar con menos de (opcional)") value=minimum kind="number" optional=true />
                 {if is_new {
-                    view! { <Check label="Tiene fecha de caducidad" checked=expires change=Callback::new(move |v| expires.set(v)) /> }
+                    view! { <Check label=t!("Tiene fecha de caducidad") checked=expires change=Callback::new(move |v| expires.set(v)) /> }
                 } else {
-                    view! { <Check label="Activo" checked=active change=Callback::new(move |v| active.set(v)) /> }
+                    view! { <Check label=t!("Activo") checked=active change=Callback::new(move |v| active.set(v)) /> }
                 }}
             </Form>
         </Panel>

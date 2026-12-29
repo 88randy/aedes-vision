@@ -160,7 +160,7 @@ test("someone with an account signs in to accept, and a used link says so", asyn
   await panel.getByRole("button", { name: "Crear invitación" }).click();
   const link = await panel.locator(".secret").innerText();
 
-  const eva = await browser.newPage();
+  const eva = await browser.newPage({ locale: "es-MX" });
   await eva.goto(link);
   await eva
     .getByRole("heading", { name: "Entra para unirte a Centro Sur" })
@@ -170,7 +170,7 @@ test("someone with an account signs in to accept, and a used link says so", asyn
   await eva.getByText("Centro Sur").waitFor();
   await eva.getByRole("button", { name: "Cambiar organización" }).waitFor();
 
-  const again = await browser.newPage();
+  const again = await browser.newPage({ locale: "es-MX" });
   await again.goto(link);
   await again
     .getByRole("heading", { name: "Este enlace ya se usó o venció" })

@@ -7,6 +7,7 @@ use leptos::prelude::*;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::words::{language, t};
 use crate::{
     api, dates,
     feedback::tell,
@@ -24,12 +25,12 @@ fn whole(value: i64) -> String {
 
 fn end_name(end: End) -> &'static str {
     match end {
-        End::Collected => "Recogida",
-        End::Damaged => "Dañada",
-        End::Lost => "Perdida",
-        End::Removed => "Retirada",
-        End::Replaced => "Cambiada por otra",
-        End::Moved => "Movida a otro punto",
+        End::Collected => t!("Recogida"),
+        End::Damaged => t!("Dañada"),
+        End::Lost => t!("Perdida"),
+        End::Removed => t!("Retirada"),
+        End::Replaced => t!("Cambiada por otra"),
+        End::Moved => t!("Movida a otro punto"),
     }
 }
 
@@ -53,8 +54,8 @@ pub fn TrapsPage() -> impl IntoView {
     let placing = RwSignal::new(None::<EmptyPoint>);
     view! {
         <header class="title">
-            <h1>"Ovitrampas"</h1>
-            <div class="actions"><CenterChoice /><a class="button" href="/etiquetas">"Imprimir etiquetas"</a></div>
+            <h1>{t!("Ovitrampas")}</h1>
+            <div class="actions"><CenterChoice /><a class="button" href="/etiquetas">{t!("Imprimir etiquetas")}</a></div>
         </header>
         {traps.show_after(Shape::Figures, move |Traps { traps, empty }| {
             let (there, gone): (Vec<_>, Vec<_>) = traps.into_iter().partition(|t| t.stay.until.is_none());
@@ -68,9 +69,9 @@ pub fn TrapsPage() -> impl IntoView {
                 }
             };
             let tiles = view! {
-                {tile(Filter::There, there.len(), "En su punto")}
-                {tile(Filter::Empty, empty.len(), "Puntos sin ovitrampa registrada")}
-                {tile(Filter::Gone, gone.len(), "Fuera de uso")}
+                {tile(Filter::There, there.len(), t!("En su punto"))}
+                {tile(Filter::Empty, empty.len(), t!("Puntos sin ovitrampa registrada"))}
+                {tile(Filter::Gone, gone.len(), t!("Fuera de uso"))}
             };
             let list = move || {
                 let search = search.get();
@@ -90,11 +91,11 @@ pub fn TrapsPage() -> impl IntoView {
                 }
             };
             view! {
-                <div class="tiles" role="group" aria-label="Mostrar">{tiles}</div>
+                <div class="tiles" role="group" aria-label=t!("Mostrar")>{tiles}</div>
                 <div class="finders">
                     <div class="field">
-                        <label for="trap-search">"Buscar"</label>
-                        <input id="trap-search" type="search" placeholder="Ovitrampa o punto" bind:value=search />
+                        <label for="trap-search">{t!("Buscar")}</label>
+                        <input id="trap-search" type="search" placeholder=t!("Ovitrampa o punto") bind:value=search />
                     </div>
                 </div>
                 {list}
@@ -114,7 +115,7 @@ pub fn TrapsPage() -> impl IntoView {
 #[component]
 fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <p class="soft">"Ninguna ovitrampa."</p> }.into_any();
+        return view! { <p class="soft">{t!("Ninguna ovitrampa.")}</p> }.into_any();
     }
     let none = || "–".to_owned();
     let rows = rows
@@ -140,12 +141,12 @@ fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
             <table class="ledger opens">
                 <thead>
                     <tr>
-                        <th scope="col">"Ovitrampa"</th>
-                        <th scope="col">"Punto"</th>
-                        <th scope="col">"Desde"</th>
-                        <th scope="col" class="figures">"Visitas"</th>
-                        <th scope="col" class="figures">"Con huevos"</th>
-                        <th scope="col" class="figures">"Huevos por papeleta"</th>
+                        <th scope="col">{t!("Ovitrampa")}</th>
+                        <th scope="col">{t!("Punto")}</th>
+                        <th scope="col">{t!("Desde")}</th>
+                        <th scope="col" class="figures">{t!("Visitas")}</th>
+                        <th scope="col" class="figures">{t!("Con huevos")}</th>
+                        <th scope="col" class="figures">{t!("Huevos por papeleta")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -158,7 +159,7 @@ fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
 #[component]
 fn EmptyTable(rows: Vec<EmptyPoint>, placing: RwSignal<Option<EmptyPoint>>) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <p class="soft">"Todos los puntos tienen su ovitrampa registrada."</p> }.into_any();
+        return view! { <p class="soft">{t!("Todos los puntos tienen su ovitrampa registrada.")}</p> }.into_any();
     }
     let rows = rows
         .into_iter()
@@ -168,24 +169,24 @@ fn EmptyTable(rows: Vec<EmptyPoint>, placing: RwSignal<Option<EmptyPoint>>) -> i
                 <tr>
                     <td><a class="code" href=history(&point.code)>{point.code.clone()}</a></td>
                     <td>{point.name}</td>
-                    <td>{point.last_visit.map_or("Sin visitas".to_owned(), dates::full)}</td>
+                    <td>{point.last_visit.map_or(t!("Sin visitas").to_owned(), dates::full)}</td>
                     <td class="act">
-                        <button class="quiet" on:click=move |_| placing.set(Some(chosen.clone()))>"Registrar ovitrampa"</button>
+                        <button class="quiet" on:click=move |_| placing.set(Some(chosen.clone()))>{t!("Registrar ovitrampa")}</button>
                     </td>
                 </tr>
             }
         })
         .collect_view();
     view! {
-        <p class="hint">"El teléfono la registra al escanear su etiqueta en la visita. También puedes hacerlo aquí."</p>
+        <p class="hint">{t!("El teléfono la registra al escanear su etiqueta en la visita. También puedes hacerlo aquí.")}</p>
         <div class="table-box">
             <table class="ledger">
                 <thead>
                     <tr>
-                        <th scope="col">"Punto"</th>
-                        <th scope="col">"Nombre"</th>
-                        <th scope="col">"Última visita"</th>
-                        <th scope="col"><span class="unseen">"Acciones"</span></th>
+                        <th scope="col">{t!("Punto")}</th>
+                        <th scope="col">{t!("Nombre")}</th>
+                        <th scope="col">{t!("Última visita")}</th>
+                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -204,14 +205,14 @@ fn Place(point_id: Uuid, name: String, done: Callback<()>, close: Callback<()>) 
         sending.run(async move { api::post::<()>("/api/traps/notes", &body).await }, move |()| {
             done.run(());
             close.run(());
-            tell("Ovitrampa registrada");
+            tell(t!("Ovitrampa registrada"));
         });
     };
     view! {
-        <Panel title=format!("Ovitrampa de {name}") close>
-            <Form sending action="Registrar ovitrampa" submit>
-                <p>"Si estaba en otro punto, quedará movida a este."</p>
-                <TextField label="Código de la ovitrampa" value=code />
+        <Panel title=t!("Ovitrampa de {name}") close>
+            <Form sending action=t!("Registrar ovitrampa") submit>
+                <p>{t!("Si estaba en otro punto, quedará movida a este.")}</p>
+                <TextField label=t!("Código de la ovitrampa") value=code />
             </Form>
         </Panel>
     }
@@ -221,7 +222,7 @@ fn Place(point_id: Uuid, name: String, done: Callback<()>, close: Callback<()>) 
 fn TakeAway(point_id: Uuid, trap: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let by = RwSignal::new(End::Removed);
-    let choices = [(End::Removed, "Se retiró"), (End::Damaged, "Se dañó"), (End::Lost, "Se perdió")].map(|(end, text)| {
+    let choices = [(End::Removed, t!("Se retiró")), (End::Damaged, t!("Se dañó")), (End::Lost, t!("Se perdió"))].map(|(end, text)| {
         view! {
             <label class="check">
                 <input type="radio" name="end" prop:checked=move || by.get() == end on:change=move |_| by.set(end) />
@@ -234,14 +235,14 @@ fn TakeAway(point_id: Uuid, trap: String, done: Callback<()>, close: Callback<()
         sending.run(async move { api::post::<()>("/api/traps/notes", &body).await }, move |()| {
             done.run(());
             close.run(());
-            tell("Ovitrampa dada de baja del punto");
+            tell(t!("Ovitrampa dada de baja del punto"));
         });
     };
     view! {
-        <Panel title=format!("La ovitrampa {trap} ya no está") close>
-            <Form sending action="Guardar" submit>
-                <fieldset class="stack"><legend>"¿Qué pasó?"</legend>{choices}</fieldset>
-                <p class="hint">"Su historial se conserva. Si la usas en otro punto, vuelve a registrarla ahí."</p>
+        <Panel title=t!("La ovitrampa {trap} ya no está") close>
+            <Form sending action=t!("Guardar") submit>
+                <fieldset class="stack"><legend>{t!("¿Qué pasó?")}</legend>{choices}</fieldset>
+                <p class="hint">{t!("Su historial se conserva. Si la usas en otro punto, vuelve a registrarla ahí.")}</p>
             </Form>
         </Panel>
     }
@@ -263,41 +264,41 @@ pub fn PaddlesPage() -> impl IntoView {
     };
     let paddles: Remote<Paddles> = remote(work.state, move || query().map(|query| format!("/api/paddles{query}")));
     view! {
-        <header class="title"><h1>"Papeletas"</h1><div class="actions"><CenterChoice /></div></header>
+        <header class="title"><h1>{t!("Papeletas")}</h1><div class="actions"><CenterChoice /></div></header>
         <div class="finders">
-            <div class="field"><label for="from">"Desde"</label><input id="from" type="date" bind:value=from /></div>
-            <div class="field"><label for="to">"Hasta"</label><input id="to" type="date" bind:value=to /></div>
+            <div class="field"><label for="from">{t!("Desde")}</label><input id="from" type="date" bind:value=from /></div>
+            <div class="field"><label for="to">{t!("Hasta")}</label><input id="to" type="date" bind:value=to /></div>
             <div class="field">
-                <label for="paddle-search">"Buscar"</label>
-                <input id="paddle-search" type="search" placeholder="Papeleta, ovitrampa, punto o bolsa" bind:value=search />
+                <label for="paddle-search">{t!("Buscar")}</label>
+                <input id="paddle-search" type="search" placeholder=t!("Papeleta, ovitrampa, punto o bolsa") bind:value=search />
             </div>
-            <div class="chips" role="group" aria-label="Mostrar">
+            <div class="chips" role="group" aria-label=t!("Mostrar")>
                 <button class="chip" aria-pressed=move || (!only_there.get()).to_string() on:click=move |_| only_there.set(false)>
-                    "Todas"
+                    {t!("Todas")}
                 </button>
                 <button class="chip" aria-pressed=move || only_there.get().to_string() on:click=move |_| only_there.set(true)>
-                    "En campo"
+                    {t!("En campo")}
                 </button>
             </div>
             {move || {
                 query()
                     .map(|query| {
                         view! {
-                            <a class="button" rel="external" download="papeletas.csv" href=format!("/api/paddles/export{query}")>
-                                "Descargar para Excel"
+                            <a class="button" rel="external" download=t!("papeletas.csv") href=format!("/api/paddles/export{query}&language={}", language().as_str())>
+                                {t!("Descargar para Excel")}
                             </a>
                         }
                     })
             }}
         </div>
         <Show when=move || query().is_none() && work.center().is_some()>
-            <p class="message">"Elige un periodo de hasta un año."</p>
+            <p class="message">{t!("Elige un periodo de hasta un año.")}</p>
         </Show>
         <Show when=move || query().is_some()>
             {paddles.show_after(Shape::Table, move |Paddles { rows, is_cut }| {
                 view! {
                     {is_cut
-                        .then(|| view! { <p class="hint">"Se muestran las 1,000 más recientes. Elige menos días o descarga el archivo."</p> })}
+                        .then(|| view! { <p class="hint">{t!("Se muestran las 1,000 más recientes. Elige menos días o descarga el archivo.")}</p> })}
                     {move || {
                         let search = search.get();
                         let has = |code: &Option<String>| code.as_deref().is_some_and(|code| matches(&search, code, ""));
@@ -320,7 +321,7 @@ pub fn PaddlesPage() -> impl IntoView {
 #[component]
 fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <p class="soft">"No hay papeletas en este periodo."</p> }.into_any();
+        return view! { <p class="soft">{t!("No hay papeletas en este periodo.")}</p> }.into_any();
     }
     let now = OffsetDateTime::from_unix_timestamp((js_sys::Date::now() / 1000.0) as i64)
         .unwrap_or(OffsetDateTime::UNIX_EPOCH);
@@ -335,9 +336,9 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
                     let end = end.map(|end| view! { <span class="badge warn">{end_name(end)}</span> });
                     view! { {day(at)} " " {end} }.into_any()
                 }
-                (None, _) => view! { <span class="badge good">"En campo"</span> }.into_any(),
+                (None, _) => view! { <span class="badge good">{t!("En campo")}</span> }.into_any(),
             };
-            let name = row.code.clone().unwrap_or_else(|| "Sin código".to_owned());
+            let name = row.code.clone().unwrap_or_else(|| t!("Sin código").to_owned());
             let link = history(row.code.as_ref().unwrap_or(&row.point_code));
             let eggs = row.eggs.map_or("–".to_owned(), |n| whole(n.into()));
             view! {
@@ -368,13 +369,13 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
             <table class="ledger opens">
                 <thead>
                     <tr>
-                        <th scope="col">"Papeleta"</th>
-                        <th scope="col">"Punto y ovitrampa"</th>
-                        <th scope="col">"Puesta"</th>
-                        <th scope="col">"Recogida"</th>
-                        <th scope="col" class="figures">"Días"</th>
-                        <th scope="col">"Bolsa"</th>
-                        <th scope="col" class="figures">"Huevos"</th>
+                        <th scope="col">{t!("Papeleta")}</th>
+                        <th scope="col">{t!("Punto y ovitrampa")}</th>
+                        <th scope="col">{t!("Puesta")}</th>
+                        <th scope="col">{t!("Recogida")}</th>
+                        <th scope="col" class="figures">{t!("Días")}</th>
+                        <th scope="col">{t!("Bolsa")}</th>
+                        <th scope="col" class="figures">{t!("Huevos")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -395,9 +396,9 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
         view! {
             <div class="actions">
                 <button class="secondary" on:click=move |_| placing.set(true)>
-                    {if current.is_some() { "Cambiar ovitrampa" } else { "Registrar ovitrampa" }}
+                    {if current.is_some() { t!("Cambiar ovitrampa") } else { t!("Registrar ovitrampa") }}
                 </button>
-                {current.is_some().then(|| view! { <button class="quiet" on:click=move |_| taking.set(true)>"Ya no está"</button> })}
+                {current.is_some().then(|| view! { <button class="quiet" on:click=move |_| taking.set(true)>{t!("Ya no está")}</button> })}
             </div>
         }
     });
@@ -407,18 +408,18 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
                 <h2>{name.clone()}</h2>
                 <span class="chips">
                     <span class="code soft">{code.clone()}</span>
-                    {(!is_active).then(|| view! { <span class="badge">"Retirado"</span> })}
+                    {(!is_active).then(|| view! { <span class="badge">{t!("Retirado")}</span> })}
                 </span>
             </div>
         }
         .into_any(),
-        (None, Some(stay)) => view! { <h2>{format!("Ovitrampa {}", stay.trap_code)}</h2> }.into_any(),
+        (None, Some(stay)) => view! { <h2>{t!("Ovitrampa {}", stay.trap_code)}</h2> }.into_any(),
         (None, None) => ().into_any(),
     };
     let of_point = point.is_some();
     let paddle = paddle.map(|paddle| {
-        let name = paddle.code.unwrap_or_else(|| "Sin código".to_owned());
-        format!("{name}, desde el {}", dates::full(dates::day_of(paddle.since)))
+        let name = paddle.code.unwrap_or_else(|| t!("Sin código").to_owned());
+        t!("{name}, desde el {}", dates::full(dates::day_of(paddle.since)))
     });
     let trap = current.clone();
     let dialogs = point.map(|TracedPoint { id, name, .. }| {
@@ -446,7 +447,7 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
                 }
             })
             .collect_view();
-        view! { <section class="stack"><h3>"Insumos usados"</h3><ul class="rows">{rows}</ul></section> }
+        view! { <section class="stack"><h3>{t!("Insumos usados")}</h3><ul class="rows">{rows}</ul></section> }
     });
     view! {
         <section class="stack traced">
@@ -454,16 +455,16 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
             <dl class="facts plain">
                 {of_point
                     .then(|| view! {
-                        <dt>"Ovitrampa"</dt>
+                        <dt>{t!("Ovitrampa")}</dt>
                         <dd>
                             {match trap {
                                 Some(code) => view! { <a class="code" href=history(&code)>{code.clone()}</a> }.into_any(),
-                                None => "Sin registrar".into_any(),
+                                None => t!("Sin registrar").into_any(),
                             }}
                         </dd>
                     })}
-                <dt>"Papeleta en el punto"</dt>
-                <dd>{paddle.unwrap_or_else(|| "Ninguna registrada".to_owned())}</dd>
+                <dt>{t!("Papeleta en el punto")}</dt>
+                <dd>{paddle.unwrap_or_else(|| t!("Ninguna registrada").to_owned())}</dd>
             </dl>
             <Figures found />
             {(counts.len() > 1)
@@ -477,7 +478,7 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
                             let height = f64::from(c.eggs) * 100.0 / f64::from(top);
                             let eggs = whole(c.eggs.into());
                             view! {
-                                <div class="bar-slot" role="listitem" aria-label=format!("{day}: {}", count(c.eggs.unsigned_abs() as usize, "huevo", "huevos")) title=day>
+                                <div class="bar-slot" role="listitem" aria-label=format!("{day}: {}", count(c.eggs.unsigned_abs() as usize, t!("huevo"), t!("huevos"))) title=day>
                                     <span class="value">{eggs}</span>
                                     <span class="bar-area"><span class="bar-fill" style:height=format!("{height}%")></span></span>
                                     <span class="soft">{format!("{}/{}", c.on.day(), u8::from(c.on.month()))}</span>
@@ -487,7 +488,7 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
                         .collect_view();
                     view! {
                         <figure class="chart">
-                            <figcaption>"Huevos"<span class="soft">" por papeleta contada"</span></figcaption>
+                            <figcaption>{t!("Huevos")}<span class="soft">{t!(" por papeleta contada")}</span></figcaption>
                             <div class="bars all" role="list">{bars}</div>
                         </figure>
                     }
@@ -501,16 +502,16 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
 
 #[component]
 fn Figures(found: Yield) -> impl IntoView {
-    let none = || "Sin datos".to_owned();
+    let none = || t!("Sin datos").to_owned();
     let figures = [
-        ("Visitas", whole(found.visits), String::new()),
+        (t!("Visitas"), whole(found.visits), String::new()),
         (
-            "Con huevos",
+            t!("Con huevos"),
             found.positivity().map_or_else(none, |v| format!("{} %", short(v))),
-            format!("{} de {} contadas", whole(found.positive), whole(found.counted)),
+            t!("{} de {} contadas", whole(found.positive), whole(found.counted)),
         ),
-        ("Huevos por papeleta", found.average().map_or_else(none, short), format!("{} en total", whole(found.eggs))),
-        ("Días por papeleta", found.days.map_or_else(none, short), "En promedio".to_owned()),
+        (t!("Huevos por papeleta"), found.average().map_or_else(none, short), t!("{} en total", whole(found.eggs))),
+        (t!("Días por papeleta"), found.days.map_or_else(none, short), t!("En promedio").to_owned()),
     ]
     .map(|(label, value, detail)| {
         view! {
@@ -528,8 +529,8 @@ fn Stays(stays: Vec<Stay>, of_point: bool) -> impl IntoView {
             let (name, code) = if of_point { (None, stay.trap_code) } else { (Some(stay.point_name), stay.point_code) };
             let day = |at| dates::full(dates::day_of(at));
             let time = match stay.until {
-                Some(until) => format!("Del {} al {}", day(stay.since), day(until)),
-                None => format!("Desde el {}", day(stay.since)),
+                Some(until) => t!("Del {} al {}", day(stay.since), day(until)),
+                None => t!("Desde el {}", day(stay.since)),
             };
             view! {
                 <li class="row">
@@ -541,7 +542,7 @@ fn Stays(stays: Vec<Stay>, of_point: bool) -> impl IntoView {
                     </span>
                     {match stay.ended_by {
                         Some(end) => view! { <span class="badge">{end_name(end)}</span> },
-                        None => view! { <span class="badge good">"Aquí está"</span> },
+                        None => view! { <span class="badge good">{t!("Aquí está")}</span> },
                     }}
                 </li>
             }
@@ -549,7 +550,7 @@ fn Stays(stays: Vec<Stay>, of_point: bool) -> impl IntoView {
         .collect_view();
     view! {
         <section class="stack">
-            <h3>{if of_point { "Ovitrampas de este punto" } else { "Dónde ha estado" }}</h3>
+            <h3>{if of_point { t!("Ovitrampas de este punto") } else { t!("Dónde ha estado") }}</h3>
             <ul class="rows">{rows}</ul>
         </section>
     }

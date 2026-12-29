@@ -3,7 +3,7 @@
 use aedes_domain::{
     access::{Center, Me, Role},
     incidents::Incidents,
-    region::Organization,
+    region::{Organization, Region},
     results::{Problems, Reason},
 };
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::words::{self, t};
 use crate::{
     State,
     api::{self, Failure},
@@ -63,7 +64,8 @@ impl Work {
                 && let Some(organization) = me.organizations.iter().find(|o| Some(o.id) == me.active_organization)
             {
                 let zone = place.time_zone.as_ref().unwrap_or(&organization.region.time_zone);
-                region::enter(&organization.region, Some(zone), place.home);
+                let language = words::chosen().unwrap_or(organization.region.language);
+                region::enter(&Region { language, ..organization.region.clone() }, Some(zone), place.home);
             }
         });
     }
@@ -187,7 +189,7 @@ pub fn Skeleton(shape: Shape) -> impl IntoView {
         Shape::Board => view! { <div class="board">{tiles()} <div class="block"></div></div> }.into_any(),
         Shape::Text => view! { <div class="card">{lines(5)}</div> }.into_any(),
     };
-    view! { <div class="skeleton" role="status" aria-label="Cargando">{inside}</div> }
+    view! { <div class="skeleton" role="status" aria-label=t!("Cargando")>{inside}</div> }
 }
 
 /// Follows a path that can change. While there is no path there is nothing to ask for.
@@ -275,7 +277,7 @@ pub fn Panel(#[prop(into)] title: String, close: Callback<()>, children: Childre
         <dialog node_ref=dialog class="panel" aria-labelledby="panel-title" on:close=move |_| close.run(())>
             <header>
                 <h2 id="panel-title">{title}</h2>
-                <button type="button" class="quiet" on:click=move |_| close.run(())>"Cerrar"</button>
+                <button type="button" class="quiet" on:click=move |_| close.run(())>{t!("Cerrar")}</button>
             </header>
             {children()}
         </dialog>
@@ -348,7 +350,7 @@ pub fn WithReason(
         <Panel title close>
             <Form sending action=title submit>
                 <p>{text}</p>
-                <TextField label="Motivo" value=reason />
+                <TextField label=t!("Motivo") value=reason />
             </Form>
         </Panel>
     }
@@ -393,7 +395,9 @@ pub fn Check(
 /// The days of a week, from the first one of the organization. Sunday is 0.
 #[component]
 pub fn DaysChoice(days: RwSignal<Vec<i16>>) -> impl IntoView {
-    const NAMES: [&str; 7] = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    fn names() -> [&'static str; 7] {
+        [t!("dom"), t!("lun"), t!("mar"), t!("mié"), t!("jue"), t!("vie"), t!("sáb")]
+    }
     let first = region::week_start().number();
     let days = (0..7)
         .map(|n| (first + n) % 7)
@@ -414,7 +418,7 @@ pub fn DaysChoice(days: RwSignal<Vec<i16>>) -> impl IntoView {
                     aria-pressed=move || days.with(|days| days.contains(&day)).to_string()
                     on:click=toggle
                 >
-                    {NAMES[usize::from(day.unsigned_abs())]}
+                    {names()[usize::from(day.unsigned_abs())]}
                 </button>
             }
         })
@@ -435,7 +439,7 @@ pub fn CenterChoice() -> impl IntoView {
                 .map(|c| view! { <option value=c.id.to_string() selected=Some(c.id) == current>{c.name}</option> })
                 .collect_view();
             view! {
-                <select aria-label="Centro" on:change=move |e| work.choose(event_target_value(&e).parse().ok())>
+                <select aria-label=t!("Centro") on:change=move |e| work.choose(event_target_value(&e).parse().ok())>
                     {options}
                 </select>
             }
@@ -448,11 +452,11 @@ pub fn WeekChoice(start: RwSignal<Date>) -> impl IntoView {
     let shift = move |days| move |_| start.update(|date| *date += Duration::days(days));
     view! {
         <div class="week">
-            <button class="quiet" aria-label="Semana anterior" on:click=shift(-7)>
+            <button class="quiet" aria-label=t!("Semana anterior") on:click=shift(-7)>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
             </button>
             <span aria-live="polite">{move || dates::week(start.get())}</span>
-            <button class="quiet" aria-label="Semana siguiente" on:click=shift(7)>
+            <button class="quiet" aria-label=t!("Semana siguiente") on:click=shift(7)>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
             </button>
         </div>

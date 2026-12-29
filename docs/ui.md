@@ -11,6 +11,12 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - Write dates and numbers one way: `4 ene 2027`, `1,250`.
 - Show only real numbers. An empty state says what to do next.
 
+### Languages
+
+- Write the text in Spanish inside `t!`: `t!("Guardar")`, `t!("{} de {total}", done)`. Add its line to `crates/words/en.txt` as `Spanish = English`. Without it the build fails, and `bun test web` finds texts outside `t!` and lines nobody uses.
+- When one word needs two translations, add a hint after a bar, which is never shown: `t!("mar|month")`.
+- To add a language: a variant in `Language`, a catalog in `crates/words`, its name in `words.rs`, and the texts the compiler asks for. The few texts of the maps are in `web/words.ts`, and the notice of the phone in `values-*/strings.xml`.
+
 ## Layout
 
 - Every page has the same width and the same left edge. Align everything exactly. The map editor, the photo count and the live map use the whole window, because there the picture is the work. Tables of the inventory are wider.

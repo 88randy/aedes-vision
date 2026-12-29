@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use uuid::Uuid;
 
 use super::load;
+use crate::words::t;
 use crate::{
     api,
     feedback::tell,
@@ -21,7 +22,7 @@ pub fn active(stock: &Stock) -> Vec<Warehouse> {
 pub fn WarehouseChoice(
     stock: Remote<Stock>,
     chosen: RwSignal<Option<Uuid>>,
-    #[prop(default = "Almacén")] label: &'static str,
+    #[prop(default = t!("Almacén"))] label: &'static str,
     #[prop(optional)] all: bool,
 ) -> impl IntoView {
     let id = format!("warehouse-{}", Uuid::now_v7().simple());
@@ -39,7 +40,7 @@ pub fn WarehouseChoice(
                 <div class="field">
                     <label for=id.clone()>{label}</label>
                     <select id=id.clone() required=!all on:change=move |e| chosen.set(event_target_value(&e).parse().ok())>
-                        <option value="" selected=move || chosen.get().is_none()>{if all { "Todos" } else { "Elige" }}</option>
+                        <option value="" selected=move || chosen.get().is_none()>{if all { t!("Todos") } else { t!("Elige") }}</option>
                         {options}
                     </select>
                 </div>
@@ -55,10 +56,10 @@ pub fn Warehouses() -> impl IntoView {
     let close = Callback::new(move |()| open.set(None));
     view! {
         <header class="title">
-            <h1>"Almacenes"</h1>
+            <h1>{t!("Almacenes")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <button class="primary" on:click=move |_| open.set(Some(None))>"Agregar almacén"</button>
+                <button class="primary" on:click=move |_| open.set(Some(None))>{t!("Agregar almacén")}</button>
             </div>
         </header>
         {stock.show(move |stock| {
@@ -68,13 +69,13 @@ pub fn Warehouses() -> impl IntoView {
                 .map(|warehouse| {
                     let edit = warehouse.clone();
                     let lots = stock.lots.iter().filter(|l| l.at(Some(warehouse.id)) > 0).count();
-                    let inside = if lots == 0 { "Vacío".to_owned() } else { count(lots, "lote", "lotes") };
+                    let inside = if lots == 0 { t!("Vacío").to_owned() } else { count(lots, "lote", t!("lotes")) };
                     view! {
                         <li>
                             <button class="row" on:click=move |_| open.set(Some(Some(edit.clone())))>
                                 <span>{warehouse.name.clone()}</span>
                                 <span class="end">
-                                    {(!warehouse.is_active).then(|| view! { <span class="badge">"Cerrado"</span> })}
+                                    {(!warehouse.is_active).then(|| view! { <span class="badge">{t!("Cerrado")}</span> })}
                                     <span class="soft">{inside}</span>
                                 </span>
                             </button>
@@ -113,15 +114,15 @@ fn Edit(warehouse: Option<Warehouse>, stock: Remote<Stock>, close: Callback<()>)
         sending.run(request, move |()| {
             stock.reload();
             close.run(());
-            tell(if is_new { "Almacén agregado" } else { "Cambios guardados" });
+            tell(if is_new { t!("Almacén agregado") } else { t!("Cambios guardados") });
         });
     };
     view! {
-        <Panel title=if is_new { "Agregar almacén" } else { "Almacén" } close>
-            <Form sending action=if is_new { "Agregar almacén" } else { "Guardar cambios" } submit>
-                <TextField label="Nombre" value=name />
+        <Panel title=if is_new { t!("Agregar almacén") } else { t!("Almacén") } close>
+            <Form sending action=if is_new { t!("Agregar almacén") } else { t!("Guardar cambios") } submit>
+                <TextField label=t!("Nombre") value=name />
                 {(!is_new)
-                    .then(|| view! { <Check label="Abierto" checked=active change=Callback::new(move |v| active.set(v)) /> })}
+                    .then(|| view! { <Check label=t!("Abierto") checked=active change=Callback::new(move |v| active.set(v)) /> })}
             </Form>
         </Panel>
     }

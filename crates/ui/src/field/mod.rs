@@ -14,11 +14,13 @@ use std::time::Duration;
 use aedes_domain::{
     field::FieldLot,
     phone::{Phone, ReleaseStop, Stop, Today},
+    region::Region,
     signatures::FieldPaper,
 };
 use leptos::{ev, prelude::*, task::spawn_local};
 use serde_json::json;
 
+use crate::words::{self, t};
 use crate::{dates, feedback::quiet, measures::count, region};
 use bridge::{call, explain};
 use fuel::Refuel;
@@ -73,9 +75,10 @@ impl Shared {
     async fn reload(self) {
         match call("phone", &json!({ "today": dates::today() })).await {
             Ok(phone) => {
-                // The person is where the points are, so the clock of the phone is the right one.
+                // The person is where the points are, so the clock of the phone is the right one. So is its language.
                 if let Phone::Ready(today) = &phone {
-                    region::enter(&today.region, None, None);
+                    let language = words::device().unwrap_or(today.region.language);
+                    region::enter(&Region { language, ..today.region.clone() }, None, None);
                 }
                 self.phone.set(Some(phone));
             }
@@ -177,8 +180,8 @@ pub fn Field() -> impl IntoView {
         View::Connect(waiting) => view! { <Connect waiting /> }.into_any(),
         View::Empty => view! {
             <main class="phone">
-                <h1>"Descargando tus visitas"</h1>
-                <p>"Necesita internet solo esta vez."</p>
+                <h1>{t!("Descargando tus visitas")}</h1>
+                <p>{t!("Necesita internet solo esta vez.")}</p>
             </main>
         }
         .into_any(),
@@ -209,17 +212,17 @@ fn Connect(waiting: u32) -> impl IntoView {
         });
     };
     let kept = (waiting > 0).then(|| {
-        let records = count(waiting as usize, "registro sin enviar", "registros sin enviar");
-        view! { <p>{format!("Hay {records}. Se envían cuando la misma persona conecta este teléfono.")}</p> }
+        let records = count(waiting as usize, t!("registro sin enviar"), t!("registros sin enviar"));
+        view! { <p>{t!("Hay {records}. Se envían cuando la misma persona conecta este teléfono.")}</p> }
     });
     view! {
         <main class="phone">
-            <h1>"Conecta este teléfono"</h1>
-            <p>"Pide un código a quien administra tu organización y escanéalo."</p>
+            <h1>{t!("Conecta este teléfono")}</h1>
+            <p>{t!("Pide un código a quien administra tu organización y escanéalo.")}</p>
             {kept}
             <footer>
                 <Problem />
-                <button class="primary" disabled=shared.busy on:click=scan>"Escanear código"</button>
+                <button class="primary" disabled=shared.busy on:click=scan>{t!("Escanear código")}</button>
             </footer>
         </main>
     }
@@ -237,12 +240,12 @@ fn EndWorkday(left: usize) -> impl IntoView {
     };
     view! {
         <main class="phone">
-            <h1>"¿Terminar la jornada?"</h1>
-            <p>{if left == 0 { "Visitaste todos tus puntos.".to_owned() } else { format!("Te faltan {}.", count(left, "punto", "puntos")) }}</p>
+            <h1>{t!("¿Terminar la jornada?")}</h1>
+            <p>{if left == 0 { t!("Visitaste todos tus puntos.").to_owned() } else { t!("Te faltan {}.", count(left, t!("punto"), t!("puntos"))) }}</p>
             <footer>
                 <Problem />
-                <button class="primary" disabled=shared.busy on:click=end>"Terminar jornada"</button>
-                <button class="quiet" on:click=move |_| shared.back()>"Seguir trabajando"</button>
+                <button class="primary" disabled=shared.busy on:click=end>{t!("Terminar jornada")}</button>
+                <button class="quiet" on:click=move |_| shared.back()>{t!("Seguir trabajando")}</button>
             </footer>
         </main>
     }

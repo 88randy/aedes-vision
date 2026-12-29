@@ -12,6 +12,7 @@ use super::{
     unit_name,
     warehouses::WarehouseChoice,
 };
+use crate::words::t;
 use crate::{
     api, dates,
     measures::number,
@@ -104,36 +105,36 @@ pub fn StockPage() -> impl IntoView {
     let close = Callback::new(move |()| entering.set(false));
     view! {
         <header class="title">
-            <h1>"Existencias"</h1>
+            <h1>{t!("Existencias")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <A href="/existencias/registrar/salida" attr:class="button">"Registrar salida"</A>
-                <button class="primary" on:click=move |_| entering.set(true)>"Registrar entrada"</button>
+                <A href="/existencias/registrar/salida" attr:class="button">{t!("Registrar salida")}</A>
+                <button class="primary" on:click=move |_| entering.set(true)>{t!("Registrar entrada")}</button>
             </div>
         </header>
         {move || {
             (work.centers.value().is_some() && work.center().is_none())
-                .then(|| view! { <p>"Primero agrega un centro en Organización."</p> })
+                .then(|| view! { <p>{t!("Primero agrega un centro en Organización.")}</p> })
         }}
         {stock.show_after(Shape::Figures, move |stock| {
             let shelves = Shelf::read(&stock, warehouse.get());
-            let place = if warehouse.get().is_some() { "En el almacén" } else { "En el centro" };
+            let place = if warehouse.get().is_some() { t!("En el almacén") } else { t!("En el centro") };
             if shelves.is_empty() {
                 return view! {
                     <section class="empty">
-                        <h2>"Empieza con tu lista de insumos"</h2>
-                        <p>"Agrega lo que usa el centro: bolsas, papeletas, larvicida. Después registra lo que llegó y cada lote tendrá su código QR."</p>
-                        <A href="/insumos" attr:class="primary">"Agregar insumos"</A>
+                        <h2>{t!("Empieza con tu lista de insumos")}</h2>
+                        <p>{t!("Agrega lo que usa el centro: bolsas, papeletas, larvicida. Después registra lo que llegó y cada lote tendrá su código QR.")}</p>
+                        <A href="/insumos" attr:class="primary">{t!("Agregar insumos")}</A>
                     </section>
                 }
                 .into_any();
             }
             let tally = |wanted| shelves.iter().filter(|s| s.passes(wanted, &stock)).count();
             let tiles = [
-                (Filter::All, "Insumos", tally(Filter::All)),
-                (Filter::Low, "Con poca existencia", tally(Filter::Low)),
-                (Filter::Soon, "Por vencer", tally(Filter::Soon)),
-                (Filter::Expired, "Vencidos", tally(Filter::Expired)),
+                (Filter::All, t!("Insumos"), tally(Filter::All)),
+                (Filter::Low, t!("Con poca existencia"), tally(Filter::Low)),
+                (Filter::Soon, t!("Por vencer"), tally(Filter::Soon)),
+                (Filter::Expired, t!("Vencidos"), tally(Filter::Expired)),
             ]
                 .map(|(value, text, total)| {
                     let tone = match value {
@@ -183,23 +184,23 @@ pub fn StockPage() -> impl IntoView {
                         return view! { <SupplyTable shelves today=stock.today place /> }.into_any();
                     }
                 }
-                view! { <p class="soft">"Nada con este filtro."</p> }.into_any()
+                view! { <p class="soft">{t!("Nada con este filtro.")}</p> }.into_any()
             };
             view! {
-                <div class="tiles" role="group" aria-label="Mostrar">{tiles}</div>
+                <div class="tiles" role="group" aria-label=t!("Mostrar")>{tiles}</div>
                 <div class="finders">
-                    <Scan label="Escanea un código QR" action="Abrir" value=typed found message="" focus=true />
+                    <Scan label=t!("Escanea un código QR") action=t!("Abrir") value=typed found message="" focus=true />
                     <div class="field">
-                        <label for="supply-search">"Buscar"</label>
-                        <input id="supply-search" type="search" placeholder="Insumo o lote" bind:value=search />
+                        <label for="supply-search">{t!("Buscar")}</label>
+                        <input id="supply-search" type="search" placeholder=t!("Insumo o lote") bind:value=search />
                     </div>
                     <WarehouseChoice stock=source chosen=warehouse all=true />
-                    <div class="chips" role="group" aria-label="Ver por">
+                    <div class="chips" role="group" aria-label=t!("Ver por")>
                         <button class="chip" aria-pressed=move || (!by_lot.get()).to_string() on:click=move |_| by_lot.set(false)>
-                            "Por insumo"
+                            {t!("Por insumo")}
                         </button>
                         <button class="chip" aria-pressed=move || by_lot.get().to_string() on:click=move |_| by_lot.set(true)>
-                            "Por lote"
+                            {t!("Por lote")}
                         </button>
                     </div>
                 </div>
@@ -219,10 +220,10 @@ pub fn States(shelf: Shelf, today: Date) -> impl IntoView {
     let expired = shelf.has(Expiry::Expired, today);
     let soon = shelf.has(Expiry::Soon, today);
     view! {
-        {expired.then(|| view! { <span class="badge bad">"Vencido"</span> })}
-        {shelf.is_low.then(|| view! { <span class="badge warn">"Poca existencia"</span> })}
-        {soon.then(|| view! { <span class="badge warn">"Por vencer"</span> })}
-        {(!shelf.supply.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
+        {expired.then(|| view! { <span class="badge bad">{t!("Vencido")}</span> })}
+        {shelf.is_low.then(|| view! { <span class="badge warn">{t!("Poca existencia")}</span> })}
+        {soon.then(|| view! { <span class="badge warn">{t!("Por vencer")}</span> })}
+        {(!shelf.supply.is_active).then(|| view! { <span class="badge">{t!("Inactivo")}</span> })}
     }
 }
 
@@ -248,9 +249,9 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date, place: &'static str) -> impl In
                     <tr>
                         <td><a class="open" href=format!("/existencias/insumo/{}", supply.id)>{supply.name.clone()}</a></td>
                         <td data-label=place class="figures"><strong>{amount(shelf.usable, supply.unit)}</strong></td>
-                        <td data-label="Con personal" class="figures">{figure(shelf.carried)}</td>
-                        <td data-label="Próxima caducidad">{next.map_or("-".to_owned(), dates::full)}</td>
-                        <td data-label="Estado"><span class="states"><States shelf=shelf.clone() today /></span></td>
+                        <td data-label=t!("Con personal") class="figures">{figure(shelf.carried)}</td>
+                        <td data-label=t!("Próxima caducidad")>{next.map_or("-".to_owned(), dates::full)}</td>
+                        <td data-label=t!("Estado")><span class="states"><States shelf=shelf.clone() today /></span></td>
                     </tr>
                 };
                 let name = Key::Text(supply.name.to_lowercase());
@@ -264,11 +265,11 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date, place: &'static str) -> impl In
             <table class="ledger opens">
                 <thead>
                     <tr>
-                        <Heading sort column=0 text="Insumo" />
+                        <Heading sort column=0 text=t!("Insumo") />
                         <Heading sort column=1 text=place figure=true />
-                        <Heading sort column=2 text="Con personal" figure=true />
-                        <Heading sort column=3 text="Próxima caducidad" />
-                        <th scope="col">"Estado"</th>
+                        <Heading sort column=2 text=t!("Con personal") figure=true />
+                        <Heading sort column=3 text=t!("Próxima caducidad") />
+                        <th scope="col">{t!("Estado")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -283,7 +284,7 @@ pub fn LotTable(
     lots: Vec<StockLot>,
     today: Date,
     #[prop(optional)] named: bool,
-    #[prop(default = "En el centro")] place: &'static str,
+    #[prop(default = t!("En el centro"))] place: &'static str,
 ) -> impl IntoView {
     // What expires first goes out first.
     let sort: Sort = RwSignal::new((1, false));
@@ -294,15 +295,15 @@ pub fn LotTable(
                 let row = view! {
                     <tr>
                         <td><a class="open code" href=format!("/existencias/{}", lot.code)>{lot.code.clone()}</a></td>
-                        {named.then(|| view! { <td data-label="Insumo">{lot.supply_name.clone()}</td> })}
-                        <td data-label="Caducidad">
+                        {named.then(|| view! { <td data-label=t!("Insumo")>{lot.supply_name.clone()}</td> })}
+                        <td data-label=t!("Caducidad")>
                             {match lot.expires_on {
                                 Some(_) => view! { <Expires on=lot.expires_on today /> }.into_any(),
-                                None => "No caduca".into_any(),
+                                None => t!("No caduca").into_any(),
                             }}
                         </td>
                         <td data-label=place class="figures"><strong>{amount(*here, lot.unit)}</strong></td>
-                        <td data-label="Con personal" class="figures">{figure(*carried)}</td>
+                        <td data-label=t!("Con personal") class="figures">{figure(*carried)}</td>
                     </tr>
                 };
                 let supply = Key::Text(lot.supply_name.to_lowercase());
@@ -320,11 +321,11 @@ pub fn LotTable(
             <table class="ledger opens">
                 <thead>
                     <tr>
-                        <Heading sort column=0 text="Lote" />
-                        {named.then(|| view! { <Heading sort column=4 text="Insumo" /> })}
-                        <Heading sort column=1 text="Caducidad" />
+                        <Heading sort column=0 text=t!("Lote") />
+                        {named.then(|| view! { <Heading sort column=4 text=t!("Insumo") /> })}
+                        <Heading sort column=1 text=t!("Caducidad") />
                         <Heading sort column=2 text=place figure=true />
-                        <Heading sort column=3 text="Con personal" figure=true />
+                        <Heading sort column=3 text=t!("Con personal") figure=true />
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -374,16 +375,16 @@ fn Entry(stock: Remote<Stock>, saved: Callback<()>, close: Callback<()>) -> impl
         created.set(None);
     };
     view! {
-        <Panel title="Registrar entrada" close>
+        <Panel title=t!("Registrar entrada") close>
             {move || {
                 if let Some((lot, arrived)) = created.get() {
                     return view! {
                         <div class="stack made" role="status">
-                            <div class="qr"><Qr text=lot.code.clone() label=format!("Código {}", lot.code) /></div>
+                            <div class="qr"><Qr text=lot.code.clone() label=t!("Código {}", lot.code) /></div>
                             <h3 class="code">{lot.code.clone()}</h3>
-                            <p>{format!("Entraron {} de {}. Pega este código en las cajas.", amount(arrived.into(), lot.unit), lot.supply_name)}</p>
-                            <a class="primary" href=format!("/codigos?lote={}", lot.code)>"Imprimir códigos"</a>
-                            <button class="secondary" on:click=again>"Registrar otra entrada"</button>
+                            <p>{t!("Entraron {} de {}. Pega este código en las cajas.", amount(arrived.into(), lot.unit), lot.supply_name)}</p>
+                            <a class="primary" href=format!("/codigos?lote={}", lot.code)>{t!("Imprimir códigos")}</a>
+                            <button class="secondary" on:click=again>{t!("Registrar otra entrada")}</button>
                         </div>
                     }
                     .into_any();
@@ -394,20 +395,20 @@ fn Entry(stock: Remote<Stock>, saved: Callback<()>, close: Callback<()>) -> impl
                     .map(|s| view! { <option value=s.id.to_string() selected=Some(s.id) == chosen.get_untracked()>{s.name}</option> })
                     .collect_view();
                 view! {
-                    <Form sending action="Registrar entrada" submit>
+                    <Form sending action=t!("Registrar entrada") submit>
                         <div class="field">
-                            <label for="entry-supply">"Insumo"</label>
+                            <label for="entry-supply">{t!("Insumo")}</label>
                             <select id="entry-supply" required on:change=move |e| chosen.set(event_target_value(&e).parse().ok())>
                                 {options}
                             </select>
                         </div>
-                        <TextField label="Cantidad" value=quantity kind="number" />
-                        <p class="hint">{move || current().map(|s| format!("En {}.", unit_name(s.unit, true)))}</p>
+                        <TextField label=t!("Cantidad") value=quantity kind="number" />
+                        <p class="hint">{move || current().map(|s| t!("En {}.", unit_name(s.unit, true)))}</p>
                         <Show when=move || current().is_some_and(|s| s.expires)>
-                            <TextField label="Fecha de caducidad" value=expires_on kind="date" />
+                            <TextField label=t!("Fecha de caducidad") value=expires_on kind="date" />
                         </Show>
-                        <WarehouseChoice stock chosen=warehouse label="¿Dónde se guarda?" />
-                        <TextField label="Lote del fabricante (opcional)" value=maker optional=true />
+                        <WarehouseChoice stock chosen=warehouse label=t!("¿Dónde se guarda?") />
+                        <TextField label=t!("Lote del fabricante (opcional)") value=maker optional=true />
                     </Form>
                 }
                     .into_any()

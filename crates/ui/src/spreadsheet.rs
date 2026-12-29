@@ -112,10 +112,14 @@ mod tests {
     }
 
     #[test]
-    fn the_template_is_valid() {
-        let rows = read(include_bytes!("../assets/plantilla-puntos.csv").to_vec()).unwrap_or_default();
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|(_, row)| row.clean().is_ok()));
+    fn the_templates_are_valid() {
+        for file in
+            [&include_bytes!("../assets/plantilla-puntos.csv")[..], include_bytes!("../assets/points-template.csv")]
+        {
+            let rows = read(file.to_vec()).unwrap_or_default();
+            assert_eq!(rows.len(), 2);
+            assert!(rows.iter().all(|(_, row)| row.clean().is_ok()));
+        }
     }
 
     #[test]
