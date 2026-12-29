@@ -1803,3 +1803,4 @@ Tu plan no se actualiza porque esta app es antigua. Instala la versión nueva. =
 Descargando las calles de tu zona. Puedes seguir trabajando. = Downloading the streets of your area. You can keep working.
 No se pudieron descargar las calles de tu zona. = The streets of your area could not be downloaded.
 Las calles ya están en el mapa = The streets are on the map
+Entra a tu cuenta = Sign in to your account

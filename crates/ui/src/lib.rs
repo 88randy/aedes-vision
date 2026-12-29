@@ -2,6 +2,7 @@
 
 mod api;
 mod board;
+mod brand;
 mod centers;
 mod dates;
 mod developer;

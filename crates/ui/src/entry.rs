@@ -5,7 +5,7 @@ use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use serde::Serialize;
 
 use crate::words::{ChooseLanguage, t};
-use crate::{State, api, parts::Sending, qr::Qr, shell::leave};
+use crate::{State, api, brand::Brand, parts::Sending, qr::Qr, shell::leave};
 
 /// Every form here answers with who the person is now.
 fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
@@ -16,14 +16,17 @@ fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl
 pub fn Entry(children: Children) -> impl IntoView {
     view! {
         <main class="entry">
-            <img class="emblem" src="/assets/icon.svg" alt="" />
+            <Brand />
             <div class="stack">{children()}</div>
         </main>
     }
 }
 
 #[component]
-pub fn SignIn(state: RwSignal<State>, #[prop(default = "Aedes Vision".to_owned())] title: String) -> impl IntoView {
+pub fn SignIn(
+    state: RwSignal<State>,
+    #[prop(default = t!("Entra a tu cuenta").to_owned())] title: String,
+) -> impl IntoView {
     let form = Sending::new(state);
     let email = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());

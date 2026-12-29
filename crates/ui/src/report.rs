@@ -9,7 +9,9 @@ use time::{Date, Duration};
 
 use crate::words::t;
 use crate::{
-    State, dates,
+    State,
+    brand::Brand,
+    dates,
     inventory::amount,
     measures::{count, degrees, degrees_unit, fuel, money, rain_unit, rain_written, short, whole},
     organization::Logo,
@@ -120,9 +122,12 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
             {(!report.people.is_empty()).then(|| view! { <People lines=report.people /> })}
             {(!report.supplies.is_empty()).then(|| view! { <Supplies lines=report.supplies /> })}
             {is_empty.then(|| view! { <Nothing text=t!("No hay trabajo registrado en este periodo.") /> })}
+            <footer>
             <p class="soft">
                 {t!("Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte.")}
             </p>
+                <Brand wide=true />
+            </footer>
         </article>
     }
 }
