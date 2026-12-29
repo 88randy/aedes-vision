@@ -17,8 +17,13 @@ services:
     image: aedes-vision
     platform: linux/amd64
     build: .
+    user: root
     environment:
-      { OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes" }
+      {
+        OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes",
+        PHOTOS_URL: "file:///photos",
+      }
+    volumes: ["photos:/photos"]
     command: migrate
     depends_on: { postgres: { condition: service_healthy } }
 
@@ -38,6 +43,29 @@ services:
     ports: ["127.0.0.1:${PORT:-8080}:8080"]
     volumes: ["photos:/photos", "./files:/files:ro"]
     depends_on: { owner: { condition: service_completed_successfully } }
+
+  # Downloads the streets of Mexico City, or of BBOX (west,south,east,north): docker compose run --rm map
+  map:
+    profiles: [map]
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM protomaps/go-pmtiles:v1.31.2 AS tool
+        FROM alpine:3.23
+        COPY --from=tool /go-pmtiles /usr/local/bin/go-pmtiles
+    environment: { BBOX: "${BBOX:--99.40,19.15,-98.90,19.60}" }
+    volumes: ["./files:/files"]
+    # Only the last days are published, and the one of today can be missing.
+    command:
+      - sh
+      - -c
+      - |
+        for ago in 1 2 3; do
+          day=$$(date -u -d "@$$(($$(date +%s) - ago * 86400))" +%Y%m%d)
+          go-pmtiles extract "https://build.protomaps.com/$$day.pmtiles" /files/new.pmtiles --bbox="$$BBOX" --maxzoom=15 &&
+            mv -f /files/new.pmtiles /files/map.pmtiles && exit 0
+        done
+        exit 1
 
 configs:
   roles:

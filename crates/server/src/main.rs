@@ -1,7 +1,10 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, photos::Photos, router, weather, web};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use aedes_server::{App, admin, cleaning, db, demo, photos::Photos, router, weather, web};
+use sqlx::{
+    ConnectOptions,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -18,6 +21,8 @@ const USAGE: &str = "usage:
   aedes-server allow-developer <email>                        (this person joins the development team)
   aedes-server deny-developer <email>
   aedes-server create-admin <organization> <email> <name>     (to try it out; password on standard input)
+  aedes-server create-demo <admin email>                      (invented data to try it out; needs PHOTOS_URL and a
+                                                               password for its people on standard input)
   aedes-server reset-password <email>                         (password on standard input)";
 
 #[tokio::main]
@@ -31,6 +36,10 @@ async fn main() -> Outcome {
         ["health"] => health().await,
         ["migrate"] => migrate().await,
         ["create-admin", organization, email, name] => create_admin(organization, email, name).await,
+        ["create-demo", email] => {
+            let photos = Photos::from_url(&required("PHOTOS_URL")?)?;
+            Ok(demo::create(&owner().await?, &photos, email, &password()?).await?)
+        }
         ["reset-password", email] => {
             admin::reset_password(&owner().await?, email, &password()?).await?;
             Ok(())
@@ -140,7 +149,9 @@ async fn stop_requested() {
 
 /// Migrations and administration connect as the owner; the server never does.
 async fn owner() -> Result<sqlx::PgPool, Box<dyn Error>> {
-    Ok(PgPoolOptions::new().max_connections(1).connect(&required("OWNER_DATABASE_URL")?).await?)
+    // A long script is expected here, and the warning about it prints the whole script.
+    let options = required("OWNER_DATABASE_URL")?.parse::<PgConnectOptions>()?.disable_statement_logging();
+    Ok(PgPoolOptions::new().max_connections(1).connect_with(options).await?)
 }
 
 async fn migrate() -> Outcome {
