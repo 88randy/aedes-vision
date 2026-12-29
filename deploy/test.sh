@@ -29,6 +29,9 @@ EOT
 echo "OWNER_DATABASE_URL=postgres://boss:bo\$ss@postgres/aedes" > owner.env
 cat > compose.override.yml <<'EOT'
 services:
+  # Machines of GitHub sometimes use the port 443 of 127.0.0.2 for something else.
+  caddy:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
   server:
     tmpfs: ["/photos:mode=1777"]
   postgres:
