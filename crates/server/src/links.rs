@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     App,
-    auth::{self, MAX_PASSWORD_BYTES, Member, Session, secrets},
+    auth::{self, MAX_PASSWORD_BYTES, Session, secrets},
     db,
     error::{ApiError, Result, taken},
     people,
@@ -35,20 +35,28 @@ pub struct Person {
     pub user: Option<Uuid>,
 }
 
-pub async fn create(conn: &mut PgConnection, member: &Member, kind: LinkKind, person: Person) -> Result<String> {
+/// What the links of the development team have in the place of the organization.
+const DEVELOPER: &str = "dev";
+
+pub fn new_developer_token() -> (String, Vec<u8>) {
     let (secret, _) = secrets::new_token();
-    let token = format!("{}.{secret}", member.organization.simple());
-    let (kind, days) = match kind {
-        LinkKind::Invitation => ("invitation", 7),
-        LinkKind::Recovery => ("recovery", 1),
-    };
+    let token = format!("{DEVELOPER}.{secret}");
+    let hash = secrets::token_hash(&token);
+    (token, hash)
+}
+
+/// Recovers an account when the person has one, and invites otherwise.
+pub async fn create(conn: &mut PgConnection, organization: Uuid, by: Uuid, person: Person) -> Result<String> {
+    let (secret, _) = secrets::new_token();
+    let token = format!("{}.{secret}", organization.simple());
+    let (kind, days) = if person.user.is_some() { ("recovery", 1) } else { ("invitation", 7) };
     sqlx::query(
         "insert into access_link (id, organization_id, kind, token_hash, email, display_name, role, center_ids,
                                   user_id, created_by, expires_at)
          values ($1, $2, $3, $4, $5, $6, $7::member_role, $8, $9, $10, now() + make_interval(days => $11))",
     )
     .bind(Uuid::now_v7())
-    .bind(member.organization)
+    .bind(organization)
     .bind(kind)
     .bind(secrets::token_hash(&token))
     .bind(person.email)
@@ -56,7 +64,7 @@ pub async fn create(conn: &mut PgConnection, member: &Member, kind: LinkKind, pe
     .bind(person.role.as_str())
     .bind(person.center_ids)
     .bind(person.user)
-    .bind(member.user)
+    .bind(by)
     .bind(days)
     .execute(conn)
     .await?;
@@ -90,8 +98,10 @@ impl Link {
             "select l.id, o.name, l.email, l.display_name, l.role::text, l.center_ids, l.user_id
              from access_link l join organization o using (organization_id)
              where l.token_hash = $1 and l.used_at is null and l.cancelled_at is null and l.expires_at > now()
-               and exists (select 1 from membership m where m.organization_id = $2 and m.user_id = l.created_by
-                                                        and m.role = 'admin' and m.is_active)
+               and o.suspended_at is null
+               and (is_developer(l.created_by)
+                    or exists (select 1 from membership m where m.organization_id = $2 and m.user_id = l.created_by
+                                                            and m.role = 'admin' and m.is_active))
              for update of l",
         )
         .bind(secrets::token_hash(token))
@@ -105,22 +115,95 @@ impl Link {
     }
 }
 
-/// Acts as the person to see all of their organizations, suspended ones too: access there may return.
-/// The caller restores the identity.
-pub async fn belongs_elsewhere(conn: &mut PgConnection, user: Uuid, organization: Uuid) -> Result<bool> {
+/// An organization only recovers accounts that open nothing else. Acts as the person to see all of their
+/// organizations, suspended ones too: access there may return. The caller restores the identity.
+pub async fn check_recoverable(conn: &mut PgConnection, user: Uuid, organization: Uuid) -> Result<()> {
     db::identify(conn, user, None).await?;
-    Ok(sqlx::query_scalar("select exists (select 1 from membership where user_id = $1 and organization_id <> $2)")
-        .bind(user)
-        .bind(organization)
-        .fetch_one(conn)
-        .await?)
+    let (is_elsewhere, is_developer): (bool, bool) = sqlx::query_as(
+        "select exists (select 1 from membership where user_id = $1 and organization_id <> $2), is_developer($1)",
+    )
+    .bind(user)
+    .bind(organization)
+    .fetch_one(conn)
+    .await?;
+    match (is_developer, is_elsewhere) {
+        (true, _) => Err(ApiError::Conflict("developer_account")),
+        (_, true) => Err(ApiError::Conflict("belongs_elsewhere")),
+        _ => Ok(()),
+    }
 }
 
 async fn account(conn: &mut PgConnection, email: &str) -> Result<Option<Uuid>> {
     Ok(sqlx::query_scalar("select auth_account_id($1)").bind(email).fetch_one(conn).await?)
 }
 
+fn is_for_developers(token: &str) -> bool {
+    token.split_once('.').is_some_and(|(place, _)| place == DEVELOPER)
+}
+
+/// The email and the name of who was invited to the development team.
+async fn developer_invited(conn: &mut PgConnection, token: &str) -> Result<(String, String)> {
+    sqlx::query_as("select email, display_name from find_developer_invitation($1)")
+        .bind(secrets::token_hash(token))
+        .fetch_optional(conn)
+        .await?
+        .ok_or(ApiError::InvalidLink)
+}
+
+async fn accept_developer(app: &App, session: Result<Session>, request: LinkRequest) -> Result<Response> {
+    let mut tx = db::begin(&app.pool, Uuid::nil(), None).await?;
+    let (email, display_name) = developer_invited(&mut tx, &request.token).await?;
+    let existing = account(&mut tx, &email).await?;
+    tx.rollback().await?;
+    let hash = if existing.is_some() { None } else { Some(hash(request.password.unwrap_or_default()).await?) };
+
+    let mut tx = db::begin(&app.pool, Uuid::nil(), None).await?;
+    let (user, session) = match (existing, hash) {
+        (None, Some(hash)) => (new_account(&mut tx, None, &email, &display_name, hash).await?, None),
+        (Some(user), _) => {
+            let session = session?;
+            if session.user != user {
+                return Err(ApiError::OtherAccount);
+            }
+            if session.second_factor != SecondFactor::Done {
+                return Err(ApiError::SecondFactorRequired);
+            }
+            (user, Some(session))
+        }
+        _ => return Err(ApiError::InvalidLink),
+    };
+    db::identify(&mut tx, user, None).await?;
+    let is_accepted: bool = sqlx::query_scalar("select accept_developer_invitation($1)")
+        .bind(secrets::token_hash(&request.token))
+        .fetch_one(&mut *tx)
+        .await?;
+    if !is_accepted {
+        return Err(ApiError::InvalidLink);
+    }
+    db::audit(&mut tx, None, user, "developer_joined").await?;
+    let answer = match session {
+        // The team needs the second factor, so what is left to do can change.
+        Some(session) => {
+            let session = Session::load(&mut tx, user, session.token_hash).await?;
+            Json(auth::describe(&mut tx, &session).await?).into_response()
+        }
+        None => {
+            let (token, me) = auth::open_session(&mut tx, user).await?;
+            (app.cookies.set(&token), Json(me)).into_response()
+        }
+    };
+    tx.commit().await?;
+    Ok(answer)
+}
+
 async fn inspect(State(app): State<App>, Json(request): Json<LinkRequest>) -> Result<Json<LinkDetails>> {
+    if is_for_developers(&request.token) {
+        let mut tx = db::begin(&app.pool, Uuid::nil(), None).await?;
+        let (email, display_name) = developer_invited(&mut tx, &request.token).await?;
+        let has_account = account(&mut tx, &email).await?.is_some();
+        let (kind, organization) = (LinkKind::Developer, String::new());
+        return Ok(Json(LinkDetails { kind, organization, email, display_name, has_account }));
+    }
     let (mut tx, link) = Link::open(&app, &request.token).await?;
     let recovery = link.person.user.is_some();
     let has_account = !recovery && account(&mut tx, &link.person.email).await?.is_some();
@@ -138,6 +221,9 @@ async fn accept(
     session: Result<Session>,
     Json(request): Json<LinkRequest>,
 ) -> Result<Response> {
+    if is_for_developers(&request.token) {
+        return accept_developer(&app, session, request).await;
+    }
     let (mut tx, link) = Link::open(&app, &request.token).await?;
     let joins = link.person.user.is_none() && account(&mut tx, &link.person.email).await?.is_some();
     tx.rollback().await?;
@@ -171,12 +257,27 @@ pub(crate) async fn hash(password: String) -> Result<String> {
 }
 
 async fn create_account(conn: &mut PgConnection, link: &Link, hash: String) -> Result<(Option<String>, Me)> {
+    let Person { email, display_name, .. } = &link.person;
+    let user = new_account(conn, Some(link.organization), email, display_name, hash).await?;
+    join(conn, link, user).await?;
+    let (token, me) = auth::open_session(conn, user).await?;
+    Ok((Some(token), me))
+}
+
+/// From here on the transaction acts as the new person.
+async fn new_account(
+    conn: &mut PgConnection,
+    organization: Option<Uuid>,
+    email: &str,
+    display_name: &str,
+    hash: String,
+) -> Result<Uuid> {
     let user = Uuid::now_v7();
-    db::identify(conn, user, Some(link.organization)).await?;
+    db::identify(conn, user, organization).await?;
     sqlx::query("insert into app_user (id, email, display_name) values ($1, $2, $3)")
         .bind(user)
-        .bind(&link.person.email)
-        .bind(&link.person.display_name)
+        .bind(email)
+        .bind(display_name)
         .execute(&mut *conn)
         .await
         .map_err(taken("email_taken"))?;
@@ -185,9 +286,7 @@ async fn create_account(conn: &mut PgConnection, link: &Link, hash: String) -> R
         .bind(hash)
         .execute(&mut *conn)
         .await?;
-    join(conn, link, user).await?;
-    let (token, me) = auth::open_session(conn, user).await?;
-    Ok((Some(token), me))
+    Ok(user)
 }
 
 /// The account may have been created by another organization, so only its owner can accept.
@@ -231,12 +330,11 @@ async fn join(conn: &mut PgConnection, link: &Link, user: Uuid) -> Result<()> {
 
 async fn recover(conn: &mut PgConnection, link: &Link, user: Uuid, hash: String) -> Result<(Option<String>, Me)> {
     // Checked again: the person may have joined another organization after the link was created.
-    if belongs_elsewhere(conn, user, link.organization).await? {
-        return Err(ApiError::Conflict("belongs_elsewhere"));
-    }
+    check_recoverable(conn, user, link.organization).await?;
     db::identify(conn, user, Some(link.organization)).await?;
     sqlx::query(
-        "update user_credential set password_hash = $2, totp_secret = null, totp_confirmed_at = null
+        "update user_credential set password_hash = $2, totp_secret = null, totp_confirmed_at = null,
+                                    totp_last_step = 0
          where user_id = $1",
     )
     .bind(user)

@@ -14,10 +14,11 @@ const USAGE: &str = "usage:
   aedes-server serve
   aedes-server health                                         (whether the server here answers)
   aedes-server migrate
-  aedes-server create-admin <organization> <email> <name>   (password on standard input)
-  aedes-server reset-password <email>                         (password on standard input)
-  aedes-server allow-organizations <email>                    (this person can create organizations)
-  aedes-server deny-organizations <email>";
+  aedes-server create-developer <email> <name>                (the first account; password on standard input)
+  aedes-server allow-developer <email>                        (this person joins the development team)
+  aedes-server deny-developer <email>
+  aedes-server create-admin <organization> <email> <name>     (to try it out; password on standard input)
+  aedes-server reset-password <email>                         (password on standard input)";
 
 #[tokio::main]
 async fn main() -> Outcome {
@@ -34,8 +35,11 @@ async fn main() -> Outcome {
             admin::reset_password(&owner().await?, email, &password()?).await?;
             Ok(())
         }
-        ["allow-organizations", email] => Ok(admin::set_operator(&owner().await?, email, true).await?),
-        ["deny-organizations", email] => Ok(admin::set_operator(&owner().await?, email, false).await?),
+        ["create-developer", email, name] => {
+            Ok(admin::create_developer(&owner().await?, email, name, &password()?).await?)
+        }
+        ["allow-developer", email] => Ok(admin::set_developer(&owner().await?, email, true).await?),
+        ["deny-developer", email] => Ok(admin::set_developer(&owner().await?, email, false).await?),
         _ => Err(USAGE.into()),
     }
 }

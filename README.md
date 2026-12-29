@@ -14,6 +14,7 @@ Needs Rust, [Trunk](https://trunkrs.dev), Bun and PostgreSQL 16. Copy `.env.exam
 cargo run -p aedes-server -- migrate
 psql "$OWNER_DATABASE_URL" -c "create role aedes_server login in role aedes_app" -c '\password aedes_server'
 printf %s "$ADMIN_PASSWORD" | cargo run -p aedes-server -- create-admin "Organization" admin@example.test "Name"
+printf %s "$ADMIN_PASSWORD" | cargo run -p aedes-server -- create-developer dev@example.test "Name"
 (cd crates/ui && trunk build)
 cargo run -p aedes-server -- serve
 ```

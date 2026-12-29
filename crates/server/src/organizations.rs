@@ -1,7 +1,7 @@
 //! The organization itself: its name, its country and its logo.
 
 use aedes_domain::{
-    access::{Me, Role, SecondFactor},
+    access::Role,
     region::{self, Language, MAX_LOGO_BYTES, Organization, OrganizationChange, Progress, Region, Units},
     text,
     week::WeekStart,
@@ -12,15 +12,14 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     http::header,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
 };
 use image::{ImageFormat, ImageReader, Limits};
 use sqlx::PgConnection;
-use uuid::Uuid;
 
 use crate::{
     App,
-    auth::{self, Member, Session},
+    auth::Member,
     db,
     error::{ApiError, Result},
 };
@@ -28,14 +27,10 @@ use crate::{
 const LONGEST_LOGO_SIDE: u32 = 1024;
 
 pub fn routes() -> Router<App> {
-    Router::new()
-        .route("/organizations", post(create))
-        .route("/organization", get(show).put(change))
-        .route("/organization/progress", get(progress))
-        .route(
-            "/organization/logo",
-            get(logo).put(change_logo).delete(remove_logo).layer(DefaultBodyLimit::max(MAX_LOGO_BYTES)),
-        )
+    Router::new().route("/organization", get(show).put(change)).route("/organization/progress", get(progress)).route(
+        "/organization/logo",
+        get(logo).put(change_logo).delete(remove_logo).layer(DefaultBodyLimit::max(MAX_LOGO_BYTES)),
+    )
 }
 
 #[derive(sqlx::FromRow)]
@@ -81,7 +76,7 @@ pub(crate) async fn known_zone(conn: &mut PgConnection, name: &str) -> Result<St
     if is_known { Ok(name.to_owned()) } else { Err(ApiError::Invalid("invalid_time_zone")) }
 }
 
-async fn save(conn: &mut PgConnection, change: &OrganizationChange) -> Result<()> {
+pub(crate) async fn save(conn: &mut PgConnection, change: &OrganizationChange) -> Result<()> {
     let name = text::name(&change.name).map_err(ApiError::Invalid)?;
     let region = &change.region;
     if !region.is_valid() {
@@ -105,36 +100,6 @@ async fn save(conn: &mut PgConnection, change: &OrganizationChange) -> Result<()
     .execute(conn)
     .await?;
     Ok(())
-}
-
-/// Only for who operates the server, who becomes the first admin and invites the others.
-async fn create(State(app): State<App>, mut session: Session, Json(new): Json<OrganizationChange>) -> Result<Json<Me>> {
-    if session.second_factor != SecondFactor::Done {
-        return Err(ApiError::SecondFactorRequired);
-    }
-    let name = text::name(&new.name).map_err(ApiError::Invalid)?;
-    let id = Uuid::now_v7();
-    let mut tx = db::begin(&app.pool, session.user, Some(id)).await?;
-    let is_allowed: bool = sqlx::query_scalar("select create_organization($1, $2, $3)")
-        .bind(id)
-        .bind(name)
-        .bind(Uuid::now_v7())
-        .fetch_one(&mut *tx)
-        .await?;
-    if !is_allowed {
-        return Err(ApiError::Forbidden);
-    }
-    save(&mut tx, &new).await?;
-    db::audit(&mut tx, Some(id), session.user, "organization_created").await?;
-    db::identify(&mut tx, session.user, None).await?;
-    // Someone without organizations did not need the second factor until now.
-    let session_now = Session::load(&mut tx, session.user, session.token_hash.clone()).await?;
-    session.second_factor = session_now.second_factor;
-    auth::activate(&mut tx, &session, id).await?;
-    session.organization = Some(id);
-    let me = auth::describe(&mut tx, &session).await?;
-    tx.commit().await?;
-    Ok(Json(me))
 }
 
 async fn show(State(app): State<App>, member: Member) -> Result<Json<Organization>> {

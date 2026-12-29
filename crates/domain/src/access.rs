@@ -53,8 +53,8 @@ pub enum SecondFactor {
 }
 
 impl SecondFactor {
-    pub fn pending(is_admin: bool, enrolled: bool, verified: bool) -> Self {
-        match (enrolled, verified, is_admin) {
+    pub fn pending(is_required: bool, enrolled: bool, verified: bool) -> Self {
+        match (enrolled, verified, is_required) {
             (true, true, _) | (false, _, false) => SecondFactor::Done,
             (true, false, _) => SecondFactor::Verify,
             (false, _, true) => SecondFactor::Enroll,
@@ -101,8 +101,10 @@ pub struct Me {
     /// Empty until the second factor is done.
     pub organizations: Vec<OrganizationAccess>,
     pub active_organization: Option<Uuid>,
-    /// Only who operates the server.
-    pub can_create_organizations: bool,
+    /// The names of the ones that nobody can enter for now.
+    pub suspended_organizations: Vec<String>,
+    /// Part of the development team, which creates organizations.
+    pub is_developer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

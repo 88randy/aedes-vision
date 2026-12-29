@@ -20,6 +20,20 @@ pub fn token() -> Option<String> {
     (location.pathname().ok()? == "/enlace").then(|| hash.trim_start_matches('#').to_owned())
 }
 
+/// What the link does, in the words of each moment.
+fn title(details: &LinkDetails, is_out: bool) -> String {
+    let place = &details.organization;
+    match (details.kind, details.has_account) {
+        (LinkKind::Recovery, _) => t!("Elige una contraseña nueva").to_owned(),
+        (LinkKind::Developer, false) => t!("Te damos la bienvenida al equipo de desarrollo").to_owned(),
+        (LinkKind::Developer, true) if is_out => t!("Entra para unirte al equipo de desarrollo").to_owned(),
+        (LinkKind::Developer, true) => t!("Únete al equipo de desarrollo").to_owned(),
+        (LinkKind::Invitation, false) => t!("Te damos la bienvenida a {}", place),
+        (LinkKind::Invitation, true) if is_out => t!("Entra para unirte a {}", place),
+        (LinkKind::Invitation, true) => t!("Únete a {}", place),
+    }
+}
+
 #[component]
 pub fn OpenLink(state: RwSignal<State>, link: RwSignal<Option<String>>, token: String) -> impl IntoView {
     let details = RwSignal::new(None::<Result<LinkDetails, &'static str>>);
@@ -57,21 +71,18 @@ pub fn OpenLink(state: RwSignal<State>, link: RwSignal<Option<String>>, token: S
         }
         .into_any(),
         Some(Ok(d)) if d.has_account && !matches!(state.get(), State::In(_)) => {
-            let title = t!("Entra para unirte a {}", d.organization);
+            let title = title(&d, true);
             view! { <SignIn state title /> }.into_any()
         }
         Some(Ok(d)) if d.has_account => view! {
             <Entry>
-                <h1>{t!("Únete a {}", d.organization)}</h1>
+                <h1>{title(&d, false)}</h1>
                 <Form sending action=t!("Unirme") submit=move || run(None)><p>{d.email}</p></Form>
             </Entry>
         }
         .into_any(),
         Some(Ok(d)) => {
-            let title = match d.kind {
-                LinkKind::Invitation => t!("Te damos la bienvenida a {}", d.organization),
-                LinkKind::Recovery => t!("Elige una contraseña nueva").to_owned(),
-            };
+            let title = title(&d, false);
             view! {
                 <Entry>
                     <h1>{title}</h1>

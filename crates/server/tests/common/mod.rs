@@ -203,9 +203,23 @@ pub async fn admin(pool: &PgPool, organization: &str, email: &str) -> (Client, U
     let id = admin::create_admin(pool, organization, email, "Admin", PASSWORD).await.unwrap();
     let mut client = Client::new(pool).await;
     client.login(email, PASSWORD).await;
-    let enrollment: Enrollment = client.post("/api/auth/totp/enroll", json!({})).await.read();
-    client.post("/api/auth/totp", json!({ "code": code(&enrollment, 0) })).await.read::<Value>();
+    protect(&mut client).await;
     (client, id)
+}
+
+/// Someone of the development team, who belongs to no organization.
+pub async fn developer(pool: &PgPool, email: &str) -> Client {
+    admin::create_developer(pool, email, "Dev", PASSWORD).await.unwrap();
+    let mut client = Client::new(pool).await;
+    client.login(email, PASSWORD).await;
+    protect(&mut client).await;
+    client
+}
+
+/// Sets up the second factor.
+pub async fn protect(client: &mut Client) -> Me {
+    let enrollment: Enrollment = client.post("/api/auth/totp/enroll", json!({})).await.read();
+    client.post("/api/auth/totp", json!({ "code": code(&enrollment, 0) })).await.read()
 }
 
 /// A visit as a phone would have sent it. Its point is in 19, -99.

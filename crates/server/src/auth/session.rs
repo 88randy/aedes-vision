@@ -60,23 +60,26 @@ pub struct Session {
     pub token_hash: Vec<u8>,
     pub second_factor: SecondFactor,
     pub organization: Option<Uuid>,
+    pub is_developer: bool,
 }
 
 impl Session {
     pub(crate) async fn load(conn: &mut PgConnection, user: Uuid, token_hash: Vec<u8>) -> Result<Self> {
-        let (organization, verified, enrolled, is_admin): (Option<Uuid>, bool, bool, bool) = sqlx::query_as(
-            "select s.active_organization, s.mfa_verified_at is not null, c.totp_confirmed_at is not null,
-                    exists (select 1 from membership m where m.user_id = $2 and m.is_active and m.role = 'admin')
+        let (organization, verified, enrolled, is_admin, is_developer): (Option<Uuid>, bool, bool, bool, bool) =
+            sqlx::query_as(
+                "select s.active_organization, s.mfa_verified_at is not null, c.totp_confirmed_at is not null,
+                    exists (select 1 from membership m where m.user_id = $2 and m.is_active and m.role = 'admin'),
+                    is_developer($2)
              from session s join user_credential c on c.user_id = s.user_id
              where s.token_hash = $1",
-        )
-        .bind(&token_hash)
-        .bind(user)
-        .fetch_optional(conn)
-        .await?
-        .ok_or(ApiError::Unauthenticated)?;
-        let second_factor = SecondFactor::pending(is_admin, enrolled, verified);
-        Ok(Self { user, token_hash, second_factor, organization })
+            )
+            .bind(&token_hash)
+            .bind(user)
+            .fetch_optional(conn)
+            .await?
+            .ok_or(ApiError::Unauthenticated)?;
+        let second_factor = SecondFactor::pending(is_admin || is_developer, enrolled, verified);
+        Ok(Self { user, token_hash, second_factor, organization, is_developer })
     }
 }
 
@@ -137,7 +140,8 @@ impl FromRequestParts<App> for Member {
         let organization = session.organization.ok_or(ApiError::NoOrganization)?;
         let mut tx = db::begin(&app.pool, session.user, Some(organization)).await?;
         let (membership, role): (Uuid, String) = sqlx::query_as(
-            "select id, role::text from membership where organization_id = $1 and user_id = $2 and is_active",
+            "select id, role::text from membership
+             where organization_id = $1 and user_id = $2 and is_active and is_organization_open($1)",
         )
         .bind(organization)
         .bind(session.user)

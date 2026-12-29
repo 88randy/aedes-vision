@@ -5,7 +5,7 @@ use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use serde::Serialize;
 
 use crate::words::{ChooseLanguage, t};
-use crate::{State, api, organization::CreateOrganization, parts::Sending, qr::Qr};
+use crate::{State, api, parts::Sending, qr::Qr, shell::leave};
 
 /// Every form here answers with who the person is now.
 fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
@@ -123,8 +123,8 @@ pub fn SecondStep(
 pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
     let form = Sending::new(state);
     let none = me.organizations.is_empty();
-    let can_create = me.can_create_organizations;
-    let creating = RwSignal::new(false);
+    let paused = me.suspended_organizations.join(", ");
+    let is_paused = none && !paused.is_empty();
     let rows = me
         .organizations
         .into_iter()
@@ -141,17 +141,14 @@ pub fn ChooseOrganization(state: RwSignal<State>, me: Me) -> impl IntoView {
         .collect_view();
     view! {
         <Entry>
-            <h1>{if none { t!("Todavía no tienes una organización") } else { t!("¿En cuál organización vas a trabajar?") }}</h1>
-            <Show when=move || none && !can_create>
+            <h1>{if is_paused { t!("En pausa") } else if none { t!("Todavía no tienes una organización") } else { t!("¿En cuál organización vas a trabajar?") }}</h1>
+            {is_paused.then(|| view! { <p>{t!("Por ahora nadie puede entrar a {paused}. Todo sigue guardado.")}</p> })}
+            <Show when=move || none && !is_paused>
                 <p>{t!("Pide acceso a quien administra la tuya.")}</p>
             </Show>
             <ul class="rows">{rows}</ul>
             <p class="message" role="alert">{form.message}</p>
-            {can_create
-                .then(|| view! { <button class="secondary" on:click=move |_| creating.set(true)>{t!("Crear organización")}</button> })}
-            <Show when=move || creating.get()>
-                <CreateOrganization state close=Callback::new(move |()| creating.set(false)) />
-            </Show>
+            {none.then(|| view! { <button class="secondary" on:click=move |_| leave(state)>{t!("Salir")}</button> })}
         </Entry>
     }
 }

@@ -1,8 +1,15 @@
 // The same application for another country: its time, its money, its units and its logo.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { openAccount, api, enterAsAdmin, open, shot } from "./browser";
-import { startServer } from "./server";
+import {
+  openAccount,
+  api,
+  enterAsAdmin,
+  open,
+  setUpSecondFactor,
+  shot,
+} from "./browser";
+import { PASSWORD, startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 let browser: Browser;
@@ -104,19 +111,32 @@ test("each organization works with what its country uses", async () => {
   await page.getByText("84.500").first().waitFor();
   await shot(page, "region-colombia");
 
-  // Who operates the server adds another organization, with other units.
-  await openAccount(page);
-  await page.getByRole("button", { name: "Cambiar organización" }).click();
-  await page.getByRole("button", { name: "Crear organización" }).click();
-  await panel.getByLabel("Nombre").fill("Condado Sur");
-  await panel.getByLabel("País").selectOption({ label: "Estados Unidos" });
-  expect(await panel.getByLabel("Medidas").inputValue()).toBe("imperial");
-  expect(await panel.getByLabel("Zona horaria").inputValue()).toBe(
+  // Another organization is born with other units, and its first admin arrives by invitation.
+  await server.createDeveloper("dev@example.test");
+  const { page: dev, problems: ofDev } = await open(browser, server.url);
+  await enterAsAdmin(dev, "dev@example.test");
+  await dev.getByRole("button", { name: "Crear empresa" }).click();
+  const form = dev.getByRole("dialog");
+  await form.getByLabel("Nombre", { exact: true }).fill("Condado Sur");
+  await form.getByLabel("País").selectOption({ label: "Estados Unidos" });
+  expect(await form.getByLabel("Medidas").inputValue()).toBe("imperial");
+  expect(await form.getByLabel("Zona horaria").inputValue()).toBe(
     "America/New_York",
   );
-  expect(await panel.getByLabel("Idioma").inputValue()).toBe("en");
-  await shot(page, "region-create");
-  await panel.getByRole("button", { name: "Crear organización" }).click();
+  expect(await form.getByLabel("Idioma").inputValue()).toBe("en");
+  await form.getByLabel("Nombre de la persona").fill("Kim");
+  await form.getByLabel("Correo").fill("kim@example.test");
+  await shot(dev, "region-create");
+  await form.getByRole("button", { name: "Crear empresa" }).click();
+  const token = (await form.locator(".secret").innerText()).split("#")[1];
+  expect(ofDev).toEqual([]);
+  await dev.close();
+  await openAccount(page);
+  await page.getByRole("button", { name: "Salir" }).click();
+  await page.getByRole("button", { name: "Entrar" }).waitFor();
+  await api(page, "/links/accept", { token, password: PASSWORD });
+  await page.reload();
+  await setUpSecondFactor(page);
   await page.locator(".bar").getByText("Condado Sur").waitFor();
   // And speaks its language.
   await page.getByRole("link", { name: "Organization", exact: true }).click();

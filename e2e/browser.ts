@@ -72,6 +72,10 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
 /** Signs in and sets up the second factor of a new admin. */
 export async function enterAsAdmin(page: Page, email: string) {
   await signIn(page, email);
+  await setUpSecondFactor(page);
+}
+
+export async function setUpSecondFactor(page: Page) {
   await page.getByRole("img", { name: "Código para tu app" }).waitFor();
   const secret = await page.locator(".secret").innerText();
   await page

@@ -90,6 +90,11 @@ export async function startServer(settings: Record<string, string> = {}) {
           .text();
       return id.trim();
     },
+    /** Someone of the development team, who belongs to no organization. */
+    async createDeveloper(email: string) {
+      const input = new Response(PASSWORD);
+      await $`${binary} create-developer ${email} Dani < ${input}`.env(env);
+    },
     /** No one can reach the server until it resumes. */
     async pause() {
       child.kill();

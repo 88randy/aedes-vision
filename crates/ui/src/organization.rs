@@ -14,7 +14,7 @@ use crate::words::{languages, t};
 use crate::{
     State, api,
     feedback::tell,
-    parts::{Form, Panel, Remote, Sending, Shape, TextField, remote, work},
+    parts::{Form, Remote, Sending, Shape, TextField, remote, work},
     region::{self, zone_name},
 };
 
@@ -39,7 +39,7 @@ pub fn Logo() -> impl IntoView {
 
 /// What a form has while it is being filled in.
 #[derive(Clone, Copy)]
-struct Fields {
+pub struct Fields {
     name: RwSignal<String>,
     region: RwSignal<Region>,
 }
@@ -49,7 +49,18 @@ impl Fields {
         Self { name: RwSignal::new(name), region: RwSignal::new(region) }
     }
 
-    fn read(self) -> OrganizationChange {
+    /// It starts with what this device says about where it is.
+    pub fn of_this_device() -> Self {
+        let device = time_zone(&region::device_zone()).to_owned();
+        let country = aedes_domain::region::COUNTRIES.iter().find(|country| zones_of(country.code).contains(&device));
+        let fields = Self::new(String::new(), Region::default());
+        if let Some(country) = country {
+            fields.move_to(country.code);
+        }
+        fields
+    }
+
+    pub fn read(self) -> OrganizationChange {
         OrganizationChange { name: self.name.get_untracked(), region: self.region.get_untracked() }
     }
 
@@ -136,7 +147,12 @@ pub fn ZoneOptions(
 }
 
 #[component]
-fn RegionFields(fields: Fields) -> impl IntoView {
+pub fn RegionFields(
+    fields: Fields,
+    /// What the country already decides stays folded.
+    #[prop(optional)]
+    is_brief: bool,
+) -> impl IntoView {
     let Fields { name, region: chosen } = fields;
     let read = move |what: fn(&Region) -> String| Signal::derive(move || chosen.with(what));
     let set = move |change: fn(&mut Region, String)| Callback::new(move |value| chosen.update(|r| change(r, value)));
@@ -144,15 +160,7 @@ fn RegionFields(fields: Fields) -> impl IntoView {
     let starts = [("0", t!("Domingo")), ("1", t!("Lunes"))];
     let named = |options: [(&str, &str); 2]| options.map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
     let country = read(|r| r.country.clone());
-    view! {
-        <TextField label=t!("Nombre") value=name />
-        <Choice
-            id="country"
-            label=t!("País")
-            options=region::countries()
-            value=country
-            change=Callback::new(move |code: String| fields.move_to(&code))
-        />
+    let rest = view! {
         <div class="field">
             <label for="zone">{t!("Zona horaria")}</label>
             <select id="zone" on:change=move |e| chosen.update(|r| r.time_zone = event_target_value(&e))>
@@ -187,6 +195,22 @@ fn RegionFields(fields: Fields) -> impl IntoView {
             value=read(|r| r.week_start.number().to_string())
             change=set(|r, value| r.week_start = if value == "1" { WeekStart::Monday } else { WeekStart::Sunday })
         />
+    };
+    view! {
+        <TextField label=t!("Nombre") value=name />
+        <Choice
+            id="country"
+            label=t!("País")
+            options=region::countries()
+            value=country
+            change=Callback::new(move |code: String| fields.move_to(&code))
+        />
+        {if is_brief {
+            view! { <details class="more"><summary>{t!("Hora, idioma y medidas")}</summary><div class="stack">{rest}</div></details> }
+                .into_any()
+        } else {
+            rest.into_any()
+        }}
     }
 }
 
@@ -277,32 +301,6 @@ fn ChangeLogo(has_logo: bool) -> impl IntoView {
                 <p class="message" role="alert">{sending.message}</p>
             </Show>
         </section>
-    }
-}
-
-/// For who operates the server. It starts with what this device says about where it is.
-#[component]
-pub fn CreateOrganization(state: RwSignal<State>, close: Callback<()>) -> impl IntoView {
-    let sending = Sending::new(state);
-    let device = time_zone(&region::device_zone()).to_owned();
-    let country = aedes_domain::region::COUNTRIES.iter().find(|country| zones_of(country.code).contains(&device));
-    let fields = Fields::new(String::new(), Region::default());
-    if let Some(country) = country {
-        fields.move_to(country.code);
-    }
-    let submit = move || {
-        let body = fields.read();
-        sending.run(async move { api::post::<Me>("/api/organizations", &body).await }, move |me| {
-            state.set(State::In(me));
-            tell(t!("Organización creada"));
-        });
-    };
-    view! {
-        <Panel title=t!("Crear organización") close>
-            <Form sending action=t!("Crear organización") submit>
-                <RegionFields fields />
-            </Form>
-        </Panel>
     }
 }
 

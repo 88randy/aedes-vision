@@ -29,7 +29,8 @@ pub async fn reset_password(pool: &PgPool, email: &str, password: &str) -> Resul
     let user = user.ok_or(ApiError::Internal("there is no account with that email"))?;
     db::identify(&mut tx, user, None).await?;
     sqlx::query(
-        "update user_credential set password_hash = $2, totp_secret = null, totp_confirmed_at = null where user_id = $1",
+        "update user_credential set password_hash = $2, totp_secret = null, totp_confirmed_at = null,
+                                    totp_last_step = 0 where user_id = $1",
     )
     .bind(user)
     .bind(hash)
@@ -44,11 +45,11 @@ pub async fn reset_password(pool: &PgPool, email: &str, password: &str) -> Resul
     Ok(())
 }
 
-/// Lets a person create organizations from the screen, or stops it.
-pub async fn set_operator(pool: &PgPool, email: &str, is_operator: bool) -> Result<()> {
+/// Puts an account in the development team, or takes it out.
+pub async fn set_developer(pool: &PgPool, email: &str, is_developer: bool) -> Result<()> {
     let changed = sqlx::query("update app_user set can_create_organizations = $2 where email = lower(trim($1))")
         .bind(email)
-        .bind(is_operator)
+        .bind(is_developer)
         .execute(pool)
         .await?;
     if changed.rows_affected() == 1 { Ok(()) } else { Err(ApiError::Internal("there is no account with that email")) }
@@ -61,7 +62,31 @@ async fn new_password(password: &str) -> Result<String> {
     secrets::hash_password(password.to_owned()).await
 }
 
-/// Creates an organization with its first admin and returns the organization id.
+/// The first person of the server. The rest is done from the screen.
+pub async fn create_developer(pool: &PgPool, email: &str, name: &str, password: &str) -> Result<()> {
+    let hash = new_password(password).await?;
+    let user = Uuid::now_v7();
+    let mut tx = pool.begin().await?;
+    db::identify(&mut tx, user, None).await?;
+    sqlx::query(
+        "insert into app_user (id, email, display_name, can_create_organizations) values ($1, lower(trim($2)), $3, true)",
+    )
+    .bind(user)
+    .bind(email)
+    .bind(name.trim())
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("insert into user_credential (user_id, password_hash) values ($1, $2)")
+        .bind(user)
+        .bind(hash)
+        .execute(&mut *tx)
+        .await?;
+    db::audit(&mut tx, None, user, "developer_joined").await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Creates an organization with its first admin and returns the organization id. For trying the application out.
 pub async fn create_admin(pool: &PgPool, organization: &str, email: &str, name: &str, password: &str) -> Result<Uuid> {
     let hash = new_password(password).await?;
     let (organization_id, user_id) = (Uuid::now_v7(), Uuid::now_v7());
@@ -72,16 +97,12 @@ pub async fn create_admin(pool: &PgPool, organization: &str, email: &str, name: 
         .bind(organization.trim())
         .execute(&mut *tx)
         .await?;
-    // The first person of the server operates it. For anyone else there is a command.
-    sqlx::query(
-        "insert into app_user (id, email, display_name, can_create_organizations)
-         values ($1, lower(trim($2)), $3, not exists (select 1 from app_user))",
-    )
-    .bind(user_id)
-    .bind(email)
-    .bind(name.trim())
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("insert into app_user (id, email, display_name) values ($1, lower(trim($2)), $3)")
+        .bind(user_id)
+        .bind(email)
+        .bind(name.trim())
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("insert into user_credential (user_id, password_hash) values ($1, $2)")
         .bind(user_id)
         .bind(hash)

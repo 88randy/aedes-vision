@@ -47,18 +47,18 @@ base64 -w0 aedes-vision.jks   # ANDROID_KEYSTORE_BASE64
 
 **5. Publish and deploy** as described below. The image has to be readable from the machine: make the package public, or run `docker login ghcr.io` there.
 
-**6. First organization.** On the machine:
+**6. Development team.** Its first person is created on the machine:
 
 ```sh
 cd ~/aedes-vision
-docker compose run --rm -T owner create-admin "Organization" ana@example.org "Ana" < password.txt && rm password.txt
+docker compose run --rm -T owner create-developer dani@example.org "Dani" < password.txt && rm password.txt
 ```
 
-That first account can add the other organizations from the web, in **Cambiar organización**. It becomes the admin of each one and invites the rest from there. To give or take that permission:
+The rest is done on the web. That account opens the development panel, which creates each company and gives a link for its first admin. In **Equipo** it adds other people of the team. If nobody of the team can enter:
 
 ```sh
-docker compose run --rm -T owner allow-organizations ana@example.org
-docker compose run --rm -T owner deny-organizations ana@example.org
+docker compose run --rm -T owner allow-developer dani@example.org
+docker compose run --rm -T owner deny-developer dani@example.org
 ```
 
 ## New version
@@ -104,13 +104,14 @@ To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DA
 
 ## When something happens
 
-| Situation                                                          | What to do                                                                                                      |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Someone forgot their password                                      | An admin creates a new link in Organización, Personas                                                           |
-| That person belongs to several organizations, or is the only admin | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`                                |
-| A phone was lost                                                   | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                                            |
-| The site does not answer                                           | `docker compose ps` and `docker compose logs server`. `/health` also checks the database                        |
-| Everyone is told to wait before signing in                         | The server sees all visitors with one address. Remove the AAAA record of the domain, or fix IPv6 on the machine |
-| Logs                                                               | `docker compose logs`, up to 100 MB for each service, without passwords or codes                                |
+| Situation                                                                | What to do                                                                                                      |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Someone forgot their password                                            | An admin creates a new link in Organización, Personas                                                           |
+| That person is the only admin                                            | The development team, in its panel, opens the company and creates the link                                      |
+| That person belongs to several organizations, or to the development team | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`                                |
+| A phone was lost                                                         | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                                            |
+| The site does not answer                                                 | `docker compose ps` and `docker compose logs server`. `/health` also checks the database                        |
+| Everyone is told to wait before signing in                               | The server sees all visitors with one address. Remove the AAAA record of the domain, or fix IPv6 on the machine |
+| Logs                                                                     | `docker compose logs`, up to 100 MB for each service, without passwords or codes                                |
 
 Routes are deleted after the days that each organization chooses in Ajustes, 90 at first. Copies of the database keep them until those copies expire.
