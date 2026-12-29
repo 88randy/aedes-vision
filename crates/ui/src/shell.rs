@@ -65,7 +65,6 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
             <header class="bar">
                 <div>
                     <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
-                    <Brand wide=true />
                     <strong class="brand"><Logo />{name}</strong>
                     <Palette />
                     <Sections />
@@ -125,6 +124,8 @@ pub fn Account(
             {(several && !is_away)
                 .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
             <button on:click=move |_| leave(state)><Icon path=LEAVE />{t!("Salir")}</button>
+            // The development panel already has it at the top.
+            {(!is_away).then(|| view! { <Brand wide=true /> })}
         </div>
     }
 }

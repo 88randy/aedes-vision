@@ -337,6 +337,24 @@ button {
   height: 13px;
 }
 
+.bar .account-menu .product {
+  justify-content: start;
+  margin-top: 4px;
+  padding: 12px 12px 6px;
+  border-top: 1px solid var(--edge);
+}
+
+.bar .account-menu .product svg {
+  width: 16px;
+  height: 18px;
+}
+
+.bar .account-menu .product svg + svg {
+  display: block;
+  width: 76px;
+  height: 10px;
+}
+
 /* In a narrow bar the symbol is enough. */
 .bar .product svg {
   width: 24px;
