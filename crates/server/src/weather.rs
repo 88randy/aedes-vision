@@ -7,7 +7,7 @@ use std::{
 
 use aedes_domain::{
     access::Role,
-    weather::{CORNERS, Conditions, Released, Spot, Trap, WeatherReport, WeekFacts, corners, whole_week},
+    weather::{CORNERS, Conditions, Released, Spot, Trap, WeatherReport, WeekFacts, corners, region, whole_week},
     week,
     wolbachia::Tested,
 };
@@ -189,7 +189,9 @@ async fn update_center(
         .await
         .map_err(text)?;
     let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *tx).await.map_err(text)?;
-    let needed = needed(&mut tx, center).await.map_err(text)?;
+    let mut needed = needed(&mut tx, center).await.map_err(text)?;
+    // The map shows more than the squares with points.
+    needed.append(&mut region(&needed).1);
     let known: HashMap<(i16, i16), OffsetDateTime> = sqlx::query_as::<_, (i16, i16, OffsetDateTime)>(
         "select latitude, longitude, max(brought_at) from weather_day where center_id = $1 group by 1, 2",
     )
@@ -331,22 +333,30 @@ async fn report(
     member.require_center(&mut tx, center_id).await?;
     let last = week::start(on);
     let first = last - Duration::weeks(WEEKS - 1);
-    let has_points = !needed(&mut tx, center_id).await?.is_empty();
+    let near = needed(&mut tx, center_id).await?;
+    let (near_latitudes, near_longitudes): (Vec<i16>, Vec<i16>) = near.iter().copied().unzip();
     let rows: Vec<DayRow> = sqlx::query_as(
         "select latitude, longitude, day, temperature, lowest, highest, rain_mm, wind_kmh, wind_from, is_forecast
          from weather_day where center_id = $1 and day between $2 and $3 + 6
+           and (day >= $3 or (latitude, longitude) in (select * from unnest($4::smallint[], $5::smallint[])))
          order by day, latitude, longitude",
     )
     .bind(center_id)
     .bind(first)
     .bind(last)
+    .bind(near_latitudes)
+    .bind(near_longitudes)
     .fetch_all(&mut *tx)
     .await?;
+    let is_near = |row: &DayRow| near.contains(&(row.latitude, row.longitude));
     let days: Vec<(Date, Conditions)> = rows
+        .iter()
+        .filter(|row| is_near(row))
+        .collect::<Vec<_>>()
         .chunk_by(|a, b| a.day == b.day)
         .filter(|day| day.iter().all(|row| !row.is_forecast))
         .filter_map(|day| {
-            let places: Vec<_> = day.iter().map(DayRow::conditions).collect();
+            let places: Vec<_> = day.iter().map(|row| row.conditions()).collect();
             Some((day[0].day, Conditions::across(&places)?))
         })
         .collect();
@@ -358,6 +368,7 @@ async fn report(
             longitude: f64::from(row.longitude) / CORNERS,
             on: row.day,
             is_forecast: row.is_forecast,
+            is_near: is_near(row),
             conditions: row.conditions(),
         })
         .collect();
@@ -379,7 +390,15 @@ async fn report(
         })
         .collect();
     let releases = releases.into_iter().filter(|(day, _)| *day >= last).collect();
-    Ok(Json(WeatherReport { is_on: app.weather.is_some(), has_points, spots, traps, releases, weeks }))
+    Ok(Json(WeatherReport {
+        step: region(&near).0,
+        is_on: app.weather.is_some(),
+        has_points: !near.is_empty(),
+        spots,
+        traps,
+        releases,
+        weeks,
+    }))
 }
 
 async fn traps(conn: &mut PgConnection, center: Uuid, start: Date) -> Result<Vec<Trap>> {

@@ -1,13 +1,15 @@
 //! The weather of a week over the map, and whether eggs and releases changed with it.
 
+use std::{collections::BTreeMap, time::Duration as Wait};
+
 use aedes_domain::{
     weather::{
-        Comparison, Conditions, Factor, MAX_LAG, MIN_WEEKS, Outcome, Relation, Released, Trap, WeatherReport, compare,
-        pairs,
+        CORNERS, Comparison, Conditions, Factor, MAX_LAG, MIN_WEEKS, Outcome, Relation, Released, Trap, WeatherReport,
+        compare, pairs,
     },
     week,
 };
-use leptos::prelude::*;
+use leptos::{leptos_dom::helpers::IntervalHandle, prelude::*};
 use serde::Serialize;
 use time::{Date, Duration};
 
@@ -18,6 +20,8 @@ use crate::{
     visits::NextStep,
 };
 
+/// How long each day stays while the week is playing.
+const DAY_TURN: Wait = Wait::from_millis(1600);
 const CHART_WEEKS: usize = 12;
 
 struct Words {
@@ -25,18 +29,44 @@ struct Words {
     unit: &'static str,
     /// `Con más calor`
     more: &'static str,
-    /// The map changes its colors only when the difference is larger than this.
-    least_span: f64,
     layer: &'static str,
+    /// The same colors for the same values in any week, so weeks and centers can be compared.
+    stops: &'static [(f64, &'static str)],
 }
+
+const HEAT: &[(f64, &str)] = &[
+    (-5.0, "#6a4fd0"),
+    (0.0, "#4f6fe8"),
+    (5.0, "#3f98f0"),
+    (10.0, "#35bfd8"),
+    (15.0, "#45c99a"),
+    (20.0, "#a9d64f"),
+    (25.0, "#ffd43a"),
+    (30.0, "#ff9a2b"),
+    (35.0, "#f2502e"),
+    (40.0, "#a8163f"),
+];
+/// Where it did not rain, the map is seen as it is.
+const RAIN: &[(f64, &str)] = &[
+    (0.0, "#8fd0ff00"),
+    (1.0, "#8fd0ff99"),
+    (5.0, "#4ba8ff"),
+    (15.0, "#1f6bff"),
+    (30.0, "#5a3df0"),
+    (60.0, "#b63ad8"),
+    (100.0, "#ff4f9a"),
+];
+/// The lines of the wind are white, so there are no light colors.
+const WIND: &[(f64, &str)] =
+    &[(0.0, "#5fa8bd"), (10.0, "#3d92bf"), (20.0, "#3a6fd0"), (35.0, "#6a4fd6"), (50.0, "#a83cc4"), (75.0, "#d8347a")];
 
 fn words(factor: Factor) -> Words {
     match factor {
         Factor::Temperature => {
-            Words { name: "Temperatura", unit: " °C", more: "calor", least_span: 4.0, layer: "temperature" }
+            Words { name: "Temperatura", unit: " °C", more: "calor", layer: "temperature", stops: HEAT }
         }
-        Factor::Rain => Words { name: "Lluvia", unit: " mm", more: "lluvia", least_span: 10.0, layer: "rain" },
-        Factor::Wind => Words { name: "Viento", unit: " km/h", more: "viento", least_span: 10.0, layer: "wind" },
+        Factor::Rain => Words { name: "Lluvia", unit: " mm", more: "lluvia", layer: "rain", stops: RAIN },
+        Factor::Wind => Words { name: "Viento", unit: " km/h", more: "viento", layer: "wind", stops: WIND },
     }
 }
 
@@ -145,7 +175,6 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
         .map(|which| {
             view! {
                 <button
-                    class="chip"
                     aria-pressed=move || (factor.get() == which).to_string()
                     on:click=move |_| factor.set(which)
                 >
@@ -154,12 +183,22 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
             }
         })
         .collect_view();
-    let scene = Memo::new(move |_| report.with_value(|r| scene(r, factor.get(), chosen.get())));
-    let json = move || scene.with(|s| serde_json::to_string(s).unwrap_or_else(|_| "{}".to_owned()));
-    let period = move || match chosen.get() {
-        None => "toda la semana".to_owned(),
-        Some(on) => dates::day(on),
-    };
+    // The days that are known, after the whole week.
+    let frames = StoredValue::new(
+        std::iter::once(None)
+            .chain(
+                (0..7)
+                    .map(|n| first + Duration::days(n))
+                    .filter(|on| report.with_value(|r| r.day(*on).is_some()))
+                    .map(Some),
+            )
+            .collect::<Vec<_>>(),
+    );
+    let scene = Memo::new(move |_| {
+        let scene = report.with_value(|r| frames.with_value(|frames| scene(r, factor.get(), frames)));
+        serde_json::to_string(&scene).unwrap_or_else(|_| "{}".to_owned())
+    });
+    let shown = move || frames.with_value(|frames| frames.iter().position(|on| *on == chosen.get()).unwrap_or(0));
     let caption = move || match factor.get() {
         Factor::Temperature => "Temperatura media",
         Factor::Rain => "Lluvia total",
@@ -167,29 +206,119 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
     };
     let has_traps = report.with_value(|r| !r.traps.is_empty());
     view! {
-        <div class="sky" role="group" aria-label="Días">{days}</div>
         <figure class="weather-box">
-            <div class="chips" role="group" aria-label="Qué muestra el mapa">{layers}</div>
-            <weather-map prop:scene=json></weather-map>
-            <figcaption class="legend">
-                <span>{move || format!("{}, {}", caption(), period())}</span>
-                <span class="scale">
-                    {move || scene.with(|s| format!("{}{}", whole(s.low), words(factor.get()).unit))}
-                    <i class=move || format!("ramp {}", words(factor.get()).layer)></i>
-                    {move || scene.with(|s| format!("{}{}", whole(s.high), words(factor.get()).unit))}
-                </span>
-                {has_traps
-                    .then(|| {
-                        view! {
-                            <span><i class="alert"></i>"Con huevos"</span>
-                            <span><i></i>"Sin huevos"</span>
-                            <span><i class="unknown"></i>"Sin conteo"</span>
-                        }
-                    })}
-            </figcaption>
+            <weather-map prop:scene=move || scene.get() prop:shown=move || shown() as f64></weather-map>
+            <div class="segments glass" role="group" aria-label="Qué muestra el mapa">{layers}</div>
+            <Scale factor />
+            <Timeline report frames chosen caption=Signal::derive(caption) />
         </figure>
+        {has_traps
+            .then(|| {
+                view! {
+                    <p class="legend">
+                        <span><i class="alert"></i>"Con huevos"</span>
+                        <span><i></i>"Sin huevos"</span>
+                        <span><i class="unknown"></i>"Sin conteo"</span>
+                    </p>
+                }
+            })}
+        <div class="sky" role="group" aria-label="Días">{days}</div>
     }
     .into_any()
+}
+
+/// The colors and their values, from the highest to the lowest.
+#[component]
+fn Scale(factor: RwSignal<Factor>) -> impl IntoView {
+    move || {
+        let Words { stops, unit, .. } = words(factor.get());
+        let steps = (stops.len() - 1) as f64;
+        // Each color is as far from the next one, whatever their values.
+        let colors: Vec<_> = stops
+            .iter()
+            .enumerate()
+            .map(|(i, (_, color))| format!("{color} {:.1}%", i as f64 / steps * 100.0))
+            .collect();
+        let values = stops.iter().rev().map(|(value, _)| view! { <li>{whole(*value)}</li> }).collect_view();
+        view! {
+            <div class="scale glass">
+                <span>{unit.trim()}</span>
+                <i style:background=format!("linear-gradient(to top, {})", colors.join(", "))></i>
+                <ul>{values}</ul>
+            </div>
+        }
+    }
+}
+
+/// Goes through the days of the week, by hand or by itself.
+#[component]
+fn Timeline(
+    report: StoredValue<WeatherReport>,
+    frames: StoredValue<Vec<Option<Date>>>,
+    chosen: RwSignal<Option<Date>>,
+    caption: Signal<&'static str>,
+) -> impl IntoView {
+    let timer = StoredValue::new(None::<IntervalHandle>);
+    let is_playing = RwSignal::new(false);
+    let stop = move || {
+        if let Some(timer) = timer.try_update_value(Option::take).flatten() {
+            timer.clear();
+        }
+        is_playing.try_set(false);
+    };
+    on_cleanup(stop);
+    let last = frames.with_value(|f| f.len() - 1);
+    let position = move || frames.with_value(|f| f.iter().position(|on| *on == chosen.get()).unwrap_or(0));
+    let go = move |n: usize| chosen.set(frames.with_value(|f| f.get(n).copied().flatten()));
+    let next = move || match position() {
+        n if n < last => go(n + 1),
+        _ => stop(),
+    };
+    let play = move |_| {
+        if is_playing.get() {
+            return stop();
+        }
+        if position() == last {
+            go(1);
+        } else {
+            next();
+        }
+        is_playing.set(true);
+        timer.set_value(set_interval_with_handle(next, DAY_TURN).ok());
+    };
+    let day = move || match chosen.get() {
+        None => "toda la semana".to_owned(),
+        Some(on) => {
+            let is_forecast = report.with_value(|r| r.day(on).is_some_and(|(_, is_forecast)| is_forecast));
+            format!("{}{}", dates::day(on), if is_forecast { ", pronóstico" } else { "" })
+        }
+    };
+    view! {
+        <figcaption class="timeline glass">
+            <button
+                class="play"
+                aria-label=move || if is_playing.get() { "Pausar" } else { "Ver la semana día por día" }
+                on:click=play
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d=move || if is_playing.get() { "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" } else { "M8 4.5v15l12-7.5z" }></path>
+                </svg>
+            </button>
+            <span>{move || format!("{}, {}", caption.get(), day())}</span>
+            <input
+                type="range"
+                aria-label="Día en el mapa"
+                aria-valuetext=day
+                min="0"
+                max=last.to_string()
+                prop:value=move || position().to_string()
+                on:input=move |e| {
+                    stop();
+                    go(event_target_value(&e).parse().unwrap_or(0));
+                }
+            />
+        </figcaption>
+    }
 }
 
 /// Touching a day shows it in the map. Touching it again returns to the week.
@@ -246,16 +375,7 @@ fn Day(
     .into_any()
 }
 
-#[derive(Serialize, Clone, PartialEq)]
-struct Corner {
-    lat: f64,
-    lon: f64,
-    value: f64,
-    wind: f64,
-    from: f64,
-}
-
-#[derive(Serialize, Clone, PartialEq)]
+#[derive(Serialize)]
 struct Point {
     code: String,
     lat: f64,
@@ -263,24 +383,44 @@ struct Point {
     look: &'static str,
 }
 
+/// The weather in each corner, on a day or in the whole week.
+#[derive(Serialize)]
+struct Frame {
+    values: Vec<f64>,
+    wind: Vec<f64>,
+    from: Vec<f64>,
+}
+
 /// What the map paints.
-#[derive(Serialize, Clone, PartialEq)]
+#[derive(Serialize)]
 struct Scene {
     layer: &'static str,
-    low: f64,
-    high: f64,
     unit: &'static str,
-    corners: Vec<Corner>,
+    stops: &'static [(f64, &'static str)],
+    step: i16,
+    corners: Vec<(i32, i32)>,
+    frames: Vec<Frame>,
     points: Vec<Point>,
 }
 
-fn scene(report: &WeatherReport, factor: Factor, on: Option<Date>) -> Scene {
-    let corners: Vec<_> = report
-        .corners(on)
-        .into_iter()
-        .map(|(lat, lon, c)| Corner { lat, lon, value: factor.of(&c), wind: c.wind_kmh, from: c.wind_from })
+fn scene(report: &WeatherReport, factor: Factor, frames: &[Option<Date>]) -> Scene {
+    let place = |lat: f64, lon: f64| ((lat * CORNERS).round() as i32, (lon * CORNERS).round() as i32);
+    let mut corners = Vec::new();
+    let frames = frames
+        .iter()
+        .map(|on| {
+            let found: BTreeMap<_, _> =
+                report.corners(*on).into_iter().map(|(lat, lon, c)| (place(lat, lon), c)).collect();
+            // The week has every corner that some day has.
+            if corners.is_empty() {
+                corners = found.keys().copied().collect();
+            }
+            let week = |read: &dyn Fn(&Conditions) -> f64| {
+                corners.iter().map(|corner| found.get(corner).map_or(0.0, read)).collect()
+            };
+            Frame { values: week(&|c| factor.of(c)), wind: week(&|c| c.wind_kmh), from: week(&|c| c.wind_from) }
+        })
         .collect();
-    let (low, high) = scale(corners.iter().map(|c| c.value), words(factor).least_span, factor == Factor::Temperature);
     let point = |trap: &Trap| Point {
         code: trap.code.clone(),
         lat: trap.latitude,
@@ -293,24 +433,13 @@ fn scene(report: &WeatherReport, factor: Factor, on: Option<Date>) -> Scene {
     };
     Scene {
         layer: words(factor).layer,
-        low,
-        high,
         unit: if factor == Factor::Temperature { "°" } else { "" },
+        stops: words(factor).stops,
+        step: report.step,
         corners,
+        frames,
         points: report.traps.iter().map(point).collect(),
     }
-}
-
-/// The values of the first and last color. Small differences stay small: a tenth of a degree is not another color.
-fn scale(values: impl Iterator<Item = f64> + Clone, least: f64, can_be_negative: bool) -> (f64, f64) {
-    let (low, high) = (values.clone().fold(f64::INFINITY, f64::min), values.fold(f64::NEG_INFINITY, f64::max));
-    if !low.is_finite() {
-        return (0.0, least);
-    }
-    let missing = (least - (high - low)).max(0.0) / 2.0;
-    let low = (low - missing).floor();
-    let low = if can_be_negative { low } else { low.max(0.0) };
-    (low, (high + missing).ceil().max(low + least))
 }
 
 #[component]
@@ -445,14 +574,6 @@ fn Compared(factor: Factor, outcome: Outcome, found: Option<Comparison>) -> impl
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn small_differences_keep_similar_colors() {
-        assert_eq!(scale([25.0, 25.2].into_iter(), 4.0, true), (23.0, 28.0));
-        assert_eq!(scale([20.0, 30.0].into_iter(), 4.0, true), (20.0, 30.0));
-        assert_eq!(scale([0.0, 1.0].into_iter(), 10.0, false), (0.0, 10.0));
-        assert_eq!(scale([].into_iter(), 10.0, false), (0.0, 10.0));
-    }
 
     #[test]
     fn wind_is_named_by_where_it_comes_from() {

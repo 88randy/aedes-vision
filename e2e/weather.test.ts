@@ -133,9 +133,29 @@ test("the weather arrives alone and is compared with the eggs", async () => {
   await page.getByText(/^Viento más fuerte del día, mar/).waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m12-wind");
+  const lines = () =>
+    page.locator("canvas.wind").evaluate((canvas: HTMLCanvasElement) => {
+      const pen = canvas.getContext("2d");
+      const { data } = pen?.getImageData(0, 0, canvas.width, canvas.height) ?? {
+        data: [],
+      };
+      return data.some((value) => value > 0);
+    });
+  expect(await lines()).toBe(true);
   await page.getByRole("button", { name: "Lluvia", exact: true }).click();
   await page.waitForTimeout(300);
   await shot(page, "m12-rain");
+  expect(await lines()).toBe(false);
+
+  // The week goes by itself until someone stops it.
+  const slider = page.getByRole("slider", { name: "Día en el mapa" });
+  await slider.fill("0");
+  await page.getByText("Lluvia total, toda la semana").waitFor();
+  await page.getByRole("button", { name: "Ver la semana día por día" }).click();
+  await page.getByText(/^Lluvia total, lun/).waitFor();
+  await page.getByRole("button", { name: "Pausar" }).click();
+  await slider.fill("7");
+  await page.getByText(/^Lluvia total, sáb/).waitFor();
   await page.getByRole("button", { name: "Liberaciones hechas" }).click();
   await page.getByText("Todavía no se puede comparar").waitFor();
 
