@@ -223,6 +223,7 @@ struct LoanRow {
     given_by: String,
     given_odometer: i32,
     given_note: Option<String>,
+    terms: String,
     returned_at: Option<OffsetDateTime>,
     returned_by: Option<String>,
     returned_odometer: Option<i32>,
@@ -244,6 +245,7 @@ impl LoanRow {
             given_by: self.given_by,
             given_odometer: self.given_odometer,
             given_note: self.given_note,
+            terms: self.terms,
             returned,
         }
     }
@@ -252,7 +254,7 @@ impl LoanRow {
 async fn read_loans(conn: &mut PgConnection, motorcycle: Option<Uuid>, folio: Option<i32>) -> Result<Vec<LoanRow>> {
     let rows = sqlx::query_as(
         "select l.folio, m.center_id, m.plate, m.name as motorcycle_name, who.name as person_name, l.given_at,
-                giver.name as given_by, l.given_odometer, l.given_note, l.returned_at, taker.name as returned_by,
+                giver.name as given_by, l.given_odometer, l.given_note, l.terms, l.returned_at, taker.name as returned_by,
                 l.returned_odometer, l.returned_note
          from motorcycle_loan l join motorcycle m on m.id = l.motorcycle_id join person who on who.id = l.membership_id
               join person giver on giver.id = l.given_by left join person taker on taker.id = l.returned_by
@@ -448,16 +450,16 @@ async fn lend(
     if !riders(&mut tx, &member, found.center_id).await?.iter().any(|(person, _)| *person == new.person_id) {
         return Err(ApiError::Invalid("unknown_person"));
     }
-    let folio: i32 = sqlx::query_scalar(
-        "update organization set next_loan = next_loan + 1 where organization_id = $1 returning next_loan - 1",
+    let (folio, terms): (i32, String) = sqlx::query_as(
+        "update organization set next_loan = next_loan + 1 where organization_id = $1 returning next_loan - 1, loan_terms",
     )
     .bind(member.organization)
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
         "insert into motorcycle_loan (id, organization_id, motorcycle_id, folio, membership_id, given_by, given_odometer,
-                                      given_note)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+                                      given_note, terms)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(Uuid::now_v7())
     .bind(member.organization)
@@ -467,6 +469,7 @@ async fn lend(
     .bind(member.membership)
     .bind(new.odometer)
     .bind(note)
+    .bind(terms)
     .execute(&mut *tx)
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_lent").await?;

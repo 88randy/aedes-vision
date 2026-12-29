@@ -75,6 +75,19 @@ async fn someone_signs_loads_fuel_and_returns_it(pool: PgPool) {
     let loan: Loan = boss.get(&format!("/api/motorcycle-loans/{folio}")).await.read();
     assert_eq!((loan.given_note.as_deref(), loan.returned.unwrap().odometer), (Some("Espejo roto"), 1220));
 
+    // Each organization writes what is signed, and a paper keeps the words it had.
+    let mut settings = boss.get("/api/settings").await.body;
+    assert_eq!(settings["loan_terms"], json!(loan.terms));
+    settings["loan_terms"] = json!(" ");
+    boss.put("/api/settings", settings.clone()).await.fails(WRONG, "invalid_settings");
+    settings["loan_terms"] = json!("  La cuido.\n\nLa devuelvo.  ");
+    boss.put("/api/settings", settings).await.read::<()>();
+    let again: i32 = boss.post(&lend, json!({ "person_id": person, "odometer": 1220, "note": "" })).await.read();
+    let next: Loan = boss.get(&format!("/api/motorcycle-loans/{again}")).await.read();
+    let old: Loan = boss.get(&format!("/api/motorcycle-loans/{folio}")).await.read();
+    assert_eq!((next.terms.as_str(), old.terms), ("La cuido.\n\nLa devuelvo.", loan.terms));
+    boss.post(&give_back, json!({ "odometer": 1220, "note": "" })).await.read::<()>();
+
     let seen = page(&mut boss, id).await;
     assert_eq!((seen.motorcycle.odometer, seen.motorcycle.rate, seen.motorcycle.holder), (1220, Some(40.0), None));
     assert_eq!(seen.fuel.iter().map(|f| f.trip).collect::<Vec<_>>(), [Some((200, 5000)), None]);

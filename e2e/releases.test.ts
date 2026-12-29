@@ -71,11 +71,13 @@ test("capsules are planned, released without signal and counted", async () => {
   await page.getByRole("button", { name: "Agregar lote" }).click();
   const panel = page.getByRole("dialog");
   await panel.getByLabel("Cuántas cápsulas").fill("5000");
+  await panel.getByLabel("Huevos por cápsula").fill("25");
   await panel.getByLabel("Cepa (opcional)").fill("wAlbB");
   await shot(page, "m8-new-lot");
   await panel.getByRole("button", { name: "Agregar lote" }).click();
   await page.getByText("M-000001").waitFor();
 
+  await page.getByRole("link", { name: "Liberaciones", exact: true }).click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByLabel("Elegir todos").check();
   await page.getByLabel("Persona").selectOption("Leo Paz");
@@ -138,17 +140,18 @@ test("capsules are planned, released without signal and counted", async () => {
   await panel.getByRole("button", { name: "Anular liberación" }).click();
   await page.getByText("Motivo: Se registró en otro punto").waitFor();
   expect(await released.first().innerText()).toMatch(/350\s+1 liberación/);
-  await page.getByRole("link", { name: "Lotes de cápsulas" }).click();
+  await page.getByRole("link", { name: "Inventario", exact: true }).click();
+  await page.getByRole("link", { name: "Cápsulas", exact: true }).click();
   await page
     .getByRole("row", { name: /M-000001/ })
     .getByText("4,650")
     .waitFor();
-  await page.getByRole("button", { name: "Agregar", exact: true }).click();
+  await page.getByRole("button", { name: "25", exact: true }).click();
   await panel.getByLabel("Huevos por cápsula").fill("30");
   await panel.getByRole("button", { name: "Guardar" }).click();
   await page.getByRole("button", { name: "30", exact: true }).waitFor();
   await shot(page, "m8-lots");
-  await page.getByRole("link", { name: "Semana", exact: true }).click();
+  await page.getByRole("link", { name: "Liberaciones", exact: true }).click();
   await released.first().getByText("10,500 huevos").waitFor();
   expect([...problems, ...field.problems]).toEqual([]);
 }, 90_000);

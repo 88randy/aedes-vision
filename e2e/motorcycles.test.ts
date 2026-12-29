@@ -30,6 +30,15 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await page.getByRole("link", { name: "Ir a Centros" }).waitFor();
   const { mobile, tap, ...field } = await team(browser, page, phone.url);
 
+  await page.goto("/ajustes");
+  await page
+    .getByLabel("Texto de la carta responsiva")
+    .fill(
+      "Recibo la moto en buen estado.\n\nLa cuido y la devuelvo cuando se me pida.",
+    );
+  await page.getByRole("button", { name: "Guardar ajustes" }).click();
+  await page.getByText("Ajustes guardados.").waitFor();
+  await shot(page, "m13-settings", { fullPage: true });
   await page.goto("/motos");
   await page.getByRole("button", { name: "Agregar moto" }).click();
   const panel = page.getByRole("dialog");
@@ -47,6 +56,7 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
     .fill("Espejo izquierdo rayado, con casco");
   await panel.getByRole("button", { name: "Entregar moto" }).click();
   await page.getByRole("heading", { name: "Carta responsiva" }).waitFor();
+  await page.getByText("Recibo la moto en buen estado.").waitFor();
   await shot(page, "m11-paper");
   await page.emulateMedia({ media: "print" });
   await shot(page, "m11-paper-print");

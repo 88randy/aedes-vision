@@ -43,8 +43,8 @@ A code is read with a scanner that types, with the camera of the device, or by h
 ### Releases
 
 - What is released are capsules with mosquito eggs, so every quantity counts capsules.
-- A **lot of capsules** (`M-000001`) says how many arrived, when they were made and, if wanted, the strain. Closing it needs a reason, which says what happened to the ones left.
-- How many eggs a capsule has is optional and can be added later. It also applies to what was already released from that lot. The week shows a total of eggs only when every release knows its own, and never an estimate.
+- A **lot of capsules** (`M-000001`) says how many arrived, how many eggs each one has, when they were made and, if wanted, the strain. It is written in Inventory, when they arrive. The eggs come mixed, not separated by sex. Closing it needs a reason, which says what happened to the ones left.
+- The eggs of a capsule change from lot to lot, and can be corrected later. The correction also applies to what was already released from that lot. The week shows a total of eggs only when every release knows its own, and never an estimate.
 - A supervisor **plans** releases like visits: points, person, date, weeks, and capsules for each point. A point has at most one plan per day.
 - On the phone, without signal, the person confirms how many and from which lot, or says why it was not possible: no access, weather, damaged capsules or an unsafe place. The planned quantity and the lot used last are already filled in. A plan of yesterday can still be made.
 - A release already happened, so one that leaves its lot below zero, or comes from a closed lot, is saved, and the lot says that it does not add up. A void needs a reason, returns the capsules to the lot and opens the plan again.
@@ -69,7 +69,7 @@ A code is read with a scanner that types, with the camera of the device, or by h
 ### Motorcycles
 
 - A **motorcycle** has a plate, a name, a center and, if wanted, every how many kilometers or days it needs maintenance. Retiring it needs a reason, and nobody can have it at that moment.
-- To hand it over, a supervisor picks the person and writes the odometer and its condition. That makes a **paper of responsibility** (`R-000001`) to print and sign. One person has it at a time, and returning it needs an odometer that is not lower.
+- To hand it over, a supervisor picks the person and writes the odometer and its condition. That makes a **paper of responsibility** (`R-000001`) to print and sign. Each organization writes its text in Ajustes, and a paper that was already made keeps the words it had. One person has it at a time, and returning it needs an odometer that is not lower.
 - **Services** are maintenance or repairs, with their cost. Only maintenance starts the count to the next one, which comes by distance or by date, whatever happens first. It is announced 300 km or 7 days before.
 - **Fuel** is written on the phone by who signed for the motorcycle, without signal nor workday, or by a supervisor on the web. What was loaded before returning it can still arrive later.
 - Kilometers per liter are only known from one full tank to the next, adding what was loaded between them. An odometer that goes back, or a trip outside of 15 to 60 km per liter, is saved, pointed out and left out of the average.

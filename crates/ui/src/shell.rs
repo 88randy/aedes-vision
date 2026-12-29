@@ -146,7 +146,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         "Liberaciones",
         "M12 9v10M12 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 11C9 7 5 6 3 8c0 3 4 5 9 4M12 11c3-4 7-5 9-3 0 3-4 5-9 4M9 21l3-4 3 4",
         PLANNERS,
-        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan"), ("/capsulas", "Lotes de cápsulas")],
+        &[("/liberaciones", "Semana"), ("/plan-liberaciones", "Plan")],
     ),
     (
         "Laboratorio",
@@ -160,6 +160,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         PLANNERS,
         &[
             ("/existencias", "Existencias"),
+            ("/capsulas", "Cápsulas"),
             ("/entregas", "Entregas"),
             ("/movimientos", "Movimientos"),
             ("/insumos", "Insumos"),
