@@ -79,9 +79,11 @@ New phones install the last version sent to everyone, from Organización, Teléf
 
 Optional. Without it, maps show the points and no streets. Extract the working area from a [Protomaps daily build](https://maps.protomaps.com/builds/), using the west, south, east and north limits:
 
+Only the builds of the last days are kept, so write the date of yesterday:
+
 ```sh
 docker run --rm -v "$PWD/files:/files" protomaps/go-pmtiles extract \
-  https://build.protomaps.com/20261201.pmtiles /files/new.pmtiles --bbox=-99.40,19.15,-98.90,19.60 --maxzoom=15
+  https://build.protomaps.com/YYYYMMDD.pmtiles /files/new.pmtiles --bbox=-99.40,19.15,-98.90,19.60 --maxzoom=15
 mv files/new.pmtiles files/map.pmtiles
 ```
 

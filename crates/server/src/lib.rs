@@ -9,6 +9,7 @@ mod board;
 mod centers;
 pub mod cleaning;
 pub mod db;
+pub mod demo;
 pub mod developer;
 mod devices;
 pub mod error;

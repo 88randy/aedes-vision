@@ -55,7 +55,7 @@ pub async fn set_developer(pool: &PgPool, email: &str, is_developer: bool) -> Re
     if changed.rows_affected() == 1 { Ok(()) } else { Err(ApiError::Internal("there is no account with that email")) }
 }
 
-async fn new_password(password: &str) -> Result<String> {
+pub(crate) async fn new_password(password: &str) -> Result<String> {
     if password.chars().count() < MIN_PASSWORD {
         return Err(ApiError::Internal("the password needs at least 12 characters"));
     }

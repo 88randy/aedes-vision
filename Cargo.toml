@@ -39,5 +39,9 @@ opt-level = 3
 [profile.dev.package.rqrr]
 opt-level = 3
 
+# The example data draws hundreds of photos.
+[profile.dev.package.image]
+opt-level = 3
+
 [profile.dev.package.blake2]
 opt-level = 3

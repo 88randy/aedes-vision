@@ -69,8 +69,14 @@ impl Photos {
         let (jpeg, width, height) =
             cleaned.await.map_err(|_| ApiError::Internal("photo"))?.map_err(ApiError::Invalid)?;
         let id = Uuid::now_v7();
-        self.store.put(&self.path(organization, id), PutPayload::from(jpeg)).await.map_err(unavailable)?;
+        self.put(organization, id, jpeg).await?;
         Ok(Photo { id, width, height })
+    }
+
+    /// Keeps a picture that is already clean.
+    pub(crate) async fn put(&self, organization: Uuid, id: Uuid, jpeg: Vec<u8>) -> Result<()> {
+        self.store.put(&self.path(organization, id), PutPayload::from(jpeg)).await.map_err(unavailable)?;
+        Ok(())
     }
 
     /// For a photo that no record points to.
