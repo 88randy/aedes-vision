@@ -337,6 +337,32 @@ button {
   height: 13px;
 }
 
+/* The organization goes first. The product signs at the foot of the menu, open or always in view. */
+.bar > div > .made {
+  display: none;
+}
+
+.bar nav .made {
+  margin-top: auto;
+  padding: 16px 12px 0;
+}
+
+.bar .made .product {
+  justify-content: start;
+  padding: 0;
+}
+
+.bar .made .product svg {
+  width: 16px;
+  height: 18px;
+}
+
+.bar .made .product svg + svg {
+  display: block;
+  width: 76px;
+  height: 10px;
+}
+
 /* In a narrow bar the symbol is enough. */
 .bar .product svg {
   width: 24px;
@@ -645,6 +671,16 @@ button.row:focus-visible {
     display: block;
   }
 
+  .bar > div > .made {
+    display: block;
+    padding: 10px 12px 2px;
+    border-top: 1px solid var(--edge);
+  }
+
+  .bar nav .made {
+    display: none;
+  }
+
   .brand {
     flex: none;
     min-height: 32px;
@@ -727,6 +763,10 @@ button.row:focus-visible {
   .account-menu:popover-open {
     inset: auto auto 72px 12px;
     width: 240px;
+  }
+
+  .bar:has(.made) .account-menu:popover-open {
+    bottom: 112px;
   }
 }
 

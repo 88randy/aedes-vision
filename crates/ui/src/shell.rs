@@ -65,11 +65,11 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
             <header class="bar">
                 <div>
                     <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
-                    <Brand wide=true />
                     <strong class="brand"><Logo />{name}</strong>
                     <Palette />
                     <Sections />
                     <Account state me role=role_name(shared.role) other />
+                    <div class="made"><Brand wide=true /></div>
                 </div>
             </header>
             <main class="page">
@@ -361,7 +361,7 @@ fn Sections() -> impl IntoView {
             }
         })
         .collect_view();
-    view! { <nav id="sections" popover="auto" aria-label=t!("Secciones") on:click=|_| close_menus()>{links}</nav> }
+    view! { <nav id="sections" popover="auto" aria-label=t!("Secciones") on:click=|_| close_menus()>{links}<div class="made"><Brand wide=true /></div></nav> }
 }
 
 /// A menu that opens over the page is done once something in it was chosen.
