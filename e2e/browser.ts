@@ -38,6 +38,23 @@ export async function open(
     ...options,
   });
   page.setDefaultTimeout(8_000);
+  page.on("framenavigated", (f) => console.log(`trace ${Date.now() % 100000} navigated ${f.url()}`));
+  page.on("dialog", (d) => console.log(`trace ${Date.now() % 100000} dialog ${d.type()}`));
+  page.on("console", (m) => {
+    if (m.text().startsWith("trace")) console.log(m.text());
+  });
+  await page.addInitScript(() => {
+    const say = (what: string) => console.log(`trace ${Date.now() % 100000} ${location.pathname} ${history.length} ${what}`);
+    for (const kind of ["popstate", "beforeunload", "pagehide", "pageshow", "click", "close", "cancel"])
+      addEventListener(kind, (e) => say(`${kind} ${(e.target as HTMLElement)?.textContent?.slice(0, 40) ?? ""} trusted ${e.isTrusted}`), true);
+    for (const name of ["pushState", "replaceState", "back", "go"] as const) {
+      const old = history[name] as (...a: unknown[]) => void;
+      (history as unknown as Record<string, unknown>)[name] = function (...a: unknown[]) {
+        say(`${name} ${a[2] ?? ""}`);
+        return old.apply(history, a);
+      };
+    }
+  });
   const problems: string[] = [];
   const report = (text: string) => {
     problems.push(text);

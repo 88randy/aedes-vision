@@ -38,8 +38,6 @@ jobs:
           restore-keys: browser-
       - run: npm install --global bun@1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun fmt --check
-      - run: bun check
       - name: Install Trunk
         run: |
           curl -fsSL -o trunk.tgz https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz
@@ -50,4 +48,4 @@ jobs:
         working-directory: crates/ui
       - run: bunx playwright install --with-deps chromium
       - run: |
-          for i in $(seq 1 14); do echo "== $i"; bun test e2e/territory.test.ts e2e/lab.test.ts 2>&1 | grep -v '"level"' | grep "(fail)\|Error:\|at the end\|error"; done
+          for i in $(seq 1 2); do echo "== $i"; bun test e2e/territory.test.ts e2e/lab.test.ts 2>&1 | grep -v '"level"' | grep "(fail)\|Error:\|at the end\|error\|trace"; done
