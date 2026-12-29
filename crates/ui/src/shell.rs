@@ -13,7 +13,7 @@ use crate::{
     centers::Centers,
     history::History,
     incidents::{IncidentDetail, Incidents},
-    inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage},
+    inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage, Warehouses},
     lab::Lab,
     labels::Labels,
     leave::watch_back,
@@ -107,6 +107,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/entregas") view=|| view! { <Only roles=PLANNERS><Carried /></Only> } />
                     <Route path=path!("/movimientos") view=|| view! { <Only roles=PLANNERS><Movements /></Only> } />
                     <Route path=path!("/insumos") view=|| view! { <Only roles=PLANNERS><Supplies /></Only> } />
+                    <Route path=path!("/almacenes") view=|| view! { <Only roles=PLANNERS><Warehouses /></Only> } />
                     <Route path=path!("/codigos") view=|| view! { <Only roles=PLANNERS><QrCodes /></Only> } />
                     <Route path=path!("/motos") view=|| view! { <Only roles=PLANNERS><Motorcycles /></Only> } />
                     <Route path=path!("/motos/:id") view=|| view! { <Only roles=PLANNERS><MotorcycleDetail /></Only> } />
@@ -171,6 +172,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
             ("/entregas", "Entregas"),
             ("/movimientos", "Movimientos"),
             ("/insumos", "Insumos"),
+            ("/almacenes", "Almacenes"),
             ("/codigos", "Códigos QR"),
         ],
     ),

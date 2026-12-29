@@ -53,7 +53,12 @@ pub fn Heading(sort: Sort, column: usize, text: &'static str, #[prop(optional)] 
 /// Movements under the day they happened. Newest first.
 /// With `shelf`, each one says what was left on the shelf of the center.
 #[component]
-pub fn MovementTable(movements: Vec<Movement>, shelf: bool, undo: Callback<Uuid>) -> impl IntoView {
+pub fn MovementTable(
+    movements: Vec<Movement>,
+    shelf: bool,
+    undo: Callback<Uuid>,
+    #[prop(default = "Queda en el centro")] place: &'static str,
+) -> impl IntoView {
     if movements.is_empty() {
         return view! { <p class="soft">"No hay movimientos."</p> }.into_any();
     }
@@ -70,7 +75,7 @@ pub fn MovementTable(movements: Vec<Movement>, shelf: bool, undo: Callback<Uuid>
         .into_iter()
         .map(|(day, list)| {
             let total = count(list.len(), "movimiento", "movimientos");
-            let rows = list.into_iter().map(|movement| view! { <MovementRow movement shelf undo /> }).collect_view();
+            let rows = list.into_iter().map(|movement| view! { <MovementRow movement shelf undo place /> }).collect_view();
             view! {
                 <tbody>
                     <tr class="day"><th scope="colgroup" colspan=columns>{dates::full(day)}<span class="soft">{total}</span></th></tr>
@@ -90,7 +95,7 @@ pub fn MovementTable(movements: Vec<Movement>, shelf: bool, undo: Callback<Uuid>
                         <th scope="col">"Insumo y lote"</th>
                         <th scope="col">"De y para"</th>
                         <th scope="col" class="figures">"Cantidad"</th>
-                        {shelf.then(|| view! { <th scope="col" class="figures">"Queda en el centro"</th> })}
+                        {shelf.then(|| view! { <th scope="col" class="figures">{place}</th> })}
                         <th scope="col"><span class="unseen">"Acciones"</span></th>
                     </tr>
                 </thead>
@@ -102,7 +107,7 @@ pub fn MovementTable(movements: Vec<Movement>, shelf: bool, undo: Callback<Uuid>
 }
 
 #[component]
-fn MovementRow(movement: Movement, shelf: bool, undo: Callback<Uuid>) -> impl IntoView {
+fn MovementRow(movement: Movement, shelf: bool, undo: Callback<Uuid>, place: &'static str) -> impl IntoView {
     let id = movement.id;
     let kind = movement.kind;
     let tone = match kind {
@@ -141,7 +146,7 @@ fn MovementRow(movement: Movement, shelf: bool, undo: Callback<Uuid>) -> impl In
             {shelf
                 .then(|| {
                     let balance = movement.shelf.map(|s| number(usize::try_from(s.balance).unwrap_or(0)));
-                    view! { <td data-label="Queda en el centro" class="figures"><strong>{balance}</strong></td> }
+                    view! { <td data-label=place class="figures"><strong>{balance}</strong></td> }
                 })}
             <td class="act">
                 {if movement.is_reversed {

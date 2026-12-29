@@ -1,11 +1,14 @@
 //! What opens when someone scans a box.
 
-use aedes_domain::inventory::{Action, Expiry, Item, LotDetail, Operation, Saved, expiry};
+use aedes_domain::inventory::{Action, Expiry, Holder, Item, LotDetail, Operation, Saved, expiry};
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
 
-use super::{Expires, amount, lot_name, moves::Undo, read_number, table::MovementTable, unit_name};
+use super::{
+    Expires, amount, load, lot_name, moves::Undo, read_number, table::MovementTable, unit_name,
+    warehouses::WarehouseChoice,
+};
 use crate::{
     api,
     feedback::tell,
@@ -45,7 +48,7 @@ pub fn LotPage() -> impl IntoView {
                         let detail = detail.clone();
                         view! {
                             {(here && !expired)
-                                .then(|| view! { {link("entrega", "Entregar")} {link("traslado", "Enviar a otro centro")} {link("uso", "Registrar uso")} })}
+                                .then(|| view! { {link("entrega", "Entregar")} {link("traslado", "Trasladar")} {link("uso", "Registrar uso")} })}
                             {here.then(|| view! { {link("perdida", "Registrar pérdida")} {link("conteo", "Corregir con conteo")} })}
                             {(!expired)
                                 .then(|| view! { <button class="button" on:click=move |_| adding.set(Some(detail.clone()))>"Agregar más"</button> })}
@@ -55,9 +58,12 @@ pub fn LotPage() -> impl IntoView {
                 let places = held
                     .into_iter()
                     .map(|place| {
-                        let (name, detail) = match place.holder.person_name {
-                            Some(person) => (person, format!("Lo lleva, de {}", place.holder.center_name)),
-                            None => (place.holder.center_name, "En el centro".to_owned()),
+                        let (name, detail) = match place.holder {
+                            Holder { person_name: Some(person), center_name, .. } => {
+                                (person, format!("Lo lleva, de {center_name}"))
+                            }
+                            Holder { warehouse_name: Some(warehouse), center_name, .. } => (warehouse, center_name),
+                            Holder { center_name, .. } => (center_name, "En el centro".to_owned()),
                         };
                         view! {
                             <li class="row">
@@ -102,11 +108,13 @@ fn AddMore(detail: LotDetail, done: Callback<()>, close: Callback<()>) -> impl I
     let work = work();
     let sending = Sending::new(work.state);
     let quantity = RwSignal::new(String::new());
+    let stock = load();
+    let warehouse = RwSignal::new(None::<Uuid>);
     let (id, lot_id) = (Uuid::now_v7(), detail.lot.id);
     let submit = move || {
         let Some(center_id) = work.center() else { return };
         let items = vec![Item { lot_id, quantity: read_number(quantity) }];
-        let body = Operation { id, center_id, action: Action::Add, items };
+        let body = Operation { id, center_id, warehouse_id: warehouse.get_untracked(), action: Action::Add, items };
         sending.run(async move { api::post::<Saved>("/api/inventory/operations", &body).await }, move |_| {
             done.run(());
             close.run(());
@@ -122,6 +130,7 @@ fn AddMore(detail: LotDetail, done: Callback<()>, close: Callback<()>) -> impl I
                 <p>{move || format!("Llegaron más cajas del mismo lote a {}. Si la caducidad es otra, registra una entrada nueva.", center())}</p>
                 <TextField label="Cantidad" value=quantity kind="number" />
                 <p class="hint">{format!("En {}.", unit_name(detail.lot.unit, true))}</p>
+                <WarehouseChoice stock chosen=warehouse label="¿Dónde se guarda?" />
             </Form>
         </Panel>
     }

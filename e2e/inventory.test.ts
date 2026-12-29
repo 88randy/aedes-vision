@@ -213,11 +213,41 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.goBack();
   await page.getByText("Lo lleva, de Centro Norte").waitFor();
   await shot(page, "i9-lot", { fullPage: true });
-  await page.getByRole("link", { name: "Enviar a otro centro" }).click();
+  await page.getByRole("link", { name: "Trasladar" }).click();
   await page.getByLabel("Cantidad de Larvicida L-000002").fill("5");
-  await page.getByLabel("¿A qué centro?").selectOption("Centro Sur");
-  await page.getByRole("button", { name: "Enviar: 1 lote" }).click();
+  await page.getByLabel("¿A dónde?").selectOption("Centro Sur");
+  await page.getByRole("button", { name: "Trasladar: 1 lote" }).click();
   await page.getByRole("cell", { name: "Centro Sur" }).first().waitFor();
+
+  // With a second warehouse, people say where things are.
+  await page.getByRole("link", { name: "Almacenes" }).click();
+  await page.getByRole("button", { name: "Agregar almacén" }).click();
+  const place = page.getByRole("dialog");
+  await place.getByLabel("Nombre").fill("Cuarto frío");
+  await place.getByRole("button", { name: "Agregar almacén" }).click();
+  await place.waitFor({ state: "detached" });
+  await shot(page, "i15-warehouses");
+  await page.getByRole("link", { name: "Existencias" }).click();
+  await page.getByRole("link", { name: "Registrar salida" }).click();
+  await page.getByText("Trasladar a otro almacén o centro").click();
+  await page
+    .getByLabel("¿De qué almacén sale?")
+    .selectOption({ label: "Principal" });
+  await page
+    .getByLabel("O elígelo de la lista")
+    .selectOption({ label: "Larvicida, L-000003 (100 piezas)" });
+  await page.getByLabel("Cantidad de Larvicida L-000003").fill("30");
+  await page.getByLabel("¿A dónde?").selectOption({ label: "Cuarto frío" });
+  await shot(page, "i16-transfer");
+  await page.getByRole("button", { name: "Trasladar: 1 lote" }).click();
+  await page.getByText("Centro Norte, Cuarto frío").first().waitFor();
+  await shot(page, "i17-transfer-voucher");
+  await page.getByRole("link", { name: "Existencias", exact: true }).click();
+  await page
+    .getByLabel("Almacén", { exact: true })
+    .selectOption({ label: "Cuarto frío" });
+  await page.getByRole("cell", { name: "30 piezas" }).waitFor();
+  await shot(page, "i18-one-warehouse");
 
   await page.getByRole("link", { name: "Códigos QR" }).click();
   await page.getByRole("button", { name: "Uno de cada lote" }).click();

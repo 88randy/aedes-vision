@@ -5,7 +5,8 @@ mod common;
 
 use aedes_domain::{
     access::Center,
-    inventory::{Carrier, Lot, LotDetail, Movement, MovementKind, Movements, Saved, Stock, Supply},
+    inventory::{Carrier, Lot, LotDetail, Movement, MovementKind, Movements, Saved, Stock, Supply, Warehouse},
+    signatures::Unsigned,
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, blocked, join};
@@ -217,8 +218,8 @@ async fn movements_are_found_by_date(pool: PgPool) {
 
     sqlx::query(
         "insert into stock_movement (id, organization_id, operation_id, folio, kind, lot_id, quantity, to_center_id,
-                                     created_by, happened_at)
-         select gen_random_uuid(), organization_id, gen_random_uuid(), 99, kind, lot_id, 1, to_center_id, created_by,
+                                     to_warehouse_id, created_by, happened_at)
+         select gen_random_uuid(), organization_id, gen_random_uuid(), 99, kind, lot_id, 1, to_center_id, to_warehouse_id, created_by,
                 '2027-02-01 18:00Z'
          from (select * from stock_movement where organization_id = $1 limit 1) m, generate_series(1, 1001)",
     )
@@ -340,4 +341,93 @@ async fn each_one_only_reaches_their_own_goods(pool: PgPool) {
     lab.post(OPERATIONS, operation(c1, json!({ "kind": "use" }), near.id, 1))
         .await
         .fails(StatusCode::FORBIDDEN, "forbidden");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_center_keeps_goods_in_several_warehouses(pool: PgPool) {
+    let Setup { mut chief, mut boss, c1, c2, rider, .. } = setup(&pool, "norte").await;
+    let mut south = setup(&pool, "sur").await;
+    const WAREHOUSES: &str = "/api/inventory/warehouses";
+    let stock_path = format!("/api/inventory/stock?center_id={c1}");
+    let bad = StatusCode::UNPROCESSABLE_ENTITY;
+    let bags = supply(&mut chief, "Bolsas", false).await;
+    // With one warehouse nobody has to say which, and nobody reads its name.
+    let lot = entry(&mut chief, c1, bags, 100, None).await;
+    let first = history(&mut chief, &lot.code).await;
+    assert_eq!(first.held[0].holder.warehouse_name, None);
+    let main = chief.get(&stock_path).await.read::<Stock>().warehouses[0].id;
+
+    let new = |center: Uuid, name: &str| json!({ "center_id": center, "name": name });
+    let cold: Warehouse = chief.post(WAREHOUSES, new(c1, " Cuarto frío ")).await.read();
+    assert_eq!(cold.name, "Cuarto frío");
+    chief.post(WAREHOUSES, new(c1, "CUARTO FRÍO")).await.fails(StatusCode::CONFLICT, "warehouse_taken");
+    chief.post(WAREHOUSES, new(c2, "Otro")).await.fails(StatusCode::NOT_FOUND, "not_found");
+    south.boss.post(WAREHOUSES, new(c1, "Otro")).await.fails(StatusCode::NOT_FOUND, "not_found");
+
+    let from = |warehouse: Option<Uuid>, action: Value, quantity: i32| {
+        let mut body = operation(c1, action, lot.id, quantity);
+        body["warehouse_id"] = json!(warehouse);
+        body
+    };
+    let to_cold = json!({ "kind": "transfer", "to_center_id": c1, "to_warehouse_id": cold.id });
+    chief.post(OPERATIONS, from(None, json!({ "kind": "use" }), 1)).await.fails(bad, "choose_warehouse");
+    chief.post(OPERATIONS, from(Some(cold.id), to_cold.clone(), 1)).await.fails(bad, "same_warehouse");
+    let theirs = south.chief.get(&format!("/api/inventory/stock?center_id={}", south.c1)).await.read::<Stock>();
+    let away = json!({ "kind": "transfer", "to_center_id": c1, "to_warehouse_id": theirs.warehouses[0].id });
+    chief.post(OPERATIONS, from(Some(main), away, 1)).await.fails(bad, "unknown_warehouse");
+    chief.post(OPERATIONS, from(Some(main), to_cold, 30)).await.read::<Saved>();
+    let hand = json!({ "kind": "hand_out", "person_id": rider });
+    // The center has enough, but this shelf does not.
+    chief.post(OPERATIONS, from(Some(cold.id), hand.clone(), 31)).await.fails(StatusCode::CONFLICT, "not_enough");
+    chief.post(OPERATIONS, from(Some(cold.id), hand, 10)).await.read::<Saved>();
+
+    let stock: Stock = chief.get(&stock_path).await.read();
+    let at = |id| stock.lots[0].at(Some(id));
+    assert_eq!((at(main), at(cold.id), stock.lots[0].here, stock.lots[0].carried), (70, 20, 90, 10));
+
+    let closing = |warehouse: Option<Uuid>| {
+        json!({ "id": Uuid::now_v7(), "center_id": c1, "person_id": rider, "warehouse_id": warehouse, "reason": null,
+            "lines": [{ "lot_id": lot.id, "returned": 4, "used": 6, "lost": 0 }] })
+    };
+    chief.post("/api/inventory/closings", closing(None)).await.fails(bad, "choose_warehouse");
+    chief.post("/api/inventory/closings", closing(Some(main))).await.read::<Saved>();
+
+    // Moving inside the center changes each shelf, not the center.
+    let year = time::OffsetDateTime::now_utc().year();
+    let mut ledger = async |warehouse: &str| {
+        let path = format!(
+            "/api/inventory/movements?center_id={c1}&from={year}-01-01&to={year}-12-31&kind=transfer{warehouse}"
+        );
+        let found: Movements = chief.get(&path).await.read();
+        let moved = found.movements[0].clone();
+        assert_eq!(moved.to.unwrap().name(), "C1, Cuarto frío");
+        moved.shelf.map(|s| (s.change, s.balance)).unwrap()
+    };
+    assert_eq!(ledger("").await, (0, 100));
+    assert_eq!(ledger(&format!("&warehouse_id={main}")).await, (-30, 70));
+    assert_eq!(ledger(&format!("&warehouse_id={}", cold.id)).await, (30, 30));
+
+    // Nobody else has to sign for it: only what Luis took and brought back waits.
+    let papers: Vec<Unsigned> = chief.get(&format!("/api/unsigned?center_id={c1}")).await.read();
+    assert!(papers.iter().all(|p| p.person_name.is_some()));
+    assert_eq!(papers.len(), 2);
+
+    // One with goods stays open, and so does the last one.
+    let change = |id: Uuid| format!("{WAREHOUSES}/{id}");
+    let closed = json!({ "name": "Frío", "is_active": false });
+    chief.put(&change(cold.id), closed.clone()).await.fails(StatusCode::CONFLICT, "warehouse_not_empty");
+    south.boss.put(&change(cold.id), closed.clone()).await.fails(StatusCode::NOT_FOUND, "not_found");
+    let back = json!({ "kind": "transfer", "to_center_id": c1, "to_warehouse_id": main });
+    chief.post(OPERATIONS, from(Some(cold.id), back, 20)).await.read::<Saved>();
+    chief.put(&change(cold.id), closed.clone()).await.read::<()>();
+    let moved = history(&mut chief, &lot.code).await.movements[0].id;
+    chief
+        .post(&format!("/api/inventory/movements/{moved}/reverse"), json!({ "reason": "Me equivoqué" }))
+        .await
+        .fails(StatusCode::CONFLICT, "warehouse_closed");
+    let empty = boss.get(&format!("/api/inventory/stock?center_id={c2}")).await.read::<Stock>().warehouses[0].id;
+    boss.put(&change(empty), closed).await.fails(StatusCode::CONFLICT, "last_warehouse");
+    // Again only one is open, so nobody has to choose.
+    chief.post(OPERATIONS, from(None, json!({ "kind": "use" }), 94)).await.read::<Saved>();
+    assert!(quantities(&mut chief, c1).await.is_empty());
 }

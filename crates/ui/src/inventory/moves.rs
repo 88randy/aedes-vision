@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use time::Duration;
 use uuid::Uuid;
 
-use super::{folio, kind_name, table::MovementTable};
+use super::{folio, kind_name, load, table::MovementTable, warehouses::WarehouseChoice};
 use crate::{
     api, dates,
     feedback::tell,
@@ -39,13 +39,21 @@ pub fn Ledger(
     let kind = RwSignal::new(None::<MovementKind>);
     let search = RwSignal::new(String::new());
     let undoing = RwSignal::new(None::<Uuid>);
+    let stock = load();
+    let warehouse = RwSignal::new(None::<Uuid>);
+    Effect::new(move |_| {
+        work.center();
+        warehouse.set(None);
+    });
+    let left = move || if warehouse.get().is_some() { "Queda en el almacén" } else { "Queda en el centro" };
     let query = move || {
         let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
         let is_valid = first <= last && last - first <= Duration::days(366);
         let center = work.center().filter(|_| is_valid)?;
         let kind = kind.get().map(|k| format!("&kind={}", k.as_str())).unwrap_or_default();
         let supply = supply.map(|id| format!("&supply_id={id}")).unwrap_or_default();
-        Some(format!("?center_id={center}&from={first}&to={last}{kind}{supply}"))
+        let place = warehouse.get().map(|id| format!("&warehouse_id={id}")).unwrap_or_default();
+        Some(format!("?center_id={center}&from={first}&to={last}{kind}{supply}{place}"))
     };
     let found: Remote<Found> =
         remote(work.state, move || query().map(|query| format!("/api/inventory/movements{query}")));
@@ -93,6 +101,7 @@ pub fn Ledger(
                     {kinds}
                 </select>
             </div>
+            <WarehouseChoice stock chosen=warehouse all=true />
             <div class="field">
                 <label for="movement-search">"Buscar"</label>
                 <input id="movement-search" type="search" placeholder="Folio, insumo, lote o persona" bind:value=search />
@@ -116,7 +125,7 @@ pub fn Ledger(
                     {move || {
                         let search = search.get();
                         let shown = found.movements.iter().filter(|m| finds(&search, m)).cloned().collect();
-                        view! { <MovementTable movements=shown shelf=true undo=Callback::new(move |id| undoing.set(Some(id))) /> }
+                        view! { <MovementTable movements=shown shelf=true place=left() undo=Callback::new(move |id| undoing.set(Some(id))) /> }
                     }}
                 }
             })}
