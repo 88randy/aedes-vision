@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
+    feedback::tell,
     parts::{Form, Panel, Remote, Sending, TextField, remote, work},
     qr::Qr,
 };
@@ -200,11 +201,17 @@ fn Edit(phone: Device, close: Callback<()>) -> impl IntoView {
     let id = phone.id;
     let submit = move || {
         let body = DeviceChange { location_mode: mode.get_untracked() };
-        sending.run(async move { api::put::<()>(&format!("/api/devices/{id}"), &body).await }, move |()| close.run(()));
+        sending.run(async move { api::put::<()>(&format!("/api/devices/{id}"), &body).await }, move |()| {
+            close.run(());
+            tell("Cambios guardados");
+        });
     };
     let revoke = move |_| {
         let request = async move { api::post::<()>(&format!("/api/devices/{id}/revoke"), &()).await };
-        sending.run(request, move |()| close.run(()));
+        sending.run(request, move |()| {
+            close.run(());
+            tell("Teléfono desconectado");
+        });
     };
     view! {
         <Panel title=phone.name close>

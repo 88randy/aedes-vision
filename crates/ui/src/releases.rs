@@ -15,10 +15,11 @@ use uuid::Uuid;
 
 use crate::{
     api, dates,
+    feedback::tell,
     map::{Mark, PointMap},
     parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, TextField, WeekChoice, WithReason, count, matches, number,
-        remote, work,
+        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, count, matches,
+        number, remote, work,
     },
     points::{More, SHOWN},
     results::Bars,
@@ -84,7 +85,7 @@ pub fn Releases() -> impl IntoView {
                 return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
             }
             releases
-                .show(move |week| match missing(&week) {
+                .show_after(Shape::Figures, move |week| match missing(&week) {
                     Some(text) => text.into_any(),
                     None => view! { <OneWeek week start voiding /> }.into_any(),
                 })
@@ -97,6 +98,7 @@ pub fn Releases() -> impl IntoView {
                     view! {
                         <WithReason
                             title="Anular liberación"
+                            told="Liberación anulada"
                             text="Deja de contar, las cápsulas regresan al lote y el registro se queda a la vista con el motivo."
                             path=format!("/api/releases/{id}/void")
                             done=reload
@@ -429,7 +431,10 @@ fn PlanRow(
     let id = place.id;
     let cancel = move |plan: Uuid| {
         let request = async move { api::post::<()>(&format!("/api/release-plans/{plan}/cancel"), &()).await };
-        sending.run(request, move |()| saved.run(()));
+        sending.run(request, move |()| {
+            saved.run(());
+            tell("Liberación cancelada");
+        });
     };
     let planned = move || {
         let list = plans.get().get(&id).cloned().unwrap_or_default();
@@ -495,7 +500,7 @@ pub fn Lots() -> impl IntoView {
                 <button class="primary" on:click=move |_| adding.set(true)>"Agregar lote"</button>
             </div>
         </header>
-        {lots.show(move |lots| {
+        {lots.show_after(Shape::Table, move |lots| {
             if lots.is_empty() {
                 return view! { <p>"Agrega el primer lote y las personas de campo podrán elegirlo al liberar."</p> }.into_any();
             }
@@ -532,6 +537,7 @@ pub fn Lots() -> impl IntoView {
                     view! {
                         <WithReason
                             title="Cerrar lote"
+                            told="Lote cerrado"
                             text="Ya no aparece en los teléfonos. Escribe qué pasó con las cápsulas que quedaban."
                             path=format!("/api/capsule-lots/{id}/close")
                             done=reload
@@ -614,6 +620,7 @@ fn NewLot(saved: Callback<()>, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<String>("/api/capsule-lots", &body).await }, move |_| {
             saved.run(());
             close.run(());
+            tell("Lote agregado");
         });
     };
     view! {
@@ -645,6 +652,7 @@ fn EggsOf(lot: CapsuleLot, saved: Callback<()>, close: Callback<()>) -> impl Int
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             saved.run(());
             close.run(());
+            tell("Huevos por cápsula guardados");
         });
     };
     view! {

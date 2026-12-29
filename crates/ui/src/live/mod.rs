@@ -16,7 +16,7 @@ use wasm_bindgen::JsCast;
 
 use crate::{
     dates,
-    parts::{CenterChoice, Icon, Remote, count, remote, work},
+    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, count, remote, work},
     points,
 };
 
@@ -429,7 +429,7 @@ fn OnePerson(
     view! {
         <div class="line">
             <button class="button" on:click=move |_| open.set(None)><Icon path=BACK />"Todos"</button>
-            <button class="button" title="Centrar el mapa" on:click=move |_| trip.framed.update(|n| *n += 1)>
+            <button class="button" data-tip="Centrar el mapa" on:click=move |_| trip.framed.update(|n| *n += 1)>
                 <Icon path=CENTER />"Centrar"
             </button>
         </div>
@@ -461,7 +461,7 @@ fn OnePerson(
         <Player trip />
         {move || route.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
         {move || note().map(|text| view! { <p class="soft">{text}</p> })}
-        {move || way.with(Option::is_none).then(|| view! { <div class="waiting" aria-label="Cargando"></div> })}
+        {move || way.with(Option::is_none).then(|| view! { <Skeleton shape=Shape::List /> })}
         <Timeline day way trip />
     }
 }
@@ -510,7 +510,7 @@ fn Player(trip: Trip) -> impl IntoView {
     view! {
         <Show when=move || trip.ends().is_some()>
             <div class="player">
-                <button class="button" title=name aria-label=name on:click=move |_| trip.is_playing.update(|on| *on = !*on)>
+                <button class="button" data-tip=name aria-label=name on:click=move |_| trip.is_playing.update(|on| *on = !*on)>
                     {move || view! { <Icon path=if trip.is_playing.get() { PAUSE } else { PLAY } /> }}
                 </button>
                 <input

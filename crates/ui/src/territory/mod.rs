@@ -6,8 +6,6 @@ mod panel;
 mod quadrants;
 pub mod toolbar;
 
-use std::time::Duration;
-
 use aedes_domain::{
     shapes::Position,
     territory::{Item, Kind, Place, SaveReport, Territory},
@@ -21,6 +19,7 @@ use web_sys::{CustomEvent, KeyboardEvent};
 
 use crate::{
     api,
+    feedback::{quiet, tell, tell_with_undo},
     leave::LeaveGuard,
     parts::{Remote, Sending, Work, count, remote, work},
 };
@@ -138,8 +137,6 @@ struct Editor {
     selected: RwSignal<Option<Uuid>>,
     corners: RwSignal<usize>,
     sending: Sending,
-    /// A short answer to what was just done, and whether it can be undone.
-    told: RwSignal<Option<(String, bool)>>,
     help: RwSignal<bool>,
 }
 
@@ -153,14 +150,11 @@ impl Editor {
     }
 
     fn tell(self, text: impl Into<String>, undo: bool) {
-        self.told.set(Some((text.into(), undo)));
-        let shown = self.told;
-        set_timeout(
-            move || {
-                shown.try_set(None);
-            },
-            Duration::from_secs(8),
-        );
+        if undo {
+            tell_with_undo(text, move || self.back());
+        } else {
+            tell(text);
+        }
     }
 
     fn heard(self, said: Said) {
@@ -357,12 +351,15 @@ pub fn MapEditor() -> impl IntoView {
         selected: RwSignal::new(None),
         corners: RwSignal::new(0),
         sending: Sending::new(work.state),
-        told: RwSignal::new(None),
         help: RwSignal::new(false),
     };
     provide_context(editor);
     let keys = window_event_listener(ev::keydown, move |event| editor.key(&event));
-    on_cleanup(move || keys.remove());
+    on_cleanup(move || {
+        keys.remove();
+        // What it offers to take back stays here.
+        quiet();
+    });
 
     // Links from other pages open the editor with something selected or ready to draw.
     let query = use_query_map().get_untracked();
@@ -407,7 +404,6 @@ pub fn MapEditor() -> impl IntoView {
                 <Canvas />
             </section>
         </div>
-        <Told />
         <Shortcuts />
         <LeaveGuard
             dirty=Signal::derive(move || editor.drafting.is_dirty())
@@ -459,37 +455,5 @@ fn Canvas() -> impl IntoView {
         <Show when=move || unavailable.get()>
             <p>"Este equipo no puede mostrar el mapa. Usa la lista de cuadrantes y la de puntos."</p>
         </Show>
-    }
-}
-
-/// Appears after an action and leaves on its own.
-#[component]
-fn Told() -> impl IntoView {
-    let editor = editor();
-    view! {
-        <div class="told" role="status">
-            {move || {
-                editor
-                    .told
-                    .get()
-                    .map(|(text, undo)| {
-                        let undo = undo
-                            .then(|| {
-                                view! {
-                                    <button
-                                        class="quiet"
-                                        on:click=move |_| {
-                                            editor.told.set(None);
-                                            editor.back();
-                                        }
-                                    >
-                                        "Deshacer"
-                                    </button>
-                                }
-                            });
-                        view! { <p>{text} {undo}</p> }
-                    })
-            }}
-        </div>
     }
 }

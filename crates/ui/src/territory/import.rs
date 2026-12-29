@@ -9,6 +9,7 @@ use wasm_bindgen_futures::JsFuture;
 use super::{Thing, json, load, panel::surface};
 use crate::{
     api,
+    feedback::tell,
     parts::{CenterChoice, Sending, count, work},
 };
 
@@ -107,7 +108,10 @@ fn Review(rows: Vec<Row>, center: Option<Uuid>) -> impl IntoView {
         let body = AreaImport { center_id, areas: areas.collect() };
         let navigate = navigate.clone();
         let request = async move { api::post::<usize>("/api/territory/import", &body).await };
-        sending.run(request, move |_| navigate("/cuadrantes", Default::default()));
+        sending.run(request, move |saved| {
+            navigate("/cuadrantes", Default::default());
+            tell(count(saved, "cuadrante importado", "cuadrantes importados"));
+        });
     };
     let found = count(total, "cuadrante", "cuadrantes");
     view! {

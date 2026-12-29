@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Sending, TextField, matches, number, work},
+    parts::{CenterChoice, Form, Panel, Sending, Shape, TextField, matches, number, work},
     qr::Qr,
     scan::Scan,
 };
@@ -92,7 +92,7 @@ pub fn StockPage() -> impl IntoView {
             (work.centers.value().is_some() && work.center().is_none())
                 .then(|| view! { <p>"Primero agrega un centro en Organización."</p> })
         }}
-        {stock.show(move |stock| {
+        {stock.show_after(Shape::Figures, move |stock| {
             let shelves = Shelf::read(&stock);
             if shelves.is_empty() {
                 return view! {

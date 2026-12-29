@@ -55,7 +55,7 @@ pub fn Toolbar() -> impl IntoView {
             let pressed = move || (editor.tool.get() == tool).to_string();
             view! {
                 <button
-                    title=format!("{long} ({})", tool.key())
+                    data-tip=format!("{long} ({})", tool.key())
                     aria-label=long
                     aria-pressed=pressed
                     disabled=move || is_busy() && tool != Tool::Measure
@@ -75,7 +75,7 @@ pub fn Toolbar() -> impl IntoView {
     let changes = editor.work.is_admin().then(|| {
         view! {
             <button
-                title="Deshacer (Ctrl+Z)"
+                data-tip="Deshacer (Ctrl+Z)"
                 aria-label="Deshacer"
                 disabled=move || is_busy() || !(is_drawing() || history.with(super::History::can_undo))
                 on:click=move |_| editor.back()
@@ -83,7 +83,7 @@ pub fn Toolbar() -> impl IntoView {
                 <Icon path=UNDO />
             </button>
             <button
-                title="Rehacer (Ctrl+Mayús+Z)"
+                data-tip="Rehacer (Ctrl+Mayús+Z)"
                 aria-label="Rehacer"
                 disabled=move || is_busy() || !(is_drawing() || history.with(super::History::can_redo))
                 on:click=move |_| editor.forward()
@@ -91,7 +91,7 @@ pub fn Toolbar() -> impl IntoView {
                 <Icon path=REDO />
             </button>
             <button
-                title="Quitar lo elegido (Supr)"
+                data-tip="Quitar lo elegido (Supr)"
                 aria-label="Quitar"
                 disabled=move || is_busy() || !is_new()
                 on:click=move |_| editor.drop_selected()
@@ -106,7 +106,7 @@ pub fn Toolbar() -> impl IntoView {
             <div role="group" aria-label="Acciones">
                 {changes}
                 <button
-                    title="Ver todo (F)"
+                    data-tip="Ver todo (F)"
                     aria-label="Ver todo"
                     on:click=move |_| {
                         order("fit", None);
@@ -115,7 +115,7 @@ pub fn Toolbar() -> impl IntoView {
                     <Icon path=FIT />
                 </button>
             </div>
-            <button class="keys" title="Atajos del teclado (?)" on:click=move |_| editor.help.set(true)>
+            <button class="keys" data-tip="Atajos del teclado (?)" on:click=move |_| editor.help.set(true)>
                 "Atajos"
             </button>
         </div>

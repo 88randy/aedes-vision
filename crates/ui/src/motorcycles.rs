@@ -14,9 +14,11 @@ use uuid::Uuid;
 
 use crate::{
     State, api, dates,
+    feedback::tell,
     incidents::LongText,
     parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, TextField, WithReason, count, matches, number, remote, work,
+        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WithReason, count, matches, number,
+        remote, work,
     },
     results::{Bars, short},
     signatures::{Signers, ToSign},
@@ -92,7 +94,7 @@ pub fn Motorcycles() -> impl IntoView {
             </div>
         </header>
         <ToSign papers=&[Paper::Loan, Paper::Return] />
-        {list.show(move |list| {
+        {list.show_after(Shape::Table, move |list| {
             if list.is_empty() {
                 return view! { <p>"Agrega la primera moto para entregarla, llevar sus servicios y su gasolina."</p> }.into_any();
             }
@@ -109,7 +111,7 @@ pub fn Motorcycles() -> impl IntoView {
             view! {
                 <input type="search" aria-label="Buscar moto" placeholder="Buscar por placa, moto o persona" bind:value=search />
                 <div class="table-box">
-                    <table class="ledger">
+                    <table class="ledger opens">
                         <thead>
                             <tr>
                                 <th scope="col">"Moto"</th>
@@ -138,7 +140,7 @@ fn Row(motorcycle: Motorcycle) -> impl IntoView {
         <tr class:undone=is_retired>
             <td data-label="Moto">
                 <span class="two">
-                    <a class="code" href=format!("/motos/{}", motorcycle.id)>{motorcycle.plate}</a>
+                    <a class="code open" href=format!("/motos/{}", motorcycle.id)>{motorcycle.plate}</a>
                     <span class="soft">{motorcycle.name}</span>
                 </span>
             </td>
@@ -197,6 +199,7 @@ fn NewOne(close: Callback<()>) -> impl IntoView {
         let navigate = navigate.clone();
         sending.run(async move { api::post::<Uuid>("/api/motorcycles", &body).await }, move |id| {
             navigate(&format!("/motos/{id}"), Default::default());
+            tell("Moto agregada");
         });
     };
     view! {
@@ -245,7 +248,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
     let done = Callback::new(move |()| page.reload());
     let close = Callback::new(move |()| open.set(None));
     view! {
-        {page.show(move |page| view! { <Detail page open /> })}
+        {page.show_after(Shape::Text, move |page| view! { <Detail page open /> })}
         {move || {
             let asked = open.get()?;
             let page = page.value()?;
@@ -256,6 +259,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
                 Open::Retire => view! {
                     <WithReason
                         title="Dar de baja"
+                        told="Moto dada de baja"
                         text="Ya no se podrá entregar. Su historial se conserva."
                         path=format!("{path}/retire")
                         done
@@ -268,7 +272,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
                 Open::Service => view! { <ServiceForm motorcycle path done close /> }.into_any(),
                 Open::Fuel => view! { <FuelForm motorcycle path done close /> }.into_any(),
                 Open::Void(path, title) => view! {
-                    <WithReason title text="Deja de contar y se conserva tachado." path done close />
+                    <WithReason title told="Registro anulado" text="Deja de contar y se conserva tachado." path done close />
                 }
                 .into_any(),
             })
@@ -553,10 +557,12 @@ fn send<T: serde::Serialize + 'static>(
     body: T,
     done: Callback<()>,
     close: Callback<()>,
+    told: &'static str,
 ) {
     sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
         done.run(());
         close.run(());
+        tell(told);
     });
 }
 
@@ -572,7 +578,7 @@ fn Change(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callb
             service_km: optional(service_km),
             service_days: optional(service_days),
         };
-        send(sending, path.clone(), body, done, close);
+        send(sending, path.clone(), body, done, close, "Cambios guardados");
     };
     view! {
         <Panel title="Editar moto" close>
@@ -599,6 +605,7 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
         // Straight to the paper, which is what comes next.
         sending.run(async move { api::post::<i32>(&path, &body).await }, move |folio| {
             navigate(&format!("/motos/carta/{folio}"), Default::default());
+            tell("Moto entregada");
         });
     };
     let options =
@@ -633,6 +640,7 @@ fn ReturnForm(motorcycle: Motorcycle, path: String, close: Callback<()>) -> impl
         // The person is still there, so signing comes next.
         sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
             navigate(&folio.map_or("/motos".to_owned(), |folio| format!("/motos/carta/{folio}")), Default::default());
+            tell("Moto recibida");
         });
     };
     view! {
@@ -664,7 +672,7 @@ fn ServiceForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: 
             cost_cents: (!cost.trim().is_empty()).then(|| decimal(&cost, 2).unwrap_or(-1)),
             note: note.get_untracked(),
         };
-        send(sending, format!("{path}/services"), body, done, close);
+        send(sending, format!("{path}/services"), body, done, close, "Servicio registrado");
     };
     view! {
         <Panel title="Registrar servicio" close>
@@ -739,7 +747,7 @@ impl FuelFields {
 fn FuelForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let fields = FuelFields::new();
-    let submit = move || send(sending, format!("{path}/fuel"), fields.read(), done, close);
+    let submit = move || send(sending, format!("{path}/fuel"), fields.read(), done, close, "Gasolina registrada");
     view! {
         <Panel title="Registrar gasolina" close>
             <Form sending action="Registrar gasolina" submit>{fields.show(move || motorcycle.odometer)}</Form>
@@ -776,13 +784,14 @@ pub fn FuelReport() -> impl IntoView {
                 </div>
             </div>
         </header>
-        {month.show(move |month| view! { <Month month start open /> })}
+        {month.show_after(Shape::Figures, move |month| view! { <Month month start open /> })}
         {move || {
             let Open::Void(path, title) = open.get()? else { return None };
             Some(
                 view! {
                     <WithReason
                         title
+                        told="Registro anulado"
                         text="Deja de contar y se conserva tachado."
                         path
                         done=Callback::new(move |()| month.reload())
@@ -842,7 +851,7 @@ pub fn LoanPaper() -> impl IntoView {
     let print = move |_| {
         let _ = window().print();
     };
-    loan.show(move |loan| {
+    loan.show_after(Shape::Text, move |loan| {
         let day = |at| format!("{}, {}", dates::full(dates::day_of(at)), dates::hour(at));
         let returned = loan.returned.map(|r| {
             let note = r.note.map(|note| view! { <p class="said">{format!("Cómo se recibió: {note}")}</p> });

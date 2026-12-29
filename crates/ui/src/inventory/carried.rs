@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::{amount, read_number, unit_name};
 use crate::{
     api, dates,
+    feedback::tell,
     parts::{CenterChoice, Form, Panel, Remote, Sending, TextField, count, number, remote, work},
     signatures::ToSign,
 };
@@ -135,6 +136,7 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
         sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |saved| {
             let after = saved.folio.map_or("/movimientos".to_owned(), |folio| format!("/movimientos/{folio}"));
             navigate(&after, Default::default());
+            tell("Día cerrado");
         });
     };
     let lost = move || answers.get_value().iter().any(|a| !matches!(a.lost.get().trim(), "" | "0"));

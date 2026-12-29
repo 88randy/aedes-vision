@@ -25,6 +25,7 @@ test("an admin signs in, protects the account, changes organization and leaves",
     select gen_random_uuid(), ${south}, id, 'lab' from app_user where email = 'ana@example.test'`;
 
   const { page, problems } = await open(browser, server.url);
+  await page.getByRole("heading").waitFor();
   await shot(page, "1-sign-in");
   await signIn(page, "ana@example.test", "incorrecta");
   await page.getByText("El correo o la contraseña no coinciden.").waitFor();

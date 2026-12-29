@@ -11,7 +11,7 @@ use time::Date;
 use crate::{
     dates,
     map::{Mark, PointMap},
-    parts::{CenterChoice, Panel, Remote, WeekChoice, count, matches, number, remote, work},
+    parts::{CenterChoice, Panel, Remote, Shape, WeekChoice, count, matches, number, remote, work},
     points::{More, SHOWN},
     visits::NextStep,
 };
@@ -55,7 +55,7 @@ pub fn Results() -> impl IntoView {
             if work.centers.value().is_some() && work.center().is_none() {
                 return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
             }
-            results.show(move |week| view! { <OneWeek week start /> }).into_any()
+            results.show_after(Shape::Board, move |week| view! { <OneWeek week start /> }).into_any()
         }}
         <Show when=move || downloading.get()>
             <Download close=Callback::new(move |()| downloading.set(false)) />
@@ -136,6 +136,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
         {(!is_empty)
             .then(|| {
                 view! {
+                    <div class="board">
                     {figures}
                     <figure class="results-map">
                         <PointMap marks=Signal::stored(marks) pick />
@@ -145,6 +146,7 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
                             <span><i class="unknown"></i>"Sin conteo"</span>
                         </figcaption>
                     </figure>
+                    </div>
                 }
             })}
         {is_empty.then(|| view! { <p>"No hay visitas en esta semana."</p> })}

@@ -6,6 +6,7 @@ use leptos::prelude::*;
 
 use crate::{
     api,
+    feedback::tell,
     parts::{Check, Form, Panel, Sending, TextField, work},
 };
 
@@ -66,6 +67,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
         sending.run(request, move |()| {
             work.centers.reload();
             close.run(());
+            tell(if is_new { "Centro agregado" } else { "Cambios guardados" });
         });
     };
     view! {

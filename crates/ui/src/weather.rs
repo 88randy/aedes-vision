@@ -15,7 +15,7 @@ use time::{Date, Duration};
 
 use crate::{
     dates,
-    parts::{CenterChoice, Remote, WeekChoice, count, remote, work},
+    parts::{CenterChoice, Remote, Shape, WeekChoice, count, remote, work},
     results::{Bars, short},
     visits::NextStep,
 };
@@ -122,7 +122,7 @@ pub fn Weather() -> impl IntoView {
                 return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
             }
             report
-                .show(move |report| {
+                .show_after(Shape::Board, move |report| {
                     if !report.has_points {
                         return view! {
                             <NextStep text="El clima se busca donde están los puntos. Todavía no hay." href="/puntos" link="Ir a Puntos" />

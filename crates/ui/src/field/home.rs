@@ -130,7 +130,6 @@ pub fn Home(today: Today) -> impl IntoView {
                     }
                 })}
             <footer>
-                <p role="status">{shared.notice}</p>
                 <Problem />
                 {if working {
                     view! {

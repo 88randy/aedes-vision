@@ -4,6 +4,7 @@ mod api;
 mod centers;
 mod dates;
 mod entry;
+mod feedback;
 mod field;
 mod history;
 mod incidents;
@@ -50,11 +51,13 @@ pub enum State {
 pub fn web() {
     console_error_panic_hook::set_once();
     leptos::mount::mount_to_body(Root);
+    leptos::mount::mount_to_body(feedback::Feedback);
 }
 
 pub fn field() {
     console_error_panic_hook::set_once();
     leptos::mount::mount_to_body(field::Field);
+    leptos::mount::mount_to_body(feedback::Feedback);
 }
 
 #[component]

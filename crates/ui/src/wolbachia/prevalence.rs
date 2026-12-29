@@ -9,7 +9,7 @@ use time::Date;
 
 use crate::{
     dates,
-    parts::{CenterChoice, Remote, WeekChoice, count, number, remote, work},
+    parts::{CenterChoice, Remote, Shape, WeekChoice, count, number, remote, work},
     results::{Bars, short},
     visits::NextStep,
 };
@@ -60,7 +60,7 @@ pub fn Wolbachia() -> impl IntoView {
             if work.centers.value().is_some() && work.center().is_none() {
                 return view! { <NextStep text="Para empezar, agrega un centro." href="/centros" link="Ir a Centros" /> }.into_any();
             }
-            report.show(move |report| view! { <Report report start /> }).into_any()
+            report.show_after(Shape::Figures, move |report| view! { <Report report start /> }).into_any()
         }}
     }
 }

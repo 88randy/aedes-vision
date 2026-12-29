@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::{Expires, amount, load, unit_name};
 use crate::{
     api,
+    feedback::tell,
     parts::{CenterChoice, Form, Remote, Sending, TextField, count, remote, work},
     scan::Scan,
 };
@@ -130,6 +131,7 @@ pub fn Move() -> impl IntoView {
             // Counting what was already right has nothing to show.
             let after = saved.folio.map_or("/movimientos".to_owned(), |folio| format!("/movimientos/{folio}"));
             navigate(&after, Default::default());
+            tell("Movimiento registrado");
         });
     };
 

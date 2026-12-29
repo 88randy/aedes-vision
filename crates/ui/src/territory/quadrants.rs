@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::{load, panel::surface};
 use crate::{
     api, dates,
+    feedback::tell,
     parts::{CenterChoice, Form, Panel, Remote, Sending, count, remote, work},
 };
 
@@ -243,6 +244,7 @@ fn Change(
         sending.run(request, move |()| {
             close.run(());
             done.run(());
+            tell(if is_active { "Se retiró" } else { "Se reactivó" });
         });
     };
     let (title, action, note) = match (is_active, inside.is_empty()) {

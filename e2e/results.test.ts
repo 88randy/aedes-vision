@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Route } from "playwright";
 import { enterAsAdmin, open, shot } from "./browser";
 import { collect } from "./seed";
 import { startServer } from "./server";
@@ -104,12 +104,28 @@ test("a week is read, reviewed and traced", async () => {
   await page.waitForTimeout(300);
   await shot(page, "m5-route");
 
+  // A button with only an icon says its name, and Escape takes it away.
+  await page.getByRole("link", { name: "Resultados" }).click();
+  await page.getByRole("button", { name: "Semana anterior" }).hover();
+  await page.locator(".tip", { hasText: "Semana anterior" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".tip").waitFor({ state: "hidden" });
+
+  // While the data arrives there is the shape of it.
+  const skeleton = page.getByRole("status", { name: "Cargando" });
+  const late = async (route: Route) => {
+    await skeleton.waitFor();
+    await route.continue();
+  };
+  await page.route("**/api/settings", late, { times: 1 });
   await page.getByRole("link", { name: "Organización" }).click();
   await page.getByRole("link", { name: "Ajustes" }).click();
   await page.getByLabel("La visita se guarda lejos").fill("300");
   await page.getByRole("button", { name: "Guardar ajustes" }).click();
   await page.getByText("Ajustes guardados.").waitFor();
   await shot(page, "m5-settings");
+  // It leaves on its own.
+  await page.getByText("Ajustes guardados.").waitFor({ state: "hidden" });
   // The photos of this test have no file.
   expect(problems.filter((p) => !p.includes("status of 5"))).toEqual([]);
 }, 60_000);

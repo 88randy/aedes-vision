@@ -17,14 +17,16 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - Sections live in a side bar with an icon each. On a narrow screen they move to the top.
 - A row that opens something ends in an arrow. In a table, its first column is a link.
 - A table has the columns of daily work. The rest is one click away. On a phone each row becomes a list of names and values.
-- Prefer space over borders. No colored left borders.
-- Three font sizes per view at most.
-- Reserve space for content that loads. Use one skeleton, shaped like the result.
+- Surfaces: white on `--page`, or near black at night, with one hair line (`--edge`) and `--radius` corners. No shadows, except on what floats over the page (`--float`), which is also glass.
+- Prefer space over more borders: a card never goes inside a card. No colored left borders.
+- Numbers that summarize a page go in a board beside what they summarize.
+- Geist for text and Geist Mono for codes. Sizes: `--title`, `--large`, `--body` and `--small`, and three of them per view at most. Titles are tight, and figures in columns have the same width.
+- Reserve space for content that loads. Use the one `Skeleton`, with the `Shape` of the result.
 - Slim scrollbar that does not push the page.
 
 ## Color and icons
 
-- Blue is the only brand color. `--action` is for what can be pressed and for what is chosen.
+- Grays are neutral. Main text is `--ink` and details are `--ink-soft`. Blue is the only brand color. `--action` is for what can be pressed and for what is chosen.
 - Color only carries meaning, and always with text or an icon. No gradients or glows.
 - Badges are for exceptions, not for every row.
 - A pulsing dot means it is happening now.
@@ -35,10 +37,15 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 - One primary button per screen.
 - The full row is clickable and highlights on hover.
 - Never open a dialog from a dialog.
+- `feedback::tell` says what was done, in the words of the button: "Guardar firma" answers "Firma guardada". Problems are said beside the button instead, and stay.
+- A button with only an icon has an `aria-label`, and the tooltip shows it. `data-tip` adds the shortcut.
+- Changes of color take `--quick`. Nothing moves for who asked for less motion.
 - One component per job: every yes/no uses the same control.
 - Follow patterns people already know from other apps.
 
 ## Accessibility
 
 - Text contrast of at least 4.5:1 in light and dark themes, visible focus, full keyboard use on the web.
+- `--tap` is the height of what is pressed: 40 px with a mouse, 48 px with a finger.
+- The border of a field has a contrast of 3:1, so it is seen as a field.
 - Field app targets are at least 48 px, usable with one hand and in sunlight.

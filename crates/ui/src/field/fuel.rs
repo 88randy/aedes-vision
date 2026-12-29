@@ -13,6 +13,7 @@ use super::{
 };
 use crate::{
     dates,
+    feedback::tell,
     motorcycles::{FuelFields, km, liters, money},
 };
 
@@ -38,7 +39,7 @@ pub fn Refuel() -> impl IntoView {
             let load = SaveFuel { motorcycle_id: motorcycle.id, fuel: fields.read() };
             call::<()>("save_fuel", &json!({ "today": dates::today(), "load": load })).await?;
             shared.finish().await;
-            shared.notice.set("Gasolina guardada");
+            tell("Gasolina guardada");
             Ok(())
         });
     };
