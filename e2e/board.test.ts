@@ -99,11 +99,11 @@ test("the week is handed out, moved, undone and repeated", async () => {
   // On a day, and then only on a person, who gets it on the lightest day.
   await card("C-01").dragTo(day("Leo Paz", "mar "));
   await page.getByText(/^C-01 quedó con Leo Paz, mar /).waitFor();
-  await day("Leo Paz", "mar ").getByText("12 de 30").waitFor();
+  await day("Leo Paz", "mar ").locator("h3").getByText("12 puntos").waitFor();
   await card("C-02").dragTo(
     lane("Leo Paz").getByRole("heading", { name: "Leo Paz" }),
   );
-  await day("Leo Paz", "lun ").getByText("18 de 30").waitFor();
+  await day("Leo Paz", "lun ").locator("h3").getByText("18 puntos").waitFor();
   await page.getByRole("button", { name: "Deshacer" }).click();
   await page.getByText("Todo quedó como estaba").waitFor();
   await lane("Sin asignar")
@@ -126,9 +126,9 @@ test("the week is handed out, moved, undone and repeated", async () => {
   await panel.getByRole("radio", { name: /^Iván Cruz/ }).check();
   await panel.getByRole("radio", { name: /^vie / }).check();
   await panel.getByLabel("Cuántos puntos").fill("10");
-  await panel.getByText("Ese día quedaría con 10 de 30 puntos.").waitFor();
+  await panel.getByText("Ese día quedaría con 10 puntos.").waitFor();
   await panel.getByRole("button", { name: "Asignar" }).click();
-  await day("Iván Cruz", "vie ").getByText("10 de 30").waitFor();
+  await day("Iván Cruz", "vie ").locator("h3").getByText("10 puntos").waitFor();
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => document.activeElement?.ariaLabel)).toBe(
     "C-04, visitas, 10 puntos",

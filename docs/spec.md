@@ -20,7 +20,7 @@ Roles are fixed. A membership joins a user, an organization, a role and one or m
 ## Countries
 
 - Each organization chooses its country, time zone, units, currency and the day its weeks start. The country fills in the rest, and each thing can be changed. Its logo goes in the menu and on every printed paper.
-- Each center can have its own time zone, daily goal, work days and place where its map opens.
+- Each center can have its own time zone, work days and place where its map opens.
 - **Language.** Spanish and English. On the web it is the one of the organization, unless the person chooses another in Mi cuenta, and that choice stays in that browser. Before signing in it is the one of the browser. The phone uses its own language when the application has it, and otherwise the one of the organization. Printed papers and downloaded files come in the language on screen. What people write is never translated.
 - **Days** are the ones of the center: what is due today, what is late and which week a count belongs to follow the clock of the center, not the one of the server or of the computer. The phone uses its own clock, because it is where the points are.
 - **Quantities** are stored in metric units and hundredths of the currency, and converted when they are shown or written. Changing the units or the country changes no record.
@@ -56,9 +56,9 @@ A code is read with a scanner that types, with the camera of the device, or by h
 
 - **Asignación** is a board: a lane for each person with their seven days, and one with the quadrants nobody has that week. Visits and releases share it. The same board turns into a grid of people by days.
 - A quadrant is dragged to a day, or to a person, who gets it on their lightest work day. Without a mouse, opening the card offers person, day, how many points and how many capsules. A release never planned before asks for its capsules.
-- Each day shows its points against the **daily goal** of the organization. Going over it is allowed and marked. The goal and the work days are settings.
+- Each day shows its points, with a bar against the busiest day of the board. There is no limit: how much each person gets is up to who plans. The work days are a setting.
 - **Absences** (rest, vacation, sick, other) close those days for any new work. What the person already had is shown, and one button shares it among the others.
-- **Share** hands out what is left: first to who had the quadrant before, within the goal, on work days and without absences. What does not fit stays unassigned, and is said before accepting.
+- **Share** hands out what is left: first to who had the quadrant before, on the same day when it is open, and the others to the lightest days of everyone. Quadrants stay whole, and work days and absences are respected. What nobody can take stays unassigned, and is said before accepting.
 - **Repeat** copies the last week with work to one or more weeks, after showing the result.
 - Each change is recorded with its author and can be undone, until part of that work is done or moves again. Moving cancels a plan and creates another that points to it, so nothing is lost. A visit made without signal is matched to the plan that is current when it arrives.
 - Past days are read only. **Visitas** and **Liberaciones** remain for choosing point by point on the map.

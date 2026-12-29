@@ -4,12 +4,33 @@ import { PASSWORD } from "./server";
 import { totp } from "./totp";
 
 const SHOTS = process.env.SCREENSHOTS;
+const told = new WeakSet<Browser>();
+
+/** What each page showed at the end, which is what explains a failure on a machine that nobody sees. */
+function tellTheEnd(browser: Browser) {
+  if (!process.env.CI || told.has(browser)) return;
+  told.add(browser);
+  const close = browser.close.bind(browser);
+  browser.close = async (options) => {
+    for (const page of browser.contexts().flatMap((c) => c.pages())) {
+      const text = page.evaluate(
+        () =>
+          `${document.readyState} ${document.querySelectorAll("dialog[open]").length} open, ${document.body.innerText.replaceAll(/\s+/g, " ").slice(0, 600)}`,
+      );
+      const limit = Bun.sleep(3000).then(() => "does not answer");
+      const shown = await Promise.race([text, limit]).catch(String);
+      console.log(`at the end, ${page.url()}: ${shown}`);
+    }
+    await close(options);
+  };
+}
 
 export async function open(
   browser: Browser,
   url: string,
   options: BrowserContextOptions = {},
 ) {
+  tellTheEnd(browser);
   const page = await browser.newPage({
     baseURL: url,
     locale: "es-MX",

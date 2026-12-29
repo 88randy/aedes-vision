@@ -129,7 +129,7 @@ async fn a_quadrant_is_handed_out_moved_and_put_back(pool: PgPool) {
     let board = s.board(s.next).await;
     let free: Vec<_> = board.free.iter().map(|f| (f.work, f.code.as_deref(), f.points, f.last)).collect();
     assert_eq!(free, [(Work::Visit, Some("C-1"), 3, None), (Work::Release, Some("C-1"), 2, None)]);
-    assert_eq!((board.goal, board.people.len(), board.previous), (30, 2, None));
+    assert_eq!((board.people.len(), board.previous), (2, None));
 
     // Two of the three, by code, and then the third to the same place.
     let free = s.source(Work::Visit, None);

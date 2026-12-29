@@ -62,18 +62,15 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
     let active = RwSignal::new(center.as_ref().is_none_or(|c| c.is_active));
     let place = center.map(|c| c.place).unwrap_or_default();
     let zone = RwSignal::new(place.time_zone.unwrap_or_default());
-    let goal = RwSignal::new(place.daily_goal.map(|goal| goal.to_string()).unwrap_or_default());
     let has_own_days = RwSignal::new(place.work_days.is_some());
     let days = RwSignal::new(place.work_days.unwrap_or_else(|| vec![1, 2, 3, 4, 5]));
     let home = RwSignal::new(place.home);
     let region = Signal::derive(move || work.organization.value().map(|o| o.region));
     let submit = move || {
         let (code, name, is_active) = (code.get_untracked(), name.get_untracked(), active.get_untracked());
-        let (zone, goal) = (zone.get_untracked(), goal.get_untracked());
+        let zone = zone.get_untracked();
         let place = CenterPlace {
             time_zone: (!zone.is_empty()).then_some(zone),
-            // What is not a number is refused, not forgotten.
-            daily_goal: (!goal.trim().is_empty()).then(|| goal.trim().parse().unwrap_or(0)),
             work_days: has_own_days.get_untracked().then(|| days.get_untracked()),
             home: home.get_untracked(),
         };
@@ -111,10 +108,6 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                                     value=zone
                                 />
                             </select>
-                        </div>
-                        <div class="hinted">
-                            <TextField label=t!("Puntos por persona al día") value=goal kind="number" optional=true />
-                        <span class="soft">{t!("Si lo dejas vacío, usa la meta de Ajustes.")}</span>
                         </div>
                         <Check
                             label=t!("Trabaja otros días que la organización")

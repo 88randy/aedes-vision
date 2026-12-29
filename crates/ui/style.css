@@ -3907,15 +3907,6 @@ main.page:has(.lanes) {
   transition: width 0.3s;
 }
 
-.load.full i {
-  background: var(--notice);
-}
-
-.load.full {
-  outline: 1px solid var(--notice);
-  outline-offset: 1px;
-}
-
 .task {
   display: grid;
   gap: 6px;
@@ -4154,11 +4145,6 @@ details.more > summary {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--edge);
-}
-
-.hinted {
-  display: grid;
-  gap: 6px;
 }
 
 /* The language, before and after entering */

@@ -94,7 +94,7 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
                 let slot = Slot { person_id: id, due_on };
                 let load = match board.absence(slot) {
                     Some(kind) => absence_name(kind).to_owned(),
-                    None => t!("{} de {}", board.load(slot), board.goal),
+                    None => points(board.load(slot)),
                 };
                 view! {
                     <label class="choice day-choice">
@@ -121,11 +121,10 @@ fn MoveCard(desk: Desk, board: Board, source: Source, to: Option<Slot>, close: C
     let limit = move || how_many.get().trim().parse::<i32>().unwrap_or(0).clamp(0, available);
     let result = move || {
         let slot = slot()?;
-        let (before, goal) = board.with_value(|board| (board.load(slot), board.goal));
+        let before = board.with_value(|board| board.load(slot));
         let after = if source.slot == Some(slot) { before } else { before + limit() };
-        let class = if after > goal { "badge warn" } else { "soft" };
-        let text = t!("Ese día quedaría con {after} de {goal} puntos.");
-        Some(view! { <p role="status"><span class=class>{text}</span></p> })
+        let text = t!("Ese día quedaría con {}.", points(after));
+        Some(view! { <p class="soft" role="status">{text}</p> })
     };
     let is_ready = move || {
         slot().is_some_and(|slot| Some(slot) != source.slot && board.with_value(|b| b.accepts(slot))) && limit() > 0
@@ -259,9 +258,7 @@ fn PersonWeek(desk: Desk, id: Uuid, close: Callback<()>) -> impl IntoView {
             board.share(&sources, &others)
         });
         if moves.is_empty() {
-            desk.message.set(t!(
-                "Nadie más tiene espacio esta semana. Mueve los cuadrantes uno por uno o sube la meta por día."
-            ));
+            desk.message.set(t!("Nadie más está disponible esta semana."));
         }
         desk.open.set(None);
         desk.send(moves, t!("Lo pendiente quedó repartido entre los demás.").to_owned());
@@ -360,7 +357,6 @@ fn Share(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
     let unknown: i32 = free.iter().filter(|f| f.work == Work::Release && f.quantity.is_none()).map(|f| f.points).sum();
     let left =
         after.free.iter().filter(|f| only.is_none_or(|only| only == f.work)).map(|f| f.points).sum::<i32>() - unknown;
-    let goal = board.goal;
     let is_empty = moves.is_empty();
     let accept = move |_| {
         desk.open.set(None);
@@ -371,12 +367,12 @@ fn Share(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
             <div class="stack">
                 <p>
                     {t!(
-                        "Cada cuadrante va con quien lo tuvo antes si tiene espacio, sin pasar de {goal} puntos por día ni usar sus descansos.",
+                        "Cada cuadrante va con quien lo tuvo antes. Los que nadie ha tenido van a los días con menos puntos, sin usar descansos.",
                     )}
                 </p>
                 {(!is_empty).then(|| summary(people))}
                 {(left > 0)
-                    .then(|| view! { <p class="notice">{t!("{} no caben en la semana y quedan sin asignar.", points(left))}</p> })}
+                    .then(|| view! { <p class="notice">{t!("{} quedan sin asignar porque nadie está disponible.", points(left))}</p> })}
                 {(unknown > 0)
                     .then(|| {
                         let text = t!(

@@ -119,8 +119,6 @@ pub struct Center {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CenterPlace {
     pub time_zone: Option<String>,
-    /// Points for one person in one day.
-    pub daily_goal: Option<i32>,
     /// From Sunday, which is 0.
     pub work_days: Option<Vec<i16>>,
     /// Where the map opens while there is nothing to show.
@@ -136,16 +134,11 @@ pub struct Home {
 
 impl CenterPlace {
     pub fn is_valid(&self) -> bool {
-        self.daily_goal.is_none_or(is_goal)
-            && self.work_days.as_deref().is_none_or(are_work_days)
+        self.work_days.as_deref().is_none_or(are_work_days)
             && self.home.is_none_or(|home| {
                 home.latitude.abs() <= 85.0 && home.longitude.abs() <= 180.0 && (1.0..=20.0).contains(&home.zoom)
             })
     }
-}
-
-pub fn is_goal(points: i32) -> bool {
-    (1..=500).contains(&points)
 }
 
 pub fn are_work_days(days: &[i16]) -> bool {

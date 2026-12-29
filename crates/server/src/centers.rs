@@ -30,7 +30,6 @@ struct Row {
     name: String,
     is_active: bool,
     time_zone: Option<String>,
-    daily_goal: Option<i32>,
     work_days: Option<Vec<i16>>,
     home_latitude: Option<f64>,
     home_longitude: Option<f64>,
@@ -47,7 +46,6 @@ impl From<Row> for Center {
             is_active: row.is_active,
             place: CenterPlace {
                 time_zone: row.time_zone,
-                daily_goal: row.daily_goal,
                 work_days: row.work_days,
                 home: home.map(|((latitude, longitude), zoom)| Home { latitude, longitude, zoom }),
             },
@@ -59,7 +57,7 @@ async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Center>
     let mut tx = member.begin(&app).await?;
     // Admins also see inactive centers, to activate them again.
     let rows: Vec<Row> = sqlx::query_as(
-        "select id, code, name, is_active, time_zone, daily_goal, work_days, home_latitude, home_longitude, home_zoom
+        "select id, code, name, is_active, time_zone, work_days, home_latitude, home_longitude, home_zoom
          from center c
          where $1 or (is_active and exists (select 1 from membership_center mc
                                             where mc.center_id = c.id and mc.membership_id = $2))
@@ -80,13 +78,11 @@ async fn save_place(conn: &mut PgConnection, center: Uuid, mut place: CenterPlac
         place.time_zone = Some(known_zone(&mut *conn, &zone).await?);
     }
     sqlx::query(
-        "update center set time_zone = $2, daily_goal = $3, work_days = $4, home_latitude = $5, home_longitude = $6,
-                home_zoom = $7
+        "update center set time_zone = $2, work_days = $3, home_latitude = $4, home_longitude = $5, home_zoom = $6
          where id = $1",
     )
     .bind(center)
     .bind(&place.time_zone)
-    .bind(place.daily_goal)
     .bind(&place.work_days)
     .bind(place.home.map(|home| home.latitude))
     .bind(place.home.map(|home| home.longitude))

@@ -147,7 +147,6 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
-    let goal = RwSignal::new(settings.daily_goal.to_string());
     let work_days = RwSignal::new(settings.work_days);
     let terms = RwSignal::new(settings.loan_terms);
     let submit = move || {
@@ -157,7 +156,6 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             max_clock_min: read(clock),
             max_bag_hours: read(bag),
             route_days: read(routes),
-            daily_goal: read(goal),
             work_days: work_days.get_untracked(),
             loan_terms: terms.get_untracked(),
         };
@@ -189,7 +187,6 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             </div>
             <h2>{t!("Asignación")}</h2>
             <div class="rows">
-                {row("goal", t!("Meta de cada persona por día"), t!("puntos"), goal, ("1", "500"))}
                 <fieldset class="row">
                     <legend>{t!("Días de trabajo")}</legend>
                     <DaysChoice days=work_days />
