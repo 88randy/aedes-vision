@@ -10,9 +10,12 @@ use std::{
 use aedes_domain::{
     access::ErrorBody,
     app::{AppReport, AppUpdate},
-    field::{Batch, BatchReport, Connect, Connected, Snapshot},
+    field::{Batch, BatchReport, Connect, Connected},
 };
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use sha2::{Digest, Sha256};
 
 use crate::store::Session;
@@ -25,7 +28,8 @@ pub enum RemoteError {
 
 pub trait Remote: Send + Sync {
     fn connect(&self, server: &str, code: &str) -> Result<Connected, RemoteError>;
-    fn snapshot(&self, session: &Session) -> Result<Snapshot, RemoteError>;
+    /// The plan as the server wrote it, or nothing when it is still the one with this hash.
+    fn snapshot(&self, session: &Session, known: Option<&str>) -> Result<Option<String>, RemoteError>;
     fn sync(&self, session: &Session, batch: &Batch) -> Result<BatchReport, RemoteError>;
     /// Downloads the street map, continuing where the last attempt stopped.
     fn map(&self, session: &Session, to: &Path) -> Result<(), RemoteError>;
@@ -90,9 +94,23 @@ impl Remote for Http {
         self.post(&format!("{server}/api/devices/connect"), None, &Connect { code: code.to_owned() })
     }
 
-    fn snapshot(&self, session: &Session) -> Result<Snapshot, RemoteError> {
+    fn snapshot(&self, session: &Session, known: Option<&str>) -> Result<Option<String>, RemoteError> {
         let url = format!("{}/api/field/snapshot", session.server);
-        read(self.0.get(url).header("authorization", format!("Bearer {}", session.token)).call())
+        let mut request = self.0.get(url).header("authorization", format!("Bearer {}", session.token));
+        if let Some(known) = known {
+            request = request.header("if-none-match", format!("\"{known}\""));
+        }
+        let mut response = request.call().map_err(|_| RemoteError::Offline)?;
+        match response.status().as_u16() {
+            304 => Ok(None),
+            200 => {
+                let text = response.body_mut().read_to_string().map_err(|_| RemoteError::Offline)?;
+                // Public networks answer with their own pages.
+                serde_json::from_str::<IgnoredAny>(&text).map_err(|_| RemoteError::Offline)?;
+                Ok(Some(text))
+            }
+            _ => read::<IgnoredAny>(Ok(response)).map(|_| None),
+        }
     }
 
     fn sync(&self, session: &Session, batch: &Batch) -> Result<BatchReport, RemoteError> {
@@ -123,9 +141,12 @@ impl Remote for Http {
                 size => hash.update(&buffer[..size]),
             }
         }
-        let found: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-        keep(&part, to, found == next.sha256)
+        keep(&part, to, hex(&hash.finalize()) == next.sha256)
     }
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Gives the file its name once it is known to be the right one.
@@ -175,7 +196,11 @@ impl Http {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => return Err(RemoteError::Offline),
             };
-            file.write_all(&buffer[..size]).map_err(|_| storage())?;
+            if file.write_all(&buffer[..size]).is_err() {
+                // Without space, what was received would only leave less for the records.
+                let _ = fs::remove_file(&part);
+                return Err(storage());
+            }
             received += size as u64;
         }
         if missing.is_some_and(|missing| missing != received) {

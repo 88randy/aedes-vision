@@ -11,14 +11,19 @@ use aedes_domain::{
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
+use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
-    App, db,
+    App,
+    auth::secrets::hex,
+    db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
     incidents, motorcycles,
@@ -35,8 +40,18 @@ pub fn sync_route() -> Router<App> {
     Router::new().route("/field/sync", post(sync)).layer(DefaultBodyLimit::max(1024 * 1024))
 }
 
-async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Snapshot>> {
-    let mut tx = device.begin(&app).await?;
+/// The whole plan, only when it is not the one the phone already has. Phones ask every minute with mobile data.
+async fn snapshot(State(app): State<App>, device: FieldDevice, headers: HeaderMap) -> Result<Response> {
+    let body = serde_json::to_vec(&plan(&app, &device).await?).map_err(|_| ApiError::Internal("plan"))?;
+    let tag = format!("\"{}\"", hex(&Sha256::digest(&body)));
+    if headers.get(header::IF_NONE_MATCH).is_some_and(|known| known.as_bytes() == tag.as_bytes()) {
+        return Ok(StatusCode::NOT_MODIFIED.into_response());
+    }
+    Ok(([(header::CONTENT_TYPE, "application/json".to_owned()), (header::ETAG, tag)], body).into_response())
+}
+
+async fn plan(app: &App, device: &FieldDevice) -> Result<Snapshot> {
+    let mut tx = device.begin(app).await?;
     let (organization, person_name): (String, String) = sqlx::query_as(
         "select o.name, u.display_name from organization o, app_user u where o.organization_id = $1 and u.id = $2",
     )
@@ -89,10 +104,23 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .bind(device.membership)
     .fetch_all(&mut *tx)
     .await?;
+    // Longer than a phone keeps them.
+    let voided: Vec<Uuid> = sqlx::query_scalar(
+        "select id from visit where membership_id = $1 and voided_at is not null and happened_at > now() - interval '16 days'
+         union all
+         select id from release where membership_id = $1 and voided_at is not null and happened_at > now() - interval '16 days'
+         union all
+         select id from fuel_load where membership_id = $1 and voided_at is not null and happened_at > now() - interval '16 days'
+         order by 1",
+    )
+    .bind(device.membership)
+    .fetch_all(&mut *tx)
+    .await?;
     let reported = incidents::reported_by(&mut tx, device.membership).await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Json(Snapshot {
+    Ok(Snapshot {
+        voided,
         releases: planned,
         lots,
         incidents: reported,
@@ -115,7 +143,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
             .into_iter()
             .map(|(id, point_id, due_on, is_done)| PlannedVisit { id, point_id, due_on, is_done })
             .collect(),
-    }))
+    })
 }
 
 #[derive(sqlx::FromRow)]

@@ -22,6 +22,8 @@ pub enum Phone {
     },
     /// Connected, and still without its first download.
     Empty,
+    /// Its first download was written for a newer version of the app.
+    Outdated,
     Ready(Box<Today>),
 }
 
@@ -53,6 +55,9 @@ pub struct Today {
     /// Only while the route has to be recorded.
     pub route: Option<Route>,
     pub update: Option<NextApp>,
+    /// The server sends a plan that this version does not understand, so the one on screen is old.
+    #[serde(default)]
+    pub is_outdated: bool,
 }
 
 /// A newer version of the app.

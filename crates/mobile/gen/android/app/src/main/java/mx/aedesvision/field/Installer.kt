@@ -19,7 +19,7 @@ private const val ACTION = "mx.aedesvision.field.INSTALLED"
  *
  * Since Android 12 an app can update itself without asking, when the system agrees. Otherwise the person confirms.
  */
-class Installer(private val activity: Activity) {
+class Installer(private val activity: Activity, private val isSeen: () -> Boolean) {
     fun install(file: File, ask: Boolean, done: (String?) -> Unit) {
         if (!ask && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             done(null)
@@ -41,6 +41,12 @@ class Installer(private val activity: Activity) {
                     file.inputStream().use { it.copyTo(to) }
                     session.fsync(to)
                 }
+                // Copying takes a while, and the person may be back.
+                if (!ask && isSeen()) {
+                    session.abandon()
+                    done(null)
+                    return
+                }
                 listen(id, ask, done)
                 // Android fills in the answer, so it has to be able to change it.
                 val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
@@ -60,7 +66,8 @@ class Installer(private val activity: Activity) {
                 val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                    if (ask && question != null) {
+                    // From behind, Android would ignore the question and the screen would wait forever.
+                    if (ask && question != null && isSeen()) {
                         activity.startActivity(question)
                         return
                     }

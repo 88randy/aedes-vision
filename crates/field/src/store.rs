@@ -13,9 +13,13 @@ use aedes_domain::{
     signatures::SignatureRecord,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use sha2::{Digest, Sha256};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::remote::hex;
+
+/// Records are listed as they were written, by `rowid`. Their ids carry the clock, which may be moved back.
 const SCHEMA: &str = "
 create table setting (key text primary key, value text not null) strict;
 create table record (
@@ -58,7 +62,7 @@ create table record (
     problem text,
     version integer not null default 1
 ) strict;
-insert into record select id, owner, kind, day, body, point, status, problem, version from old_record;
+insert into record select id, owner, kind, day, body, point, status, problem, version from old_record order by rowid;
 drop table old_record;
 create index record_waiting on record (owner, status);
 pragma user_version = 2;
@@ -106,7 +110,7 @@ impl From<serde_json::Error> for StoreError {
 }
 
 /// The last workday may still be open, so it is never deleted.
-const NOT_LAST_WORKDAY: &str = "id not in (select max(id) from record where kind = 'workday' group by owner)";
+const NOT_LAST_WORKDAY: &str = "rowid not in (select max(rowid) from record where kind = 'workday' group by owner)";
 
 type Result<T> = std::result::Result<T, StoreError>;
 
@@ -153,8 +157,7 @@ impl Store {
     /// The key comes from the Android Keystore.
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self> {
         let db = Connection::open(path)?;
-        let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-        db.pragma_update(None, "key", format!("x'{hex}'"))?;
+        db.pragma_update(None, "key", format!("x'{}'", hex(key)))?;
         // A visit confirmed on screen has to survive the battery running out.
         db.pragma_update(None, "journal_mode", "wal")?;
         db.pragma_update(None, "synchronous", "full")?;
@@ -174,9 +177,13 @@ impl Store {
     }
 
     fn set(&self, key: &str, value: &impl serde::Serialize) -> Result<()> {
+        self.set_text(key, &serde_json::to_string(value)?)
+    }
+
+    fn set_text(&self, key: &str, value: &str) -> Result<()> {
         self.db.execute(
             "insert into setting values (?1, ?2) on conflict (key) do update set value = excluded.value",
-            params![key, serde_json::to_string(value)?],
+            params![key, value],
         )?;
         Ok(())
     }
@@ -210,8 +217,16 @@ impl Store {
         self.setting("snapshot")
     }
 
-    pub fn save_snapshot(&self, snapshot: &Snapshot) -> Result<()> {
-        self.set("snapshot", snapshot)
+    /// As the server wrote it, so a newer app also finds what this one does not know.
+    pub fn save_snapshot(&self, text: &str) -> Result<()> {
+        self.set_text("snapshot", text)
+    }
+
+    /// The hash that tells the server which plan this phone already has.
+    pub fn plan_hash(&self) -> Result<Option<String>> {
+        let text: Option<String> =
+            self.db.query_row("select value from setting where key = 'snapshot'", [], |row| row.get(0)).optional()?;
+        Ok(text.map(|text| hex(&Sha256::digest(text))))
     }
 
     pub fn save_workday(&self, owner: Uuid, day: Date, workday: &WorkdayRecord) -> Result<()> {
@@ -252,7 +267,7 @@ impl Store {
         let found: Option<(String, String)> = self
             .db
             .query_row(
-                "select day, body from record where owner = ?1 and kind = 'workday' order by id desc limit 1",
+                "select day, body from record where owner = ?1 and kind = 'workday' order by rowid desc limit 1",
                 [owner.to_string()],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -296,7 +311,7 @@ impl Store {
         kind: &str,
     ) -> Result<Vec<(T, bool, Option<String>)>> {
         let mut statement = self.db.prepare_cached(
-            "select body, status = 'sent', problem from record where owner = ?1 and kind = ?2 order by id",
+            "select body, status = 'sent', problem from record where owner = ?1 and kind = ?2 order by rowid",
         )?;
         let rows = statement
             .query_map([&owner.to_string(), kind], |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)))?
@@ -315,7 +330,7 @@ impl Store {
     /// Oldest first.
     fn of_points<T: serde::de::DeserializeOwned>(&self, owner: Uuid, kind: &str) -> Result<Vec<Saved<T>>> {
         let mut statement = self.db.prepare_cached(
-            "select body, day, problem, point from record where owner = ?1 and kind = ?2 order by id",
+            "select body, day, problem, point from record where owner = ?1 and kind = ?2 order by rowid",
         )?;
         let rows = statement
             .query_map([owner.to_string().as_str(), kind], |row| {
@@ -354,6 +369,15 @@ impl Store {
         Ok(())
     }
 
+    /// What someone voided on the web no longer happened. What the server has not seen stays.
+    pub fn forget_voided(&self, voided: &[Uuid]) -> Result<()> {
+        let mut statement = self.db.prepare_cached("delete from record where id = ?1 and status = 'sent'")?;
+        for id in voided {
+            statement.execute([id.to_string()])?;
+        }
+        Ok(())
+    }
+
     /// Everything the server does not have, of everyone who used this phone.
     pub fn unsent(&self) -> Result<u32> {
         Ok(self.db.query_row("select count(*) from record where status <> 'sent'", [], |row| row.get(0))?)
@@ -383,7 +407,7 @@ impl Store {
         let mut take = |kind: &str, limit: u32| -> Result<Vec<String>> {
             let mut statement = self.db.prepare_cached(
                 "select id, version, body from record
-                 where owner = ?1 and status = 'waiting' and kind = ?2 order by id limit ?3",
+                 where owner = ?1 and status = 'waiting' and kind = ?2 order by rowid limit ?3",
             )?;
             let read = |row: &Row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?));
             let mut bodies = Vec::new();

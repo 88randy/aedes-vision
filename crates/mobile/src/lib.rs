@@ -119,14 +119,15 @@ fn follow_versions(app: &AppHandle) {
     }
 }
 
-/// By itself only once, and never in front of someone, because Android closes the app.
+/// Never in front of someone, because Android closes the app. A few times at most, because each one copies the file.
 fn install_when_left(app: &AppHandle) {
-    while app.state::<Phone>().wait_until_left() {
+    let mut attempts = 0;
+    while attempts < 3 && app.state::<Phone>().wait_until_left() {
         let core = app.state::<Core>();
         let Ok(field) = core.field() else { return };
         if field.app_to_install(true, OffsetDateTime::now_utc()).is_ok_and(|file| file.is_some()) {
+            attempts += 1;
             let _ = install_app(app, false);
-            return;
         }
     }
 }
@@ -138,10 +139,18 @@ fn open(app: &AppHandle) -> Option<Field<Http>> {
     Field::open(&folder.join("field.db"), &key, Http::default()).ok()
 }
 
+/// The Keystore may fail for a moment after the phone starts.
+fn open_patiently(app: &AppHandle) -> Option<Field<Http>> {
+    (0..5).find_map(|attempt| {
+        thread::sleep(Duration::from_millis(500 * attempt));
+        open(app)
+    })
+}
+
 /// Sends in the background for as long as Android keeps the process.
 fn work(app: AppHandle) {
     let core = app.state::<Core>().inner().clone();
-    let _ = core.0.set(open(&app));
+    let _ = core.0.set(open_patiently(&app));
     let Ok(field) = core.field() else { return };
     loop {
         // Without signal it tries again later; the screens show what is waiting.

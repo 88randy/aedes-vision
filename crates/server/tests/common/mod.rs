@@ -41,6 +41,8 @@ pub struct Client {
 
 pub struct Reply {
     pub status: StatusCode,
+    /// What tells this answer apart from an earlier one.
+    pub tag: Option<String>,
     pub body: Value,
 }
 
@@ -96,8 +98,9 @@ impl Client {
             self.cookie = Some(cookie.split(';').next().unwrap().to_owned());
         }
         let status = response.status();
+        let tag = response.headers().get(header::ETAG).map(|tag| tag.to_str().unwrap().to_owned());
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        Reply { status, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null) }
+        Reply { status, tag, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null) }
     }
 
     pub async fn put(&mut self, path: &str, body: Value) -> Reply {

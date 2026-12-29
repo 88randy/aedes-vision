@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     App, apk,
-    auth::Member,
+    auth::{Member, secrets::hex},
     db,
     developer::Developer,
     devices::FieldDevice,
@@ -38,10 +38,6 @@ pub fn routes() -> Router<App> {
 /// Apart because an application is larger than any other request.
 pub fn upload_route() -> Router<App> {
     Router::new().route("/developer/apps", get(list).post(upload)).layer(DefaultBodyLimit::disable())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[derive(sqlx::FromRow)]
