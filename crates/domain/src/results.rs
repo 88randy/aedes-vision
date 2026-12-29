@@ -151,13 +151,18 @@ pub struct Reason {
     pub reason: String,
 }
 
-/// When a visit needs attention, how long routes are kept, and what is signed for a motorcycle.
+/// When a visit needs attention, how much fits in a day, how long routes are kept, and what is signed for a
+/// motorcycle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub max_distance_m: i32,
     pub max_clock_min: i32,
     pub max_bag_hours: i32,
     pub route_days: i32,
+    /// Points for one person in one day.
+    pub daily_goal: i32,
+    /// From Sunday, which is 0.
+    pub work_days: Vec<i16>,
     pub loan_terms: String,
 }
 
@@ -167,6 +172,9 @@ impl Settings {
             && (1..=1440).contains(&self.max_clock_min)
             && (1..=720).contains(&self.max_bag_hours)
             && (1..=3650).contains(&self.route_days)
+            && (1..=500).contains(&self.daily_goal)
+            && (1..=7).contains(&self.work_days.len())
+            && self.work_days.iter().all(|day| (0..7).contains(day))
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')
     }

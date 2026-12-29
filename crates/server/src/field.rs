@@ -319,13 +319,20 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
         .await?;
     let center = center.ok_or(ApiError::Invalid("unknown_point"))?;
     // An assignment that does not match is not worth losing the visit.
-    let assignment: Option<Uuid> =
+    let mut assignment: Option<Uuid> =
         sqlx::query_scalar("select id from assignment where id = $1 and point_id = $2 and membership_id = $3")
             .bind(visit.assignment_id)
             .bind(visit.point_id)
             .bind(device.membership)
             .fetch_optional(&mut *conn)
             .await?;
+    // It may have moved to another day or person while the phone had no signal. The point is already visited, so
+    // nobody else has to go. Asked again after waiting for whoever is moving it now.
+    if let Some(asked) = assignment {
+        let now: Uuid = sqlx::query_scalar("select current_assignment($1)").bind(asked).fetch_one(&mut *conn).await?;
+        sqlx::query("select id from assignment where id = $1 for key share").bind(now).execute(&mut *conn).await?;
+        assignment = sqlx::query_scalar("select current_assignment($1)").bind(asked).fetch_one(&mut *conn).await?;
+    }
     let outcome = visit.outcome.clean().map_err(ApiError::Invalid)?;
     let left = visit.left.clean(&outcome).map_err(ApiError::Invalid)?;
     let used = clean_used(visit.supplies).map_err(ApiError::Invalid)?;
@@ -400,13 +407,19 @@ async fn save_release(
         .await?;
     let center = center.ok_or(ApiError::Invalid("unknown_point"))?;
     // A plan that does not match is not worth losing the release.
-    let plan: Option<Uuid> =
+    let mut plan: Option<Uuid> =
         sqlx::query_scalar("select id from release_plan where id = $1 and point_id = $2 and membership_id = $3")
             .bind(release.plan_id)
             .bind(release.point_id)
             .bind(device.membership)
             .fetch_optional(&mut *conn)
             .await?;
+    // The same as with visits.
+    if let Some(asked) = plan {
+        let now: Uuid = sqlx::query_scalar("select current_release_plan($1)").bind(asked).fetch_one(&mut *conn).await?;
+        sqlx::query("select id from release_plan where id = $1 for key share").bind(now).execute(&mut *conn).await?;
+        plan = sqlx::query_scalar("select current_release_plan($1)").bind(asked).fetch_one(&mut *conn).await?;
+    }
     let (lot, quantity, skipped) = match release.outcome {
         ReleaseOutcome::Released { lot_id, quantity } => (Some(lot_id), Some(quantity), None),
         ReleaseOutcome::Skipped { reason } => (None, None, Some(reason.as_str())),

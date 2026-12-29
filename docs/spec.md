@@ -41,6 +41,17 @@ Supervisors and admins keep it. Field staff do not record anything: whoever hand
 
 A code is read with a scanner that types, with the camera of the device, or by hand. Browsers offer the camera only on secure pages.
 
+### Handing out the week
+
+- **Asignación** is a board: a lane for each person with their seven days, and one with the quadrants nobody has that week. Visits and releases share it. The same board turns into a grid of people by days.
+- A quadrant is dragged to a day, or to a person, who gets it on their lightest work day. Without a mouse, opening the card offers person, day, how many points and how many capsules. A release never planned before asks for its capsules.
+- Each day shows its points against the **daily goal** of the organization. Going over it is allowed and marked. The goal and the work days are settings.
+- **Absences** (rest, vacation, sick, other) close those days for any new work. What the person already had is shown, and one button shares it among the others.
+- **Share** hands out what is left: first to who had the quadrant before, within the goal, on work days and without absences. What does not fit stays unassigned, and is said before accepting.
+- **Repeat** copies the last week with work to one or more weeks, after showing the result.
+- Each change is recorded with its author and can be undone, until part of that work is done or moves again. Moving cancels a plan and creates another that points to it, so nothing is lost. A visit made without signal is matched to the plan that is current when it arrives.
+- Past days are read only. **Visitas** and **Liberaciones** remain for choosing point by point on the map.
+
 ### Releases
 
 - What is released are capsules with mosquito eggs, so every quantity counts capsules.
@@ -139,7 +150,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has at most one ovitrap at a time. The point and the ovitrap have their own QR, and either opens the visit.

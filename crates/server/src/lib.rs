@@ -3,6 +3,7 @@
 pub mod admin;
 mod assignments;
 pub mod auth;
+mod board;
 mod centers;
 pub mod cleaning;
 pub mod db;
@@ -86,6 +87,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(links::routes())
         .merge(points::routes())
         .merge(assignments::routes())
+        .merge(board::routes())
         .merge(labels::routes())
         .merge(traps::routes())
         .merge(devices::routes())

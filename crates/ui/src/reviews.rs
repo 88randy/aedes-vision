@@ -143,6 +143,8 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
+    let goal = RwSignal::new(settings.daily_goal.to_string());
+    let work_days = RwSignal::new(settings.work_days);
     let terms = RwSignal::new(settings.loan_terms);
     let submit = move || {
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
@@ -151,6 +153,8 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             max_clock_min: read(clock),
             max_bag_hours: read(bag),
             route_days: read(routes),
+            daily_goal: read(goal),
+            work_days: work_days.get_untracked(),
             loan_terms: terms.get_untracked(),
         };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, |()| tell("Ajustes guardados."));
@@ -170,6 +174,31 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             </div>
         }
     };
+    let days = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
+        .into_iter()
+        .zip(0_i16..)
+        .map(|(name, day)| {
+            let toggle = move |_| {
+                work_days.update(|days| {
+                    let before = days.len();
+                    days.retain(|d| *d != day);
+                    if days.len() == before {
+                        days.push(day);
+                    }
+                });
+            };
+            view! {
+                <button
+                    type="button"
+                    class="chip"
+                    aria-pressed=move || work_days.with(|days| days.contains(&day)).to_string()
+                    on:click=toggle
+                >
+                    {name}
+                </button>
+            }
+        })
+        .collect_view();
     view! {
         <div class="narrow">
         <h2>"Pedir revisión cuando"</h2>
@@ -178,6 +207,14 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("distance", "La visita se guarda lejos del punto, a más de", "metros", distance, ("10", "5000"))}
                 {row("clock", "El reloj del teléfono está mal por más de", "minutos", clock, ("1", "1440"))}
                 {row("bag", "La bolsa no llega al laboratorio en", "horas", bag, ("1", "720"))}
+            </div>
+            <h2>"Asignación"</h2>
+            <div class="rows">
+                {row("goal", "Meta de cada persona por día", "puntos", goal, ("1", "500"))}
+                <fieldset class="row">
+                    <legend>"Días de trabajo"</legend>
+                    <span class="chips">{days}</span>
+                </fieldset>
             </div>
             <h2>"Recorridos"</h2>
             <div class="rows">

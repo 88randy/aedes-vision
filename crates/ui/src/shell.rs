@@ -10,6 +10,7 @@ use leptos_router::{
 
 use crate::{
     State, api,
+    board::Assignments,
     centers::Centers,
     history::History,
     incidents::{IncidentDetail, Incidents},
@@ -83,6 +84,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
+                    <Route path=path!("/asignacion") view=|| view! { <Only roles=PLANNERS><Assignments /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
                     <Route path=path!("/liberaciones") view=|| view! { <Only roles=PLANNERS><Releases /></Only> } />
                     <Route path=path!("/plan-liberaciones") view=|| view! { <Only roles=PLANNERS><PlanReleases /></Only> } />
@@ -147,6 +149,7 @@ const SECTIONS: &[(&str, &str, &[Role], &[Page])] = &[
         &[("/revisar", "Visitas"), ("/incidencias", "Incidencias")],
     ),
     ("Historial", "M4 5v5h5M4.6 14a8 8 0 1 0 1-7.6L4 10M12 8v4l3 2", PLANNERS, &[("/historial", "Historial")]),
+    ("Asignación", "M4 5h4v14H4ZM10 5h4v9h-4ZM16 5h4v6h-4Z", PLANNERS, &[("/asignacion", "Asignación")]),
     (
         "Visitas",
         "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21ZM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
