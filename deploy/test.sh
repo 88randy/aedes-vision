@@ -65,7 +65,13 @@ login() {
 }
 [ "$(login)" = 200 ]
 [ "$(site https://localhost/resultados)" = 200 ]
-[ "$(site https://localhost/files/map.pmtiles)" = 204 ]
+# The server downloads the map by itself, as a person without privileges and with a read-only disk.
+for _ in $(seq 60); do
+  map=$(site https://localhost/files/map.pmtiles)
+  [ "$map" = 200 ] && break
+  sleep 1
+done
+[ "$map" = 200 ]
 [ "$(site http://localhost/)" = 308 ]
 docker compose logs weather | grep "Server started" > /dev/null
 
