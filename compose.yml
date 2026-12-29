@@ -9,14 +9,16 @@ services:
     environment: { POSTGRES_PASSWORD: local, POSTGRES_DB: aedes }
     volumes: ["postgres:/var/lib/postgresql/data"]
     configs: [{ source: roles, target: /docker-entrypoint-initdb.d/roles.sql }]
-    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 60 }
+    healthcheck:
+      { test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 60 }
 
   # Prepares the database each time, and creates accounts: docker compose run --rm -T owner create-admin …
   owner:
     image: aedes-vision
     platform: linux/amd64
     build: .
-    environment: { OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes" }
+    environment:
+      { OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes" }
     command: migrate
     depends_on: { postgres: { condition: service_healthy } }
 
