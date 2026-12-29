@@ -350,12 +350,32 @@ test("the camera reads the code that the app draws", async () => {
   try {
     const context = await camera.newContext({ baseURL: server.url });
     await context.addCookies(cookies);
+    // The first camera of some computers never starts, so the next one is used.
+    await context.addInitScript(() => {
+      const media = navigator.mediaDevices;
+      const real = media.getUserMedia.bind(media);
+      media.getUserMedia = async (wanted) => {
+        if ((wanted?.video as MediaTrackConstraints).facingMode)
+          throw new DOMException("busy", "NotReadableError");
+        return real(wanted);
+      };
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(8_000);
     await page.goto("/existencias");
     await page.getByRole("button", { name: "Usar la cámara" }).click();
     await page.getByRole("heading", { name: "Bolsas" }).waitFor();
     expect(new URL(page.url()).pathname).toBe("/existencias/L-000001");
+
+    // When none starts, it says why.
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException("busy", "NotReadableError");
+      };
+    });
+    await page.getByRole("link", { name: "Existencias" }).first().click();
+    await page.getByRole("button", { name: "Usar la cámara" }).click();
+    await page.getByText("La cámara no responde.").waitFor();
   } finally {
     await camera.close();
     await rm(folder, { recursive: true });

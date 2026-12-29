@@ -63,9 +63,7 @@ web-sys = { version = "0.3.108", features = [
   "HtmlVideoElement",
   "HtmlMediaElement",
   "ImageData",
-  "MediaDevices",
   "MediaStream",
-  "MediaStreamConstraints",
   "MediaStreamTrack",
 ] }
 
