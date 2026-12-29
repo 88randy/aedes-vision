@@ -6,7 +6,19 @@ Ovitrap traceability for vector control programs: assign, visit, receive, count,
 - [UI rules](docs/ui.md)
 - [Operate it](docs/operate.md): deploy, go back, restore
 
-## Run it
+## Try it
+
+Needs only Docker, with 15 GB of free disk. The first time it compiles everything.
+
+```sh
+docker compose up --build --detach --wait server
+echo "a long password to try it" | docker compose run --rm -T owner create-admin "My company" admin@example.test "Admin"
+echo "a long password to try it" | docker compose run --rm -T owner create-developer dev@example.test "Dev"
+```
+
+Open <http://localhost:8080>. `docker compose stop` keeps the data and `docker compose down --volumes` deletes it. For streets on the maps, put `map.pmtiles` in `files/` as [described here](docs/operate.md#street-map).
+
+## Change it
 
 Needs Rust, [Trunk](https://trunkrs.dev), Bun and PostgreSQL 16. Copy `.env.example` to `.env`, fill it in and load it into the shell.
 
