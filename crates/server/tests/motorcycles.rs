@@ -146,3 +146,29 @@ async fn a_service_starts_the_count_again(pool: PgPool) {
     let all: Vec<Motorcycle> = boss.get(&format!("/api/motorcycles?center_id={center}")).await.read();
     assert_eq!((all.len(), all[0].retired.as_deref()), (1, Some("Vendida")));
 }
+
+/// The day of the organization is always before the one of this center.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_odometer_follows_the_day_of_its_center(pool: PgPool) {
+    let (mut boss, organization) = admin(&pool, "norte", "jefa@norte.test").await;
+    sqlx::query("update organization set time_zone = 'Pacific/Pago_Pago'").execute(&pool).await.unwrap();
+    let place = json!({ "time_zone": "Pacific/Kiritimati" });
+    let center = json!({ "code": "N1", "name": "N", "place": place });
+    let center = boss.post("/api/centers", center).await.read::<Center>().id;
+    let person = field_person(&pool, &mut boss, "norte", center).await;
+    let id: Uuid = boss.post("/api/motorcycles", new_one(center, "AB-12")).await.read();
+    let lend = json!({ "person_id": person, "odometer": 1005, "note": "" });
+    boss.post(&format!("/api/motorcycles/{id}/loan"), lend).await.read::<i32>();
+    sqlx::query(
+        "insert into motorcycle_service (id, organization_id, motorcycle_id, kind, done_on, odometer, note, created_by)
+         select gen_random_uuid(), $1, $2, 'repair', (now() at time zone 'Pacific/Pago_Pago')::date, 9000, 'Frenos', id
+         from membership where organization_id = $1 limit 1",
+    )
+    .bind(organization)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The service was the day before, with a number that was written wrong.
+    assert_eq!(page(&mut boss, id).await.motorcycle.odometer, 1005);
+}

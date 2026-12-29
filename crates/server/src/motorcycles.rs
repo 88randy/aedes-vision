@@ -129,23 +129,26 @@ struct FuelRow {
     void_reason: Option<String>,
 }
 
-/// Newest first, with their trips. Only what was loaded after `since`.
+/// Newest first, with their trips.
 async fn read_fuel(
     conn: &mut PgConnection,
     center: Option<Uuid>,
     motorcycle: Option<Uuid>,
     since: Date,
+    before: Option<Date>,
 ) -> Result<Vec<FuelLoad>> {
     let rows: Vec<FuelRow> = sqlx::query_as(
         "select f.id, f.motorcycle_id, m.plate, who.name as person_name, f.happened_at, f.milliliters, f.cost_cents,
                 f.odometer, f.is_full, f.void_reason
          from fuel_load f join motorcycle m on m.id = f.motorcycle_id join person who on who.id = f.membership_id
          where ($1::uuid is null or m.center_id = $1) and ($2::uuid is null or m.id = $2) and f.happened_at >= $3
+           and ($4::date is null or f.happened_at < $4)
          order by f.motorcycle_id, f.happened_at, f.id",
     )
     .bind(center)
     .bind(motorcycle)
     .bind(since)
+    .bind(before)
     .fetch_all(conn)
     .await?;
     let mut loads: Vec<FuelLoad> = rows
@@ -193,7 +196,7 @@ async fn list(
     member.require_center(&mut tx, center_id).await?;
     // Older than what is averaged, so the first trip knows where it started.
     let since = today(&mut tx).await? - Duration::days(180);
-    let loads = read_fuel(&mut tx, Some(center_id), None, since).await?;
+    let loads = read_fuel(&mut tx, Some(center_id), None, since, None).await?;
     let rows = read(&mut tx, Some(center_id), None).await?;
     Ok(Json(rows.into_iter().map(|row| row.read(&loads)).collect()))
 }
@@ -294,7 +297,7 @@ async fn page(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> R
     let found = read(&mut tx, None, Some(id)).await?.pop().ok_or(ApiError::NotFound)?;
     member.require_center(&mut tx, found.center_id).await?;
     let since = today(&mut tx).await? - Duration::days(400);
-    let fuel = read_fuel(&mut tx, None, Some(id), since).await?;
+    let fuel = read_fuel(&mut tx, None, Some(id), since, None).await?;
     let loans = read_loans(&mut tx, Some(id), None).await?;
     let services: Vec<ServiceRow> = sqlx::query_as(
         "select s.id, s.kind = 'maintenance' as is_maintenance, s.done_on, s.odometer, s.cost_cents, s.note,
@@ -656,10 +659,13 @@ async fn month(
     member.require_center(&mut tx, center_id).await?;
     let first = on.replace_day(1).unwrap_or(on);
     // Earlier loads say where the first trip of the month started.
-    let loads = read_fuel(&mut tx, Some(center_id), None, first - Duration::days(90)).await?;
+    // A few days more, because the month of the center is not the one of UTC.
+    let (since, before) = (first - Duration::days(90), first + Duration::days(33));
+    let loads = read_fuel(&mut tx, Some(center_id), None, since, Some(before)).await?;
     let inside: Vec<Uuid> = sqlx::query_scalar(
-        "select f.id from fuel_load f join center_calendar o on o.organization_id = f.organization_id and o.center_id = $2
-         where date_trunc('month', f.happened_at at time zone o.time_zone)::date = $1",
+        "select f.id from fuel_load f join motorcycle m on m.id = f.motorcycle_id
+                             join center_calendar o on o.center_id = m.center_id
+         where m.center_id = $2 and f.happened_at between $1::date - 1 and $1::date + 33 and date_trunc('month', f.happened_at at time zone o.time_zone)::date = $1",
     )
     .bind(first)
     .bind(center_id)

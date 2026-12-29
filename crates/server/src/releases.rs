@@ -26,7 +26,7 @@ use crate::{
     App,
     assignments::can_plan,
     auth::Member,
-    board::begin_change,
+    board::{begin_change, take_out},
     db,
     error::{ApiError, Result},
 };
@@ -219,20 +219,7 @@ async fn plan(
 async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<()>> {
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
-    let center: Option<Uuid> =
-        sqlx::query_scalar("select center_id from release_plan where id = $1 and cancelled_at is null for update")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let center = center.ok_or(ApiError::NotFound)?;
-    member.require_center(&mut tx, center).await?;
-    let change = Uuid::now_v7();
-    begin_change(&mut tx, &member, change, center, ChangeKind::Removed).await?;
-    sqlx::query("update release_plan set cancelled_at = now(), cancelled_by = $2 where id = $1")
-        .bind(id)
-        .bind(change)
-        .execute(&mut *tx)
-        .await?;
+    take_out(&mut tx, &member, true, id).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "release_cancelled").await?;
     tx.commit().await?;
     Ok(Json(()))
@@ -467,6 +454,7 @@ pub async fn planned_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Pl
                 trap: None,
                 paddle: None,
             },
+            quadrant: Some(quadrant),
             due_on,
             quantity,
             is_done,

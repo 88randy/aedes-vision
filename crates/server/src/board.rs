@@ -426,6 +426,66 @@ async fn cancel(conn: &mut PgConnection, is_release: bool, ids: &[Uuid], change:
     Ok(sqlx::query(statement).bind(ids).bind(change).execute(conn).await?.rows_affected())
 }
 
+/// Who or what can no longer take part in the plan.
+pub enum Lost<'a> {
+    Center(Uuid),
+    Point(Uuid),
+    Person { id: Uuid, stays_in: &'a [Uuid] },
+}
+
+/// Cancels what was planned from today on and nobody did. What was done keeps its plan.
+pub async fn free_plans(conn: &mut PgConnection, lost: Lost<'_>) -> Result<()> {
+    let (center, point, person, stays_in) = match lost {
+        Lost::Center(id) => (Some(id), None, None, &[][..]),
+        Lost::Point(id) => (None, Some(id), None, &[][..]),
+        Lost::Person { id, stays_in } => (None, None, Some(id), stays_in),
+    };
+    for is_release in [false, true] {
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "select id from planned
+             where is_release = $1 and due_on >= app_today(center_id) and ($2::uuid is null or center_id = $2)
+               and ($3::uuid is null or point_id = $3) and ($4::uuid is null or membership_id = $4)
+               and not (center_id = any($5))",
+        )
+        .bind(is_release)
+        .bind(center)
+        .bind(point)
+        .bind(person)
+        .bind(stays_in)
+        .fetch_all(&mut *conn)
+        .await?;
+        let left = undone(conn, is_release, &ids).await?;
+        cancel(conn, is_release, &left, None).await?;
+    }
+    Ok(())
+}
+
+/// Those that nobody did. Nobody can do them either until this transaction ends.
+async fn undone(conn: &mut PgConnection, is_release: bool, ids: &[Uuid]) -> Result<Vec<Uuid>> {
+    lock(conn, is_release, ids).await?;
+    let left = sqlx::query_scalar("select id from planned where is_release = $1 and id = any($2) and not is_done");
+    Ok(left.bind(is_release).bind(ids).fetch_all(conn).await?)
+}
+
+/// Takes one thing out of the plan, from a list.
+pub async fn take_out(conn: &mut PgConnection, member: &Member, is_release: bool, id: Uuid) -> Result<()> {
+    let center: Option<Uuid> = sqlx::query_scalar("select center_id from planned where is_release = $1 and id = $2")
+        .bind(is_release)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let center = center.ok_or(ApiError::NotFound)?;
+    member.require_center(&mut *conn, center).await?;
+    let left = undone(conn, is_release, &[id]).await?;
+    let change = Uuid::now_v7();
+    begin_change(conn, member, change, center, ChangeKind::Removed).await?;
+    if cancel(conn, is_release, &left, Some(change)).await? == 1 {
+        Ok(())
+    } else {
+        Err(ApiError::Conflict("plan_changed"))
+    }
+}
+
 struct New {
     point: Uuid,
     person: Uuid,
@@ -694,7 +754,23 @@ async fn put_back(
     .bind(center)
     .fetch_one(&mut *conn)
     .await?;
-    if still_there != people.len() as i64 {
+    let (points, days): (Vec<_>, Vec<_>) = before.iter().map(|row| (row.0, row.2)).unzip();
+    let owners: Vec<Uuid> = before.iter().map(|row| row.1).collect();
+    let impossible: bool = sqlx::query_scalar(
+        "select exists (
+             select 1 from unnest($2::uuid[], $3::uuid[], $4::date[]) as b (point_id, person_id, due_on)
+             where not exists (select 1 from plannable p where p.is_release = $1 and p.point_id = b.point_id)
+                or exists (select 1 from absence a where a.membership_id = b.person_id and a.cancelled_at is null
+                             and b.due_on >= app_today($5) and b.due_on between a.from_on and a.to_on))",
+    )
+    .bind(is_release)
+    .bind(points)
+    .bind(owners)
+    .bind(days)
+    .bind(center)
+    .fetch_one(&mut *conn)
+    .await?;
+    if impossible || still_there != people.len() as i64 {
         return Err(ApiError::Conflict("cannot_undo"));
     }
     let rows = before.into_iter().map(|(point, person, due_on, quantity, replaces)| New {

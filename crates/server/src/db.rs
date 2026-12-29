@@ -54,6 +54,12 @@ pub async fn lock_inventory(conn: &mut PgConnection, organization: Uuid) -> sqlx
     Ok(())
 }
 
+/// The records of a person are saved one request at a time, so a retry finds what the first one saved.
+pub async fn lock_records(conn: &mut PgConnection, person: Uuid) -> sqlx::Result<()> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 3))").bind(person.to_string()).execute(conn).await?;
+    Ok(())
+}
+
 /// Like `audit`, for what someone does to another person's access.
 pub async fn audit_person(
     conn: &mut PgConnection,

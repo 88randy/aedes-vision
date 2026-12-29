@@ -1794,3 +1794,4 @@ El archivo pesa más de 150 MB. = The file is over 150 MB.
 Escribe qué cambió en menos de 1000 letras. = Write what changed in under 1000 letters.
 Elige el archivo APK. = Choose the APK file.
 Elegir archivo APK = Choose APK file
+Son demasiados renglones para un archivo. Elige menos días. = Too many rows for one file. Choose fewer days.

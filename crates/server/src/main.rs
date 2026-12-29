@@ -1,7 +1,7 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
 use aedes_server::{App, admin, cleaning, db, photos::Photos, router, weather, web};
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -74,7 +74,8 @@ async fn serve() -> Outcome {
     let pool = PgPoolOptions::new()
         .max_connections(20)
         .acquire_timeout(Duration::from_secs(5))
-        .connect(&required("DATABASE_URL")?)
+        // Compiling a query takes longer than running any of these.
+        .connect_with(required("DATABASE_URL")?.parse::<PgConnectOptions>()?.options([("jit", "off")]))
         .await?;
     db::check_role(&pool).await?;
     let secure_cookies = enabled("SECURE_COOKIES", true)?;

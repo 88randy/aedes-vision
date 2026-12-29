@@ -10,8 +10,7 @@ use aedes_domain::{
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::header,
-    response::IntoResponse,
+    response::Response,
     routing::get,
 };
 use serde::Deserialize;
@@ -24,6 +23,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
+    sheet::{plain, sheet},
 };
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
@@ -181,7 +181,7 @@ struct Period {
 }
 
 /// A file for people, so its words are in the language on screen.
-async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Response> {
     let say = |es, en| period.language.pick(es, en);
     member.require(READERS)?;
     let valid = (2000..2200).contains(&period.from.year()) && (2000..2200).contains(&period.to.year());
@@ -194,8 +194,6 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     let first_day = db::week_start(&mut tx).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "results_exported").await?;
     tx.commit().await?;
-    // The mark at the start tells Excel that accents are UTF-8.
-    let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
     let header = [
         say("Semana", "Week"),
         say("Año", "Year"),
@@ -209,8 +207,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
         say("Resultado", "Result"),
         say("Huevos", "Eggs"),
     ];
-    file.write_record(header).map_err(|_| ApiError::Internal("csv"))?;
-    for row in rows {
+    let rows = rows.into_iter().map(|row| {
         let week = first_day.week(row.on);
         let (reading, eggs) = match row.reading {
             Reading::Planned => (say("Por visitar", "To visit"), None),
@@ -225,7 +222,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
                 (if eggs > 0 { say("Con huevos", "With eggs") } else { say("Sin huevos", "No eggs") }, Some(eggs))
             }
         };
-        file.write_record([
+        vec![
             week.number.to_string(),
             week.year.to_string(),
             row.on.to_string(),
@@ -237,23 +234,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
             plain(row.bag_code.unwrap_or_default()),
             reading.to_owned(),
             eggs.map(|n| n.to_string()).unwrap_or_default(),
-        ])
-        .map_err(|_| ApiError::Internal("csv"))?;
-    }
-    let file = file.into_inner().map_err(|_| ApiError::Internal("csv"))?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                say("attachment; filename=\"resultados.csv\"", "attachment; filename=\"results.csv\""),
-            ),
-        ],
-        file,
-    ))
-}
-
-/// Spreadsheets run text that starts like a formula.
-pub(crate) fn plain(text: String) -> String {
-    if text.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{text}") } else { text }
+        ]
+    });
+    sheet(say("resultados", "results"), &header, rows)
 }

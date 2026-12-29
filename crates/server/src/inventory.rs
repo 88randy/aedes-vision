@@ -3,24 +3,21 @@
 use aedes_domain::{
     access::Role,
     inventory::{
-        Action, CarriedLot, Carrier, Closing, Destination, Held, Holder, Lot, LotDetail, MAX_ITEMS, MAX_MOVEMENTS,
-        MAX_QUANTITY, Movement, MovementKind, Movements, NewEntry, NewSupply, NewWarehouse, Operation, Saved,
-        ShelfChange, Stock, StockLot, Supply, SupplyChange, Unit, Warehouse, WarehouseChange,
+        Action, CarriedLot, Carrier, Closing, Destination, Lot, MAX_ITEMS, MAX_QUANTITY, MovementKind, NewEntry,
+        NewSupply, NewWarehouse, Operation, Saved, Stock, StockLot, Supply, SupplyChange, Unit, Warehouse,
+        WarehouseChange,
     },
-    region::Language,
     results::Reason,
     text,
 };
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::header,
-    response::IntoResponse,
     routing::{get, post, put},
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -28,11 +25,9 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result, taken},
-    results::plain,
 };
 
-/// Rows in one file.
-const MAX_EXPORT: usize = 50_000;
+mod ledger;
 
 const KEEPERS: &[Role] = &[Role::Supervisor, Role::Admin];
 
@@ -44,10 +39,10 @@ pub fn routes() -> Router<App> {
         .route("/inventory/warehouses/{id}", put(change_warehouse))
         .route("/inventory/stock", get(stock))
         .route("/inventory/carried", get(carried))
-        .route("/inventory/lots/{code}", get(lot))
-        .route("/inventory/movements", get(movements))
-        .route("/inventory/movements.csv", get(download))
-        .route("/inventory/vouchers/{folio}", get(voucher))
+        .route("/inventory/lots/{code}", get(ledger::lot))
+        .route("/inventory/movements", get(ledger::movements))
+        .route("/inventory/movements.csv", get(ledger::download))
+        .route("/inventory/vouchers/{folio}", get(ledger::voucher))
         .route("/inventory/movements/{id}/reverse", post(reverse))
         .route("/inventory/entries", post(enter))
         .route("/inventory/operations", post(operate))
@@ -315,289 +310,6 @@ async fn carried(
         }
     }
     Ok(Json(carriers))
-}
-
-// What happened
-
-#[derive(sqlx::FromRow)]
-struct MovementRow {
-    id: Uuid,
-    folio: i32,
-    happened_at: OffsetDateTime,
-    kind: String,
-    lot_code: String,
-    supply_name: String,
-    unit: String,
-    quantity: i32,
-    from_center: Option<String>,
-    from_person: Option<String>,
-    from_warehouse: Option<String>,
-    to_center: Option<String>,
-    to_person: Option<String>,
-    to_warehouse: Option<String>,
-    made_by: String,
-    reason: Option<String>,
-    is_reversed: bool,
-    change: Option<i64>,
-    balance: Option<i64>,
-}
-
-/// Only movements of centers within reach: `$1` covers every center, `$2` is the membership.
-macro_rules! select_movements {
-    ($rest:literal) => {
-        select_movements!("(select null::uuid as id, null::bigint as change, null::bigint as balance)", $rest)
-    };
-    ($shelf:literal, $rest:literal) => {
-        concat!(
-            "select m.id, m.folio, m.happened_at, m.kind::text, l.code as lot_code, s.name as supply_name,
-                    s.unit::text, m.quantity, cf.name as from_center, uf.display_name as from_person,
-                    ct.name as to_center, ut.display_name as to_person,
-                    several_warehouse(m.from_warehouse_id) as from_warehouse,
-                    several_warehouse(m.to_warehouse_id) as to_warehouse, u.display_name as made_by, m.reason,
-                    exists (select 1 from stock_movement r where r.reverses_id = m.id) as is_reversed,
-                    shelf.change, shelf.balance
-             from stock_movement m left join ",
-            $shelf,
-            " shelf on shelf.id = m.id
-             join supply_lot l on l.id = m.lot_id join supply s on s.id = l.supply_id
-             left join center cf on cf.id = m.from_center_id left join center ct on ct.id = m.to_center_id
-             left join membership pf on pf.id = m.from_person_id left join app_user uf on uf.id = pf.user_id
-             left join membership pt on pt.id = m.to_person_id left join app_user ut on ut.id = pt.user_id
-             join membership p on p.id = m.created_by join app_user u on u.id = p.user_id
-             where ($1 or exists (select 1 from membership_center mc where mc.membership_id = $2
-                                  and mc.center_id in (m.from_center_id, m.to_center_id))) ",
-            $rest
-        )
-    };
-}
-
-fn read_movement(row: MovementRow) -> Result<Movement> {
-    let holder = |center: Option<String>, person_name, warehouse_name| {
-        center.map(|center_name| Holder { center_name, person_name, warehouse_name })
-    };
-    Ok(Movement {
-        id: row.id,
-        folio: row.folio,
-        at: row.happened_at,
-        kind: MovementKind::parse(&row.kind).ok_or(ApiError::Internal("unknown movement"))?,
-        lot_code: row.lot_code,
-        supply_name: row.supply_name,
-        unit: unit(&row.unit)?,
-        quantity: row.quantity,
-        from: holder(row.from_center, row.from_person, row.from_warehouse),
-        to: holder(row.to_center, row.to_person, row.to_warehouse),
-        made_by: row.made_by,
-        reason: row.reason,
-        is_reversed: row.is_reversed,
-        shelf: row.change.zip(row.balance).map(|(change, balance)| ShelfChange { change, balance }),
-    })
-}
-
-#[derive(Deserialize)]
-struct Period {
-    center_id: Uuid,
-    from: Date,
-    to: Date,
-    kind: Option<MovementKind>,
-    supply_id: Option<Uuid>,
-    warehouse_id: Option<Uuid>,
-    /// Of the words in the file.
-    #[serde(default)]
-    language: Language,
-}
-
-async fn movements(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Json<Movements>> {
-    let mut movements = in_period(&app, &member, &period, MAX_MOVEMENTS + 1).await?;
-    let has_more = movements.len() > MAX_MOVEMENTS;
-    movements.truncate(MAX_MOVEMENTS);
-    Ok(Json(Movements { movements, has_more }))
-}
-
-async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) -> Result<Vec<Movement>> {
-    member.require(KEEPERS)?;
-    if period.to < period.from || period.to - period.from > Duration::days(366) {
-        return Err(ApiError::Invalid("invalid_period"));
-    }
-    let mut tx = member.begin(app).await?;
-    member.require_center(&mut tx, period.center_id).await?;
-    let rows: Vec<MovementRow> = sqlx::query_as(select_movements!(
-        // The balance needs everything that ever moved here, not only the period.
-        "(select id, change,
-                 (sum(change) over (partition by supply_id order by happened_at, id))::bigint as balance
-          from (select a.id, b.supply_id, a.happened_at,
-                       (case when a.to_center_id = $3 and a.to_person_id is null
-                                  and ($9::uuid is null or a.to_warehouse_id = $9) then a.quantity else 0 end
-                        - case when a.from_center_id = $3 and a.from_person_id is null
-                                    and ($9::uuid is null or a.from_warehouse_id = $9) then a.quantity else 0 end
-                       )::bigint as change
-                from stock_movement a join supply_lot b on b.id = a.lot_id
-                where $3 in (a.from_center_id, a.to_center_id) and ($8::uuid is null or b.supply_id = $8)) moved)",
-        "and $3 in (m.from_center_id, m.to_center_id) and ($6::text is null or m.kind::text = $6)
-         and ($8::uuid is null or l.supply_id = $8)
-         and ($9::uuid is null or $9 in (m.from_warehouse_id, m.to_warehouse_id))
-         and m.happened_at >= $4::date::timestamp at time zone
-             (select time_zone from center_calendar where center_id = $3)
-         and m.happened_at < ($5::date + 1)::timestamp at time zone
-             (select time_zone from center_calendar where center_id = $3)
-         order by m.happened_at desc, m.id desc limit $7"
-    ))
-    .bind(member.role.covers_every_center())
-    .bind(member.membership)
-    .bind(period.center_id)
-    .bind(period.from)
-    .bind(period.to)
-    .bind(period.kind.map(MovementKind::as_str))
-    .bind(limit as i64)
-    .bind(period.supply_id)
-    .bind(period.warehouse_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    rows.into_iter().map(read_movement).collect()
-}
-
-fn kind_name(kind: MovementKind, language: Language) -> &'static str {
-    let say = |es, en| language.pick(es, en);
-    match kind {
-        MovementKind::Entry => say("Entrada", "Entry"),
-        MovementKind::Transfer => say("Traslado", "Transfer"),
-        MovementKind::HandOut => say("Entrega", "Handover"),
-        MovementKind::GiveBack => say("Devolución", "Return"),
-        MovementKind::Use => say("Uso", "Use"),
-        MovementKind::Loss => say("Pérdida", "Loss"),
-        MovementKind::Count => say("Ajuste por conteo", "Count adjustment"),
-        MovementKind::Reversal => say("Corrección", "Correction"),
-    }
-}
-
-async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
-    let say = |es, en| period.language.pick(es, en);
-    let movements = in_period(&app, &member, &period, MAX_EXPORT).await?;
-    let mut tx = member.begin(&app).await?;
-    let zone: Vec<String> = sqlx::query_scalar(
-        "select to_char(at at time zone (select time_zone from center_calendar where center_id = $2), 'YYYY-MM-DD HH24:MI')
-         from unnest($1::timestamptz[]) with ordinality as t (at, place) order by place",
-    )
-    .bind(movements.iter().map(|m| m.at).collect::<Vec<_>>())
-    .bind(period.center_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "movements_downloaded").await?;
-    tx.commit().await?;
-    // The mark at the start tells Excel that accents are UTF-8.
-    let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
-    let titles = [
-        say("Folio", "Number"),
-        say("Fecha", "Date"),
-        say("Movimiento", "Movement"),
-        say("Insumo", "Supply"),
-        say("Lote", "Lot"),
-        say("Cantidad", "Quantity"),
-        say("De", "From"),
-        say("Para", "To"),
-        say("Cambio en el centro", "Change at the center"),
-        say("Queda en el centro", "Left at the center"),
-        say("Registró", "Recorded by"),
-        say("Motivo", "Reason"),
-        say("Deshecho", "Undone"),
-    ];
-    file.write_record(titles).map_err(|_| ApiError::Internal("csv"))?;
-    let place = |holder: Option<Holder>| plain(holder.map(|h| h.name()).unwrap_or_default());
-    for (m, at) in movements.into_iter().zip(zone) {
-        file.write_record([
-            m.folio.to_string(),
-            at,
-            kind_name(m.kind, period.language).to_owned(),
-            plain(m.supply_name),
-            m.lot_code,
-            m.quantity.to_string(),
-            place(m.from),
-            place(m.to),
-            m.shelf.map(|s| s.change.to_string()).unwrap_or_default(),
-            m.shelf.map(|s| s.balance.to_string()).unwrap_or_default(),
-            plain(m.made_by),
-            plain(m.reason.unwrap_or_default()),
-            if m.is_reversed { say("Sí", "Yes").to_owned() } else { String::new() },
-        ])
-        .map_err(|_| ApiError::Internal("csv"))?;
-    }
-    let file = file.into_inner().map_err(|_| ApiError::Internal("csv"))?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                say("attachment; filename=\"movimientos.csv\"", "attachment; filename=\"movements.csv\""),
-            ),
-        ],
-        file,
-    ))
-}
-
-/// Everything done in one operation, to read or print.
-async fn voucher(State(app): State<App>, member: Member, Path(folio): Path<i32>) -> Result<Json<Vec<Movement>>> {
-    member.require(KEEPERS)?;
-    let mut tx = member.begin(&app).await?;
-    let rows: Vec<MovementRow> = sqlx::query_as(select_movements!("and m.folio = $3 order by m.happened_at, m.id"))
-        .bind(member.role.covers_every_center())
-        .bind(member.membership)
-        .bind(folio)
-        .fetch_all(&mut *tx)
-        .await?;
-    if rows.is_empty() {
-        return Err(ApiError::NotFound);
-    }
-    Ok(Json(rows.into_iter().map(read_movement).collect::<Result<_>>()?))
-}
-
-async fn lot(State(app): State<App>, member: Member, Path(code): Path<String>) -> Result<Json<LotDetail>> {
-    member.require(KEEPERS)?;
-    let code = text::code(&code).map_err(|_| ApiError::NotFound)?;
-    let mut tx = member.begin(&app).await?;
-    let row: Option<LotRow> = sqlx::query_as(
-        "select l.id, l.code, s.id, s.name, s.unit::text, l.maker_code, l.expires_on
-         from supply_lot l join supply s on s.id = l.supply_id where l.code = $1",
-    )
-    .bind(code)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let lot = read_lot(row.ok_or(ApiError::NotFound)?)?;
-    let rows: Vec<MovementRow> =
-        sqlx::query_as(select_movements!("and m.lot_id = $3 order by m.happened_at desc, m.id desc limit $4"))
-            .bind(member.role.covers_every_center())
-            .bind(member.membership)
-            .bind(lot.id)
-            .bind(MAX_MOVEMENTS as i64)
-            .fetch_all(&mut *tx)
-            .await?;
-    // It never was in a center of this person.
-    if rows.is_empty() {
-        return Err(ApiError::NotFound);
-    }
-    type HeldRow = (Uuid, String, Option<String>, Option<String>, i64);
-    let held: Vec<HeldRow> = sqlx::query_as(
-        "select c.id, c.name, u.display_name, several_warehouse(n.warehouse_id), n.quantity
-         from stock_now n join center c on c.id = n.center_id
-              left join membership p on p.id = n.person_id left join app_user u on u.id = p.user_id
-         where n.lot_id = $1
-           and ($2 or exists (select 1 from membership_center mc where mc.center_id = c.id and mc.membership_id = $3))
-         order by c.name, u.display_name nulls first, 4",
-    )
-    .bind(lot.id)
-    .bind(member.role.covers_every_center())
-    .bind(member.membership)
-    .fetch_all(&mut *tx)
-    .await?;
-    let held = held.into_iter().map(|(center_id, center_name, person_name, warehouse_name, quantity)| Held {
-        center_id,
-        holder: Holder { center_name, person_name, warehouse_name },
-        quantity,
-    });
-    Ok(Json(LotDetail {
-        today: today(&mut tx, None).await?,
-        lot,
-        held: held.collect(),
-        movements: rows.into_iter().map(read_movement).collect::<Result<_>>()?,
-    }))
 }
 
 // Moving goods
@@ -914,24 +626,34 @@ async fn close(State(app): State<App>, member: Member, Json(closing): Json<Closi
         None
     };
     let plain = Mover { reason: None, ..explained };
-    let used: Vec<Uuid> = steps.iter().map(|(_, lot, _)| *lot).collect();
+    let explained_lots: Vec<Uuid> = steps.iter().map(|(_, lot, _)| *lot).collect();
     for (kind, lot, quantity) in steps {
         let to = back.filter(|_| kind == MovementKind::GiveBack);
         let mover = if kind == MovementKind::Loss { &explained } else { &plain };
         mover.make(&mut tx, Move { kind, lot, quantity, from, to, reverses: None }).await?;
     }
     // What the visits said they used is now explained.
-    sqlx::query(
+    let said: Vec<(Uuid, i32)> = sqlx::query_as(
         "update visit_supply x set operation_id = $1 from visit v
          where v.id = x.visit_id and x.operation_id is null and v.voided_at is null
-           and v.membership_id = $2 and v.center_id = $3 and x.lot_id = any($4)",
+           and v.membership_id = $2 and v.center_id = $3 and x.lot_id = any($4)
+         returning x.lot_id, x.quantity",
     )
     .bind(closing.id)
     .bind(closing.person_id)
     .bind(closing.center_id)
-    .bind(used)
-    .execute(&mut *tx)
+    .bind(&explained_lots)
+    .fetch_all(&mut *tx)
     .await?;
+    // A visit that arrived after the page was open is not explained by it.
+    let changed = closing.lines.iter().filter(|line| explained_lots.contains(&line.lot_id)).any(|line| {
+        let now: i64 =
+            said.iter().filter(|(lot, _)| *lot == line.lot_id).map(|(_, quantity)| i64::from(*quantity)).sum();
+        line.reported.is_some_and(|shown| shown != now)
+    });
+    if changed {
+        return Err(ApiError::Conflict("changed_meanwhile"));
+    }
     let folio = explained.folio(&mut tx).await?;
     tx.commit().await?;
     Ok(Json(Saved { folio }))
@@ -990,7 +712,11 @@ async fn reverse(
     // The visits still used it, so the next closing has to explain it.
     sqlx::query(
         "update visit_supply x set operation_id = null from stock_movement m
-         where m.id = $1 and m.kind = 'use' and x.operation_id = m.operation_id and x.lot_id = m.lot_id",
+         where m.id = $1 and x.operation_id = m.operation_id and x.lot_id = m.lot_id
+           and (m.kind = 'use' or not exists (
+                select 1 from stock_movement o
+                where o.organization_id = m.organization_id and o.operation_id = m.operation_id and o.lot_id = m.lot_id
+                  and not exists (select 1 from stock_movement r where r.reverses_id = o.id)))",
     )
     .bind(id)
     .execute(&mut *tx)

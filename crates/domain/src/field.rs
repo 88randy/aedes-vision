@@ -162,11 +162,13 @@ pub struct FieldSupply {
     pub left: i64,
 }
 
-/// The name of the point is its quadrant.
+/// The name of the point is its quadrant, in Spanish, for phones that do not know the field below.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlannedRelease {
     pub id: Uuid,
     pub point: FieldPoint,
+    #[serde(default)]
+    pub quadrant: Option<String>,
     pub due_on: Date,
     pub quantity: i32,
     /// Already made, for a phone that was connected again.

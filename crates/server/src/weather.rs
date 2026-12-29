@@ -8,6 +8,7 @@ use std::{
 use aedes_domain::{
     access::Role,
     weather::{CORNERS, Conditions, Released, Spot, Trap, WeatherReport, WeekFacts, corners, region, whole_week},
+    week::WeekStart,
     wolbachia::Tested,
 };
 use axum::{
@@ -193,9 +194,11 @@ async fn update_center(
     // The map shows more than the squares with points.
     needed.append(&mut region(&needed).1);
     let known: HashMap<(i16, i16), OffsetDateTime> = sqlx::query_as::<_, (i16, i16, OffsetDateTime)>(
-        "select latitude, longitude, max(brought_at) from weather_day where center_id = $1 group by 1, 2",
+        "select latitude, longitude, max(brought_at) from weather_day
+         where center_id = $1 and day >= current_date - $2::integer group by 1, 2",
     )
     .bind(center)
+    .bind(PAST_DAYS as i32)
     .fetch_all(&mut *tx)
     .await
     .map_err(text)?
@@ -366,7 +369,7 @@ async fn report(
     let traps = traps(&mut tx, center_id, last).await?;
     let releases = releases(&mut tx, center_id, first, last).await?;
     let counted = counted(&mut tx, center_id, first, last).await?;
-    let tested = tested(&mut tx, center_id, first, last).await?;
+    let tested = tested(&mut tx, center_id, first_day, first, last).await?;
     let weeks = (0..WEEKS)
         .map(|n| first + Duration::weeks(n))
         .map(|start| WeekFacts {
@@ -469,9 +472,15 @@ async fn releases(conn: &mut PgConnection, center: Uuid, first: Date, last: Date
     Ok(days.into_iter().map(|(day, planned, done, stopped)| (day, Released { planned, done, stopped })).collect())
 }
 
-async fn tested(conn: &mut PgConnection, center: Uuid, first: Date, last: Date) -> Result<HashMap<Date, Tested>> {
-    let weeks: Vec<(Date, i64, i64)> = sqlx::query_as(
-        "select collected_on - extract(dow from collected_on)::integer, sum(positive)::bigint, sum(negative)::bigint
+async fn tested(
+    conn: &mut PgConnection,
+    center: Uuid,
+    first_day: WeekStart,
+    first: Date,
+    last: Date,
+) -> Result<HashMap<Date, Tested>> {
+    let days: Vec<(Date, i64, i64)> = sqlx::query_as(
+        "select collected_on, sum(positive)::bigint, sum(negative)::bigint
          from pcr_result where center_id = $1 and collected_on between $2 and $3 + 6 group by 1",
     )
     .bind(center)
@@ -479,5 +488,11 @@ async fn tested(conn: &mut PgConnection, center: Uuid, first: Date, last: Date) 
     .bind(last)
     .fetch_all(conn)
     .await?;
-    Ok(weeks.into_iter().map(|(start, positive, negative)| (start, Tested { positive, negative })).collect())
+    let mut weeks = HashMap::<Date, Tested>::new();
+    for (day, positive, negative) in days {
+        let week = weeks.entry(first_day.of(day)).or_default();
+        week.positive += positive;
+        week.negative += negative;
+    }
+    Ok(weeks)
 }

@@ -463,6 +463,7 @@ fn a_release_is_made_once_and_its_lot_goes_down() {
     let plan = |due_on| PlannedRelease {
         id: Uuid::now_v7(),
         point: s.server.points[0].clone(),
+        quadrant: Some("C-1".into()),
         due_on,
         quantity: 200,
         is_done: false,

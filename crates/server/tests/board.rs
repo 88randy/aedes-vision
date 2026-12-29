@@ -315,3 +315,53 @@ async fn only_days_that_passed_count_as_missed(pool: PgPool) {
     sqlx::query("update assignment set due_on = $1").bind(last_week).execute(&pool).await.unwrap();
     assert_eq!(missed(&s.board(s.next - Duration::weeks(1)).await), Some(3));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn what_was_done_today_stays_when_the_rest_is_freed(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    let body =
+        json!({ "center_id": s.center, "point_ids": s.points, "person_id": s.leo, "due_on": s.today, "weeks": 1 });
+    s.boss.post("/api/assignments", body).await.read::<Value>();
+    let ids: Vec<Uuid> =
+        sqlx::query_scalar("select a.id from assignment a join sampling_point p on p.id = a.point_id order by p.code")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    s.visit(s.points[0], ids[0]).await;
+    let cancel = |id: Uuid| format!("/api/assignments/{id}/cancel");
+    s.boss.post(&cancel(ids[0]), json!({})).await.fails(StatusCode::CONFLICT, "plan_changed");
+    s.boss.post(&cancel(ids[1]), json!({})).await.read::<()>();
+
+    let left = async || -> Vec<Uuid> {
+        sqlx::query_scalar("select id from assignment where cancelled_at is null").fetch_all(&pool).await.unwrap()
+    };
+    let suspend = json!({ "role": "field", "is_active": false, "center_ids": [s.center] });
+    s.boss.put(&format!("/api/people/{}", s.leo), suspend).await.read::<Value>();
+    assert_eq!(left().await, [ids[0]]);
+    let retire = json!({ "is_active": false, "reason": "Se mudaron" });
+    s.boss.put(&format!("/api/spots/{}/state", s.points[0]), retire).await.read::<()>();
+    let close = json!({ "name": "N", "is_active": false, "place": {} });
+    s.boss.put(&format!("/api/centers/{}", s.center), close).await.read::<Value>();
+    assert_eq!(left().await, [ids[0]]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn undoing_does_not_plan_what_nobody_can_do(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    let monday = s.slot(s.leo, 1);
+    s.go(s.source(Work::Visit, None), Some(monday)).await;
+    s.go(s.source(Work::Visit, Some(monday)), None).await;
+    let undo = format!("/api/board/changes/{}/undo", s.changes().await[0].id);
+
+    let rest = json!({ "person_id": s.leo, "kind": "rest", "from": monday.due_on, "to": monday.due_on });
+    let rest: Uuid = s.boss.post("/api/absences", rest).await.read();
+    s.boss.post(&undo, json!({})).await.fails(StatusCode::CONFLICT, "cannot_undo");
+    s.boss.post(&format!("/api/absences/{rest}/cancel"), json!({})).await.read::<()>();
+
+    let point = format!("/api/spots/{}/state", s.points[0]);
+    s.boss.put(&point, json!({ "is_active": false, "reason": "Se mudaron" })).await.read::<()>();
+    s.boss.post(&undo, json!({})).await.fails(StatusCode::CONFLICT, "cannot_undo");
+    s.boss.put(&point, json!({ "is_active": true, "reason": "Volvieron" })).await.read::<()>();
+    s.boss.post(&undo, json!({})).await.read::<()>();
+    assert_eq!(s.cards().await, [(s.leo, 1, 3)]);
+}

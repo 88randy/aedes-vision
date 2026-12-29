@@ -121,6 +121,8 @@ pub struct SaveVisit {
 pub struct ReleaseStop {
     pub plan_id: Uuid,
     pub point: FieldPoint,
+    /// Missing when the server is older, or the plan is gone.
+    pub quadrant: Option<String>,
     pub late_since: Option<Date>,
     pub quantity: i32,
     pub done: Option<ReleaseDone>,

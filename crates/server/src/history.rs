@@ -87,7 +87,7 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
          left join bag_receipt r on r.visit_id = v.id
          left join person receiver on receiver.id = r.received_by
          left join person voider on voider.id = v.voided_by
-         left join paddle_stay d on d.ended_visit_id = v.id and d.ended_by = 'collected'
+         left join paddle_found d on d.visit_id = v.id and v.result = 'collected'
          where v.id in (select id from visit where bag_code = $1
                         union all
                         select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1

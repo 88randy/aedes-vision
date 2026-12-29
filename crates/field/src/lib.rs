@@ -600,6 +600,7 @@ fn releases(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Res
         stops.push(ReleaseStop {
             plan_id: plan.id,
             point: plan.point.clone(),
+            quadrant: plan.quadrant.clone(),
             late_since: is_late.then_some(plan.due_on),
             quantity: plan.quantity,
             done,
@@ -616,6 +617,7 @@ fn releases(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Res
             stops.push(ReleaseStop {
                 plan_id,
                 point: lost.point.clone(),
+                quadrant: None,
                 late_since: None,
                 quantity,
                 done: Some(done(lost)),

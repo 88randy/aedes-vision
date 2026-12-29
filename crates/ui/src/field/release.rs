@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{
     Problem,
     bridge::{call, explain},
-    home::{Directions, capsules, released},
+    home::{Directions, capsules, place_name, released},
     pieces::{Choice, DONE, MISSING, Place, Saved},
     shared,
 };
@@ -22,6 +22,7 @@ use crate::{dates, feedback::tell, measures::number, releases::skip_name};
 #[component]
 pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl IntoView {
     let shared = shared();
+    let name = place_name(&stop);
     let point = stop.point;
     let (plan, planned) = (stop.plan_id, stop.quantity);
     let is_wrong = stop.done.as_ref().is_some_and(|d| d.problem.is_some());
@@ -45,7 +46,7 @@ pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl In
     view! {
         <main class="phone">
             <div class="title">
-                <div class="two"><h1>{point.name}</h1><span class="code soft">{point.code}</span></div>
+                <div class="two"><h1>{name}</h1><span class="code soft">{point.code}</span></div>
                 <Directions latitude=point.latitude longitude=point.longitude />
             </div>
             {body}
