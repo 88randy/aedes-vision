@@ -141,9 +141,9 @@ struct InCenter {
     center_id: Uuid,
 }
 
-type LotRow = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>);
+pub type LotRow = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>);
 
-fn read_lot((id, code, supply_id, supply_name, u, maker_code, expires_on): LotRow) -> Result<Lot> {
+pub fn read_lot((id, code, supply_id, supply_name, u, maker_code, expires_on): LotRow) -> Result<Lot> {
     Ok(Lot { id, code, supply_id, supply_name, unit: unit(&u)?, maker_code, expires_on })
 }
 

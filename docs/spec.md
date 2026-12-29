@@ -84,6 +84,12 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - What is missing is listed in Entregas, in Motos and on the phone for a month. What was undone is not asked for. Nothing stops for a missing signature.
 - A signature is kept as lines, not as a picture. It is a drawn signature with its person, time and place where it was made, not a certified electronic signature.
 
+### People
+
+- Each person has a record: the work of the last 30 days, the supplies and motorcycles they answer for, their papers and which ones still need a signature, their last visits, centers and phone.
+- Admins see every record and are the only ones who change access. Supervisors see the people of their own centers, and only what happened in those centers.
+- Everyone has "Mi cuenta", with their own record. There they change the password, which needs the current one and closes the other sessions, turn on the second factor if their role does not already require it, and close the sessions left open elsewhere.
+
 ### Weather
 
 - The server brings the temperature, rain and wind of each day by itself, from a service that speaks like Open-Meteo. It asks for the corners of a grid of a twentieth of a degree (about 5 km) around the active points, and for a rectangle around them that fills the map (up to 200 corners, farther apart in a large center). The exact place of a house never leaves the server.

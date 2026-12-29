@@ -18,6 +18,7 @@ mod map;
 mod motorcycles;
 mod parts;
 mod people;
+mod person;
 mod phones;
 mod points;
 mod qr;
@@ -85,7 +86,9 @@ fn Root() -> impl IntoView {
         .into_any(),
         // A pending second factor comes first, because without it nothing else is allowed.
         (State::In(me), _) if me.second_factor != SecondFactor::Done => {
-            view! { <SecondStep state step=me.second_factor /> }.into_any()
+            // The server names no organization while the step is required.
+            let back = (!me.organizations.is_empty()).then(|| Me { second_factor: SecondFactor::Done, ..me.clone() });
+            view! { <SecondStep state step=me.second_factor back /> }.into_any()
         }
         (_, Some(token)) => view! { <OpenLink state link token /> }.into_any(),
         (State::Out, None) => view! { <SignIn state /> }.into_any(),

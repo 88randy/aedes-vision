@@ -1,9 +1,17 @@
 //! Centers and the people who work in them.
 
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::access::Role;
+use crate::{
+    access::Role,
+    inventory::CarriedLot,
+    signatures::{Paper, Side},
+};
+
+/// The work of a person is counted over this many days.
+pub const RECORD_DAYS: i32 = 30;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewCenter {
@@ -40,6 +48,75 @@ pub struct Invitation {
 pub struct People {
     pub members: Vec<Person>,
     pub invitations: Vec<Invitation>,
+}
+
+/// What someone did lately, what they answer for and what they signed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonRecord {
+    pub person: Person,
+    pub centers: Vec<String>,
+    pub joined_at: OffsetDateTime,
+    /// These four, in the last `RECORD_DAYS`.
+    pub days_worked: i64,
+    pub visits: i64,
+    pub releases: i64,
+    pub counts: i64,
+    /// Visits planned from today on.
+    pub planned: i64,
+    pub last_visits: Vec<PersonVisit>,
+    pub goods: Vec<CarriedLot>,
+    pub motorcycles: Vec<HeldMotorcycle>,
+    pub phones: Vec<PersonPhone>,
+    /// Newest first.
+    pub papers: Vec<PersonPaper>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonVisit {
+    pub point_code: String,
+    pub point_name: String,
+    pub at: OffsetDateTime,
+    /// Missing when the paddle could not be collected.
+    pub bag_code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldMotorcycle {
+    pub id: Uuid,
+    pub plate: String,
+    pub name: String,
+    pub since: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonPhone {
+    pub name: String,
+    pub last_seen_at: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonPaper {
+    pub paper: Paper,
+    pub folio: i32,
+    pub side: Side,
+    pub at: OffsetDateTime,
+    pub signed_at: Option<OffsetDateTime>,
+    /// It still has to be signed.
+    pub is_awaited: bool,
+}
+
+/// How the account of who asks is protected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub has_second_factor: bool,
+    /// Where it is open, apart from here.
+    pub other_sessions: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PasswordChange {
+    pub current: String,
+    pub new: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

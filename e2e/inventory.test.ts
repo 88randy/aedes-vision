@@ -147,7 +147,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByRole("link", { name: "Entregas" }).click();
   await page.getByRole("heading", { name: "Por firmar" }).waitFor();
   await shot(page, "s1-to-sign");
-  await page.getByRole("link", { name: /Luis Mora/ }).click();
+  await page.getByRole("link", { name: /Luis Mora F-/ }).click();
   const receives = page.locator(".signers section", { hasText: "Recibió" });
   await receives.getByRole("button", { name: "Firmar" }).click();
   await page.getByRole("heading", { name: "Firma de Luis Mora" }).waitFor();

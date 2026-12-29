@@ -142,7 +142,7 @@ async fn accept(
     let joins = link.person.user.is_none() && account(&mut tx, &link.person.email).await?.is_some();
     tx.rollback().await?;
     // Slow by design, so it happens before making anyone wait.
-    let hash = if joins { None } else { Some(hash(request.password).await?) };
+    let hash = if joins { None } else { Some(hash(request.password.unwrap_or_default()).await?) };
 
     let mut tx = db::begin(&app.pool, Uuid::nil(), Some(link.organization)).await?;
     db::lock_people(&mut tx, link.organization).await?;
@@ -163,8 +163,7 @@ async fn accept(
     })
 }
 
-async fn hash(password: Option<String>) -> Result<String> {
-    let password = password.unwrap_or_default();
+pub(crate) async fn hash(password: String) -> Result<String> {
     if password.chars().count() < MIN_PASSWORD || password.len() > MAX_PASSWORD_BYTES {
         return Err(ApiError::Invalid("weak_password"));
     }

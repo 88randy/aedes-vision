@@ -19,14 +19,13 @@ const ROLES: [(Role, &str, &str); 4] = [
     (Role::Admin, "Administración", "Administra centros, personas y puntos"),
 ];
 
-fn role_name(role: Role) -> &'static str {
+pub fn role_name(role: Role) -> &'static str {
     ROLES.iter().find(|(r, ..)| *r == role).map_or("", |(_, name, _)| name)
 }
 
 #[derive(Clone)]
 enum Open {
     Invite,
-    Person(Person),
     Invitation(Invitation),
 }
 
@@ -38,22 +37,26 @@ pub fn People() -> impl IntoView {
     view! {
         <header class="title">
             <h1>"Personas"</h1>
-            <button class="primary" on:click=move |_| open.set(Some(Open::Invite))>"Invitar persona"</button>
+            {work()
+                .is_admin()
+                .then(|| view! { <button class="primary" on:click=move |_| open.set(Some(Open::Invite))>"Invitar persona"</button> })}
         </header>
         {everyone.show(move |everyone| {
             let members = everyone
                 .members
                 .into_iter()
                 .map(|person| {
-                    let edit = person.clone();
                     view! {
-                        <Row
-                            name=person.display_name
-                            email=person.email
-                            role=person.role
-                            badge=if person.is_active { "" } else { "Sin acceso" }
-                            click=Callback::new(move |()| open.set(Some(Open::Person(edit.clone()))))
-                        />
+                        <li>
+                            <a class="row" href=format!("/personas/{}", person.id)>
+                                <Who
+                                    name=person.display_name
+                                    email=person.email
+                                    role=person.role
+                                    badge=if person.is_active { "" } else { "Sin acceso" }
+                                />
+                            </a>
+                        </li>
                     }
                 })
                 .collect_view();
@@ -63,13 +66,16 @@ pub fn People() -> impl IntoView {
                 .map(|invitation| {
                     let edit = invitation.clone();
                     view! {
-                        <Row
-                            name=invitation.display_name
-                            email=invitation.email
-                            role=invitation.role
-                            badge="Invitación enviada"
-                            click=Callback::new(move |()| open.set(Some(Open::Invitation(edit.clone()))))
-                        />
+                        <li>
+                            <button class="row" on:click=move |_| open.set(Some(Open::Invitation(edit.clone())))>
+                                <Who
+                                    name=invitation.display_name
+                                    email=invitation.email
+                                    role=invitation.role
+                                    badge="Invitación enviada"
+                                />
+                            </button>
+                        </li>
                     }
                 })
                 .collect_view();
@@ -79,7 +85,6 @@ pub fn People() -> impl IntoView {
             open.get()
                 .map(|which| match which {
                     Open::Invite => view! { <Invite everyone close /> }.into_any(),
-                    Open::Person(person) => view! { <Edit person everyone close /> }.into_any(),
                     Open::Invitation(invitation) => view! { <Pending invitation everyone close /> }.into_any(),
                 })
         }}
@@ -87,20 +92,13 @@ pub fn People() -> impl IntoView {
 }
 
 #[component]
-fn Row(name: String, email: String, role: Role, badge: &'static str, click: Callback<()>) -> impl IntoView {
+fn Who(name: String, email: String, role: Role, badge: &'static str) -> impl IntoView {
     view! {
-        <li>
-            <button class="row" on:click=move |_| click.run(())>
-                <span class="two">
-                    <span>{name}</span>
-                    <span class="soft">{email}</span>
-                </span>
-                <span class="end">
-                    {(!badge.is_empty()).then(|| view! { <span class="badge">{badge}</span> })}
-                    <span class="soft">{role_name(role)}</span>
-                </span>
-            </button>
-        </li>
+        <span class="two"><span>{name}</span><span class="soft">{email}</span></span>
+        <span class="end">
+            {(!badge.is_empty()).then(|| view! { <span class="badge">{badge}</span> })}
+            <span class="soft">{role_name(role)}</span>
+        </span>
     }
 }
 
@@ -212,7 +210,7 @@ fn Link(token: String, text: String) -> impl IntoView {
 }
 
 #[component]
-fn Edit(person: Person, everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
+pub fn Edit(person: Person, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let role = RwSignal::new(person.role);
     let centers = RwSignal::new(person.center_ids);
@@ -227,7 +225,7 @@ fn Edit(person: Person, everyone: Remote<Everyone>, close: Callback<()>) -> impl
         };
         let request = async move { api::put(&format!("/api/people/{id}"), &body).await };
         sending.run(request, move |()| {
-            everyone.reload();
+            done.run(());
             close.run(());
             tell("Cambios guardados");
         });
