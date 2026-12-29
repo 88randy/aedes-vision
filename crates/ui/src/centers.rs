@@ -3,6 +3,10 @@ use aedes_domain::{
     people::{CenterChange, NewCenter},
 };
 use leptos::prelude::*;
+use leptos_router::{
+    NavigateOptions,
+    hooks::{use_navigate, use_query_map},
+};
 
 use crate::words::t;
 use crate::{
@@ -19,7 +23,22 @@ use crate::{
 pub fn Centers() -> impl IntoView {
     let work = work();
     let open = RwSignal::new(None::<Option<Center>>);
-    let close = Callback::new(move |()| open.set(None));
+    let query = use_query_map();
+    let asked = Memo::new(move |_| query.with(|query| query.get("ubicar")));
+    let navigate = use_navigate();
+    let close = Callback::new(move |()| {
+        open.set(None);
+        if asked.with_untracked(Option::is_some) {
+            navigate("/centros", NavigateOptions { replace: true, ..Default::default() });
+        }
+    });
+    Effect::new(move |_| {
+        let Some(id) = asked.get() else { return };
+        let center = work.centers.value().and_then(|all| all.into_iter().find(|c| c.id.to_string() == id));
+        if center.is_some() && open.with_untracked(Option::is_none) {
+            open.set(Some(center));
+        }
+    });
     view! {
         <header class="title">
             <h1>{t!("Centros")}</h1>
@@ -93,7 +112,8 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
             <Form sending action=if is_new { t!("Agregar centro") } else { t!("Guardar cambios") } submit>
                 <TextField label=t!("Nombre") value=name />
                 <TextField label=t!("Clave") value=code disabled=!is_new />
-                <details class="more" open=!is_new>
+                <HomeMap home />
+                <details class="more">
                     <summary>{t!("Lo propio de este centro")}</summary>
                     <div class="stack">
                         <div class="field">
@@ -117,7 +137,6 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                             change=Callback::new(move |v| has_own_days.set(v))
                         />
                         <Show when=move || has_own_days.get()><DaysChoice days /></Show>
-                        <HomeMap home />
                     </div>
                 </details>
                 {(!is_new)

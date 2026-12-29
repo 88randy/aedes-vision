@@ -46,7 +46,10 @@ pub fn PointMap(
     }
 }
 
-/// Moving it says where the maps of a center open while there are no points.
+/// From here on a city fills the map, so its middle is a place and not a country.
+const CITY_ZOOM: f64 = 9.0;
+
+/// Moving it says where a center is: its streets come from there, and its maps open there.
 #[component]
 pub fn HomeMap(home: RwSignal<Option<Home>>) -> impl IntoView {
     let start = home.get_untracked().map(|h| format!("{},{},{}", h.longitude, h.latitude, h.zoom));
@@ -55,17 +58,17 @@ pub fn HomeMap(home: RwSignal<Option<Home>>) -> impl IntoView {
         let Some(detail) = event.detail().as_string() else { return };
         let numbers: Vec<f64> = detail.split(',').filter_map(|part| part.parse().ok()).collect();
         if let [longitude, latitude, zoom] = numbers[..] {
-            home.set(Some(Home { latitude, longitude, zoom }));
+            home.set((zoom >= CITY_ZOOM).then_some(Home { latitude, longitude, zoom }));
         }
     };
     view! {
         <div class="field">
-            <span>{t!("Dónde abre el mapa")}</span>
+            <span>{t!("Dónde está")}</span>
             <home-map data-home=start on:pick=heard></home-map>
             <span class="soft">
                 {move || match home.get() {
-                    Some(_) => t!("Abre como lo ves aquí mientras no haya puntos. Después abre donde están."),
-                    None => t!("Muévelo a tu zona. Mientras no haya puntos, abre en tu país."),
+                    Some(_) => t!("Al guardar se descargan las calles de aquí."),
+                    None => t!("Muévelo y acércate hasta ver tu ciudad. Así se descargan sus calles."),
                 }}
             </span>
         </div>

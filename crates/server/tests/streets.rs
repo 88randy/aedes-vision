@@ -106,6 +106,17 @@ async fn a_new_place_brings_its_streets_once(pool: PgPool) {
     assert_eq!((setup.asked(), setup.map().contains("--region")), (1, false));
     assert_eq!(ana.get("/api/streets").await.read::<State>(), State::Ready);
 
+    // A center that does not say where it is has no streets, until it or one of its points does.
+    let nowhere =
+        json!({ "code": "N", "name": "Nuevo", "place": { "time_zone": null, "work_days": null, "home": null } });
+    let nowhere: Center = ana.post("/api/centers", nowhere).await.read();
+    let unplaced = State::Unplaced { id: nowhere.id, name: "Nuevo".into() };
+    assert_eq!(ana.get("/api/streets").await.read::<State>(), unplaced);
+    let mut closed = json!({ "name": "Nuevo", "is_active": false });
+    closed["place"] = json!({ "time_zone": null, "work_days": null, "home": null });
+    ana.put(&format!("/api/centers/{}", nowhere.id), closed).await.read::<()>();
+    assert_eq!(ana.get("/api/streets").await.read::<State>(), State::Ready);
+
     let mexico: Center = ana.post("/api/centers", center("MX", 19.41, -99.17)).await.read();
     assert_eq!(ana.get("/api/streets").await.read::<State>(), State::Coming);
     update(&setup.app).await.unwrap();

@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import type { Browser, BrowserContextOptions, Page } from "playwright";
+import type { Browser, BrowserContextOptions, Locator, Page } from "playwright";
 import { PASSWORD } from "./server";
 import { totp } from "./totp";
 
@@ -82,6 +82,17 @@ export async function setUpSecondFactor(page: Page) {
     .getByLabel("Código de 6 dígitos de tu app")
     .fill(await totp(secret));
   await page.getByRole("button", { name: "Confirmar código" }).click();
+}
+
+/** Closer and closer to where the map opened, until it shows a city and not a country. */
+export async function zoomToCity(panel: Locator) {
+  await panel.locator("home-map[data-ready]").waitFor();
+  const near = panel.getByText("Al guardar se descargan las calles de aquí.");
+  for (let tries = 0; tries < 12 && !(await near.isVisible()); tries++) {
+    await panel.getByRole("button", { name: "Acercar" }).click();
+    await panel.page().waitForTimeout(400);
+  }
+  await near.waitFor();
 }
 
 /** The menu with the name of the person. */

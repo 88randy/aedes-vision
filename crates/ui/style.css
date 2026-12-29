@@ -601,7 +601,13 @@ button.row:focus-visible {
     align-items: start;
   }
 
+  /* Each in its place, because the extensions of a browser add things of their own before them. */
+  body > main.page {
+    grid-area: 1 / 2;
+  }
+
   .bar {
+    grid-area: 1 / 1;
     position: sticky;
     top: 0;
     height: 100dvh;
@@ -1917,6 +1923,11 @@ main.page a.button:hover {
   font-size: var(--small);
   background: var(--tint);
   border-radius: var(--radius);
+}
+
+.hint a {
+  display: grid;
+  place-items: center;
 }
 
 .hint .icon {
