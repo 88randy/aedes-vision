@@ -16,6 +16,10 @@ echo "a long password to try it" | docker compose run --rm -T owner create-admin
 echo "a long password to try it" | docker compose run --rm -T owner create-developer dev@example.test "Dev"
 ```
 
+In the Command Prompt of Windows write `echo a long password to try it| docker …`, without quotes or a space before `|`, because it would add them to the password.
+
+If the port 8080 is taken, write `PORT=3080` in a file named `.env` and use that one.
+
 Open <http://localhost:8080>. `docker compose stop` keeps the data and `docker compose down --volumes` deletes it. For streets on the maps, put `map.pmtiles` in `files/` as [described here](docs/operate.md#street-map).
 
 ## Change it
