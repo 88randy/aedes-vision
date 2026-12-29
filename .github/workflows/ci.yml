@@ -59,6 +59,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun fmt --check
       - run: bun check
+      - run: bun test web
       - name: Install Trunk
         run: |
           curl -fsSL -o trunk.tgz https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz
@@ -112,6 +113,11 @@ jobs:
           keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias aedes-vision -keyalg RSA -keysize 4096 -validity 30 -dname CN=test
           cargo tauri android build --ci --apk --target aarch64
+      - name: Lint what only compiles for Android
+        run: |
+          tools="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$tools/aarch64-linux-android26-clang" AR_aarch64_linux_android="$tools/llvm-ar"
+          cargo clippy --package aedes-mobile --target aarch64-linux-android --locked -- -D warnings
       - uses: actions/upload-artifact@v4
         with:
           name: aedes-vision-test
