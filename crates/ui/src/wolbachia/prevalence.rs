@@ -8,9 +8,8 @@ use crate::words::t;
 use crate::{
     dates,
     measures::{count, number, short},
-    parts::{CenterChoice, Remote, Shape, WeekChoice, remote, work},
+    parts::{CenterChoice, Nothing, Remote, Shape, WeekChoice, remote, work},
     results::Bars,
-    visits::NextStep,
 };
 
 fn whole(value: i64) -> usize {
@@ -56,9 +55,6 @@ pub fn Wolbachia() -> impl IntoView {
             </div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             report.show_after(Shape::Figures, move |report| view! { <Report report start /> }).into_any()
         }}
     }
@@ -76,7 +72,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     if report.quadrants.is_empty() {
         return view! {
             {trend}
-            <p>{t!("No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio.")}</p>
+            <Nothing text=t!("No hay muestras ni liberaciones en este periodo. Las muestras se registran en Laboratorio.") />
         }
         .into_any();
     }

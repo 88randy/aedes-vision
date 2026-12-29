@@ -16,12 +16,12 @@ use crate::{
     map::{Mark, PointMap},
     measures::{count, distance, number},
     parts::{
-        CenterChoice, Check, Form, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, matches, remote,
-        work,
+        CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WeekChoice, WithReason, matches,
+        remote, work,
     },
     points::{More, SHOWN},
     results::Bars,
-    visits::{Assign, NextStep},
+    visits::Assign,
 };
 
 pub fn skip_name(skip: Skip) -> &'static str {
@@ -68,7 +68,6 @@ impl Only {
 
 #[component]
 pub fn Releases() -> impl IntoView {
-    let work = work();
     let start = RwSignal::new(dates::this_week());
     let releases = load(start);
     let voiding = RwSignal::new(None::<Uuid>);
@@ -79,9 +78,6 @@ pub fn Releases() -> impl IntoView {
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             releases
                 .show_after(Shape::Figures, move |week| match missing(&week) {
                     Some(text) => text.into_any(),
@@ -499,7 +495,7 @@ pub fn Lots() -> impl IntoView {
         </header>
         {lots.show_after(Shape::Table, move |lots| {
             if lots.is_empty() {
-                return view! { <p>{t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.") /> }.into_any();
             }
             let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
             view! {

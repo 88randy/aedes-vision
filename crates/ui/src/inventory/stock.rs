@@ -112,10 +112,6 @@ pub fn StockPage() -> impl IntoView {
                 <button class="primary" on:click=move |_| entering.set(true)>{t!("Registrar entrada")}</button>
             </div>
         </header>
-        {move || {
-            (work.centers.value().is_some() && work.center().is_none())
-                .then(|| view! { <p>{t!("Primero agrega un centro en Organización.")}</p> })
-        }}
         {stock.show_after(Shape::Figures, move |stock| {
             let shelves = Shelf::read(&stock, warehouse.get());
             let place = if warehouse.get().is_some() { t!("En el almacén") } else { t!("En el centro") };

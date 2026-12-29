@@ -15,7 +15,7 @@ use crate::{
     feedback::tell,
     map::{Mark, PointMap},
     measures::count,
-    parts::{CenterChoice, Check, Remote, Sending, WeekChoice, matches, remote, work},
+    parts::{CenterChoice, Check, Nothing, Remote, Sending, WeekChoice, matches, remote, work},
     points::{self, More, SHOWN},
 };
 
@@ -122,10 +122,6 @@ pub fn Visits() -> impl IntoView {
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para planear visitas primero agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }
-                    .into_any();
-            }
             points
                 .show(move |list| {
                     if list.iter().any(|p| p.is_active) {
@@ -142,7 +138,11 @@ pub fn Visits() -> impl IntoView {
 
 #[component]
 pub fn NextStep(text: &'static str, href: &'static str, link: &'static str) -> impl IntoView {
-    view! { <p>{text} " " {work().is_admin().then(|| view! { <A href=href>{link}</A> })}</p> }
+    view! {
+        <Nothing text>
+            {work().is_admin().then(|| view! { <A href=href attr:class="primary">{link}</A> })}
+        </Nothing>
+    }
 }
 
 #[component]

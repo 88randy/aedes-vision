@@ -350,7 +350,6 @@ fn Detail(
             <section>
                 <h2>{t!("Seguimiento")}</h2>
                 <div class="trace">
-                    <div class="band" aria-hidden="true"></div>
                     <ol>{first} {events.into_iter().map(|event| view! { <Event event /> }).collect_view()}</ol>
                 </div>
                 <form

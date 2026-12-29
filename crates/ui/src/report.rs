@@ -13,9 +13,8 @@ use crate::{
     inventory::amount,
     measures::{count, degrees, degrees_unit, fuel, money, number, rain_unit, rain_written, short},
     organization::Logo,
-    parts::{CenterChoice, Remote, Shape, remote, work},
+    parts::{CenterChoice, Nothing, Remote, Shape, remote, work},
     region,
-    visits::NextStep,
 };
 
 fn whole(value: i64) -> String {
@@ -97,9 +96,6 @@ pub fn ReportPage() -> impl IntoView {
             </div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             report.show_after(Shape::Text, move |report| view! { <Sheet report by=by.get_untracked() /> }).into_any()
         }}
     }
@@ -139,7 +135,7 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
             {has_quadrants.then(|| view! { <Quadrants lines=report.quadrants /> })}
             {(!report.people.is_empty()).then(|| view! { <People lines=report.people /> })}
             {(!report.supplies.is_empty()).then(|| view! { <Supplies lines=report.supplies /> })}
-            {is_empty.then(|| view! { <p>{t!("No hay trabajo registrado en este periodo.")}</p> })}
+            {is_empty.then(|| view! { <Nothing text=t!("No hay trabajo registrado en este periodo.") /> })}
             <p class="soft">
                 {t!("Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte.")}
             </p>

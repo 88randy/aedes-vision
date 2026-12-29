@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot, signIn } from "./browser";
+import { openAccount, api, enterAsAdmin, open, shot, signIn } from "./browser";
 import { PASSWORD, startServer } from "./server";
 import { totp } from "./totp";
 
@@ -107,6 +107,7 @@ test("a person has a record, and everyone looks after their own account", async 
     viewport: { width: 360, height: 740 },
   });
   await signIn(own.page, "leo@example.test");
+  await openAccount(own.page);
   await own.page.getByRole("link", { name: "Mi cuenta" }).click();
   await own.page.getByText("20 piezas").waitFor();
   expect(await own.page.locator("main a").count()).toBe(0);
@@ -134,6 +135,7 @@ test("a person has a record, and everyone looks after their own account", async 
   // The second factor is a choice here, so it can wait.
   await own.page.getByRole("button", { name: "Activar" }).click();
   await own.page.getByRole("button", { name: "Ahora no" }).click();
+  await openAccount(own.page);
   await own.page.getByRole("link", { name: "Mi cuenta" }).click();
   await own.page.getByRole("button", { name: "Activar" }).click();
   await own.page.getByRole("img", { name: "Código para tu app" }).waitFor();
@@ -142,8 +144,10 @@ test("a person has a record, and everyone looks after their own account", async 
     .getByLabel("Código de 6 dígitos de tu app")
     .fill(await totp(secret));
   await own.page.getByRole("button", { name: "Confirmar código" }).click();
+  await openAccount(own.page);
   await own.page.getByRole("link", { name: "Mi cuenta" }).click();
   await own.page.getByText("Activo", { exact: true }).waitFor();
+  await openAccount(own.page);
   await own.page.getByRole("button", { name: "Salir" }).click();
   await signIn(own.page, "leo@example.test", "otra frase larga");
   await own.page.getByRole("heading", { name: "Escribe tu código" }).waitFor();

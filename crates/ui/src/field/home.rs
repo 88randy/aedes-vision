@@ -1,7 +1,8 @@
 use aedes_domain::{
-    field::{FieldLot, Outcome},
+    field::{FieldLot, FieldPoint, Outcome},
     phone::{Done, ReleaseDone, ReleaseStop, Route, Stop, Today},
     releases::ReleaseOutcome,
+    shapes::distance_m,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde_json::json;
@@ -9,6 +10,7 @@ use serde_json::json;
 use super::{
     Problem, Screen,
     bridge::{self, call, explain},
+    pieces::{ALERT, CODE, DONE, END, FUEL, LIST, MAP, MOSQUITO, PIN, SENDING, SENT, WAY},
     shared,
     sign::ToSign,
 };
@@ -16,7 +18,8 @@ use crate::words::t;
 use crate::{
     dates,
     map::{Mark, PointMap},
-    measures::{count, number},
+    measures::{count, distance, number},
+    parts::{Icon, initials},
     releases::skip_name,
 };
 
@@ -57,9 +60,11 @@ pub fn Home(today: Today) -> impl IntoView {
             shared.open(Screen::Release(stop, lots));
         }
     });
-    let release_rows =
-        today.releases.into_iter().map(|stop| view! { <ReleaseRow stop lots=today.lots.clone() /> }).collect_view();
-    let rows = today.stops.into_iter().map(|stop| view! { <Row stop /> }).collect_view();
+    let all = today.stops.len() + today.releases.len();
+    let done = all - left - to_release;
+    if working && left + to_release > 0 {
+        shared.look_around();
+    }
     let has_releases = releases.with_value(|(all, _)| !all.is_empty());
     let title = match (left, to_release) {
         (0, 0) if stops.with_value(Vec::is_empty) && !has_releases => t!("Hoy no tienes visitas").to_owned(),
@@ -84,61 +89,69 @@ pub fn Home(today: Today) -> impl IntoView {
         }
         .into_any(),
     });
-    let waiting = match today.waiting {
+    let (sent, waiting) = match today.waiting {
         0 if today.rejected > 0 => {
-            t!("{} por corregir", count(today.rejected as usize, t!("registro"), t!("registros")))
+            (ALERT, t!("{} por corregir", count(today.rejected as usize, t!("registro"), t!("registros"))))
         }
-        0 => t!("Todo está enviado").to_owned(),
-        n => t!("{} por enviar", count(n as usize, t!("registro"), t!("registros"))),
+        0 => (SENT, t!("Todo está enviado").to_owned()),
+        n => (SENDING, t!("{} por enviar", count(n as usize, t!("registro"), t!("registros")))),
     };
-    let has_stops = has_releases || stops.with_value(|s| !s.is_empty());
     let has_motorcycle = !today.motorcycles.is_empty();
     let has_visits = stops.with_value(|s| !s.is_empty());
     view! {
-        <main class="phone">
+        <main class="phone home">
             <header>
-                <span class="two"><strong>{today.person_name}</strong><span class="soft">{waiting}</span></span>
-                {working
-                    .then(|| {
-                        view! {
-                            <button class="quiet" on:click=move |_| shared.open(Screen::EndWorkday)>{t!("Terminar jornada")}</button>
-                        }
-                    })}
+                <span class="who">
+                    <span class="avatar" aria-hidden="true">{initials(&today.person_name)}</span>
+                    <span class="two">
+                        <strong>{today.person_name}</strong>
+                        <span class="soft sent"><Icon path=sent />{waiting}</span>
+                    </span>
+                </span>
             </header>
             {route}
             <ToSign papers=today.papers />
-            <div class="title">
+            <section class="day">
                 <h1>{title}</h1>
-                {has_stops
+                {(all > 0)
                     .then(|| {
+                        let told = t!("{} de {}", number(done), number(all));
                         view! {
-                            <button class="quiet" on:click=move |_| on_map.update(|v| *v = !*v)>
-                                {move || if on_map.get() { t!("Ver lista") } else { t!("Ver mapa") }}
-                            </button>
+                            <div class="advance">
+                                <progress max=all.to_string() value=done.to_string() aria-label=t!("Avance del día")></progress>
+                                <span>{told}</span>
+                                <button class="secondary" on:click=move |_| on_map.update(|v| *v = !*v)>
+                                    {move || if on_map.get() {
+                                        view! { <Icon path=LIST />{t!("Ver lista")} }
+                                    } else {
+                                        view! { <Icon path=MAP />{t!("Ver mapa")} }
+                                    }}
+                                </button>
+                            </div>
                         }
                     })}
-            </div>
+            </section>
+            {(all == 0)
+                .then(|| {
+                    view! {
+                        <div class="saved">
+                            <span class="mark" aria-hidden="true"><Icon path=PIN /></span>
+                            <p class="soft">{t!("Lo que te asignen aparece aquí solo.")}</p>
+                        </div>
+                    }
+                })}
             {move || if on_map.get() {
                 let marks = marks.clone();
                 view! { <Streets marks pick /> }.into_any()
             } else {
-                ().into_any()
+                view! { <Tasks stops releases working /> }.into_any()
             }}
-            <ul class="rows" hidden=on_map>{rows}</ul>
-            {has_releases
-                .then(|| {
-                    view! {
-                        <section class="stack" hidden=on_map>
-                            {has_visits.then(|| view! { <h2>{t!("Liberaciones")}</h2> })}
-                            <ul class="rows">{release_rows}</ul>
-                        </section>
-                    }
-                })}
             <footer>
                 <Problem />
                 {if working {
                     view! {
-                        <button class=if has_visits { "primary" } else { "quiet" } disabled=shared.busy on:click=scan>
+                        <button class=if has_visits { "primary" } else { "secondary" } disabled=shared.busy on:click=scan>
+                            <Icon path=CODE />
                             {t!("Escanear ovitrampa")}
                         </button>
                     }
@@ -151,19 +164,128 @@ pub fn Home(today: Today) -> impl IntoView {
                     }
                     .into_any()
                 }}
-                {has_motorcycle
-                    .then(|| {
-                        view! {
-                            <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Fuel)>
-                                {t!("Registrar gasolina")}
-                            </button>
-                        }
-                    })}
-                <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
-                    {t!("Reportar un problema")}
-                </button>
+                <div class="besides">
+                    {has_motorcycle
+                        .then(|| {
+                            view! {
+                                <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Fuel)>
+                                    <Icon path=FUEL />
+                                    {t!("Registrar gasolina")}
+                                </button>
+                            }
+                        })}
+                    <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
+                        <Icon path=ALERT />
+                        {t!("Reportar un problema")}
+                    </button>
+                    {working
+                        .then(|| {
+                            view! {
+                                <button class="quiet" on:click=move |_| shared.open(Screen::EndWorkday)>
+                                    <Icon path=END />
+                                    {t!("Terminar jornada")}
+                                </button>
+                            }
+                        })}
+                </div>
             </footer>
         </main>
+    }
+}
+
+/// Closer than this, the position of a phone cannot tell.
+const HERE_M: f64 = 25.0;
+
+/// What a row of the list opens.
+#[derive(Clone)]
+enum Task {
+    Visit(Stop),
+    Release(ReleaseStop),
+}
+
+impl Task {
+    fn point(&self) -> &FieldPoint {
+        match self {
+            Self::Visit(stop) => &stop.point,
+            Self::Release(stop) => &stop.point,
+        }
+    }
+
+    fn state(&self) -> State {
+        let of = |is_done: bool, has_problem: bool| match (is_done, has_problem) {
+            (_, true) => State::Wrong,
+            (true, _) => State::Done,
+            _ => State::Pending,
+        };
+        match self {
+            Self::Visit(s) => of(s.done.is_some(), s.done.as_ref().is_some_and(|d| d.problem.is_some())),
+            Self::Release(s) => of(s.done.is_some(), s.done.as_ref().is_some_and(|d| d.problem.is_some())),
+        }
+    }
+}
+
+/// In the order of the list: what has to be corrected goes first, and what is done goes last.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum State {
+    Wrong,
+    Pending,
+    Done,
+}
+
+/// The closest one goes first, as soon as the phone knows where it is.
+#[component]
+fn Tasks(
+    stops: StoredValue<Vec<Stop>>,
+    releases: StoredValue<(Vec<ReleaseStop>, Vec<FieldLot>)>,
+    working: bool,
+) -> impl IntoView {
+    let shared = shared();
+    let lots = StoredValue::new(releases.with_value(|(_, lots)| lots.clone()));
+    let rows =
+        move |tasks: Vec<Task>| tasks.into_iter().map(|task| view! { <li><Row task lots /></li> }).collect_view();
+    move || {
+        let here = shared.here.get().map(|(here, _)| [here.longitude, here.latitude]);
+        let far = |task: &Task| here.map(|here| distance_m(here, [task.point().longitude, task.point().latitude]));
+        let is_release = |task: &Task| matches!(task, Task::Release(_));
+        let visits = stops.get_value().into_iter().map(Task::Visit);
+        let mut left: Vec<_> = visits.chain(releases.get_value().0.into_iter().map(Task::Release)).collect();
+        left.sort_by_key(Task::state);
+        let done = left.split_off(left.partition_point(|task| task.state() < State::Done));
+        let next = left.first().filter(|_| working).map(Task::state).map(|first| {
+            // Without a position, or while something has to be corrected, the first of the list is as good as any.
+            let nearest = |a: &&Task, b: &&Task| far(a).unwrap_or(0.0).total_cmp(&far(b).unwrap_or(0.0));
+            let closest = left.iter().filter(|task| task.state() == first).min_by(nearest);
+            let id = closest.map(|task| (task.point().id, is_release(task)));
+            left.remove(left.iter().position(|task| Some((task.point().id, is_release(task))) == id).unwrap_or(0))
+        });
+        let next = next.map(|task| {
+            let point = task.point().clone();
+            let away = far(&task).map(|meters| {
+                let away = if meters < HERE_M { t!("Estás aquí").to_owned() } else { t!("A {}", distance(meters)) };
+                view! { <span class="soft">{away}</span> }
+            });
+            view! {
+                <section class="next">
+                    <header><h2>{t!("Siguiente")}</h2>{away}</header>
+                    <Row task lots />
+                    <Directions latitude=point.latitude longitude=point.longitude />
+                </section>
+            }
+        });
+        let (releases, visits): (Vec<_>, Vec<_>) = left.into_iter().partition(is_release);
+        let part = |title: Option<&'static str>, tasks: Vec<Task>| {
+            (!tasks.is_empty()).then(|| {
+                let title = title.map(|title| view! { <h2>{title}</h2> });
+                view! { <section class="part">{title}<ul class="rows">{rows(tasks)}</ul></section> }
+            })
+        };
+        let both = !visits.is_empty() && !releases.is_empty();
+        view! {
+            {next}
+            {part(both.then_some(t!("Visitas")), visits)}
+            {part(both.then_some(t!("Liberaciones")), releases)}
+            {part(Some(t!("Hecho hoy")), done)}
+        }
     }
 }
 
@@ -224,48 +346,46 @@ pub fn outcome_name(done: &Done) -> &'static str {
 }
 
 #[component]
-fn Row(stop: Stop) -> impl IntoView {
+fn Row(task: Task, lots: StoredValue<Vec<FieldLot>>) -> impl IntoView {
     let shared = shared();
-    let open = stop.clone();
-    let status = match &stop.done {
-        Some(Done { problem: Some(code), .. }) => view! { <span class="problem">{explain(code)}</span> }.into_any(),
-        Some(done) => view! { <span class="done">{outcome_name(done)}</span> }.into_any(),
-        None => stop
-            .late_since
-            .map(|day| view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> })
-            .into_any(),
+    let point = task.point();
+    let (name, code) = (point.name.clone(), point.code.clone());
+    let late = |day| view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> }.into_any();
+    let wrong = |code: &str| view! { <span class="problem">{explain(code)}</span> }.into_any();
+    let told = match &task {
+        Task::Visit(stop) => match (&stop.done, stop.late_since) {
+            (Some(Done { problem: Some(code), .. }), _) => wrong(code),
+            (Some(done), _) => view! { <span class="done">{outcome_name(done)}</span> }.into_any(),
+            (None, Some(day)) => late(day),
+            (None, None) => ().into_any(),
+        },
+        Task::Release(stop) => match (&stop.done, stop.late_since) {
+            (Some(ReleaseDone { problem: Some(code), .. }), _) => wrong(code),
+            (Some(done), _) => view! { <span class="done">{released(done)}</span> }.into_any(),
+            (None, Some(day)) => late(day),
+            (None, None) => view! { <span class="soft">{capsules(stop.quantity)}</span> }.into_any(),
+        },
+    };
+    let (look, icon) = match (task.state(), &task) {
+        (State::Wrong, _) => ("mark wrong", ALERT),
+        (State::Done, _) => ("mark made", DONE),
+        (State::Pending, Task::Visit(_)) => ("mark", PIN),
+        (State::Pending, Task::Release(_)) => ("mark", MOSQUITO),
+    };
+    let open = move |_| {
+        shared.open(match task.clone() {
+            Task::Visit(stop) => Screen::Visit(stop),
+            Task::Release(stop) => Screen::Release(stop, lots.get_value()),
+        });
     };
     view! {
-        <li>
-            <button class="row" on:click=move |_| shared.open(Screen::Visit(open.clone()))>
-                <span class="two"><span>{stop.point.name}</span><span class="code soft">{stop.point.code}</span></span>
-                <span class="end">{status}</span>
-            </button>
-        </li>
-    }
-}
-
-#[component]
-fn ReleaseRow(stop: ReleaseStop, lots: Vec<FieldLot>) -> impl IntoView {
-    let shared = shared();
-    let open = stop.clone();
-    let status = match (&stop.done, stop.late_since) {
-        (Some(ReleaseDone { problem: Some(code), .. }), _) => {
-            view! { <span class="problem">{explain(code)}</span> }.into_any()
-        }
-        (Some(done), _) => view! { <span class="done">{released(done)}</span> }.into_any(),
-        (None, Some(day)) => {
-            view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> }.into_any()
-        }
-        (None, None) => view! { <span class="soft">{capsules(stop.quantity)}</span> }.into_any(),
-    };
-    view! {
-        <li>
-            <button class="row" on:click=move |_| shared.open(Screen::Release(open.clone(), lots.clone()))>
-                <span class="two"><span>{stop.point.name}</span><span class="code soft">{stop.point.code}</span></span>
-                <span class="end">{status}</span>
-            </button>
-        </li>
+        <button class="row" on:click=open>
+            <span class=look aria-hidden="true"><Icon path=icon /></span>
+            <span class="two">
+                <span>{name}</span>
+                <span class="about"><span class="code soft">{code}</span>{told}</span>
+            </span>
+        </button>
     }
 }
 
@@ -287,6 +407,9 @@ pub fn released(done: &ReleaseDone) -> String {
 #[component]
 pub fn Directions(latitude: f64, longitude: f64) -> impl IntoView {
     view! {
-        <button class="quiet" on:click=move |_| spawn_local(bridge::directions(latitude, longitude))>{t!("Cómo llegar")}</button>
+        <button class="secondary" on:click=move |_| spawn_local(bridge::directions(latitude, longitude))>
+            <Icon path=WAY />
+            {t!("Cómo llegar")}
+        </button>
     }
 }

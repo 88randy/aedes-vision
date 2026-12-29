@@ -19,6 +19,7 @@ mod map;
 mod measures;
 mod motorcycles;
 mod organization;
+mod palette;
 mod parts;
 mod people;
 mod person;

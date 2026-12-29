@@ -14,7 +14,7 @@ use crate::words::t;
 use crate::{
     dates,
     measures::{count, decimals, degrees, degrees_unit, rain, rain_unit, rain_written, short, wind, wind_unit},
-    parts::{CenterChoice, Remote, Shape, WeekChoice, remote, work},
+    parts::{CenterChoice, Nothing, Remote, Shape, WeekChoice, remote, work},
     region::is_imperial,
     results::Bars,
     visits::NextStep,
@@ -146,9 +146,6 @@ pub fn Weather() -> impl IntoView {
             </div>
         </header>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }.into_any();
-            }
             report
                 .show_after(Shape::Board, move |report| {
                     if !report.has_points {
@@ -188,7 +185,7 @@ fn OneWeek(report: StoredValue<WeatherReport>, factor: RwSignal<Factor>) -> impl
     let chosen = RwSignal::new(None::<Date>);
     let first = report.with_value(|r| r.weeks.last().map_or_else(dates::today, |w| w.start));
     if report.with_value(|r| r.spots.is_empty()) {
-        return view! { <p>{t!("No hay clima guardado de esta semana.")}</p> }.into_any();
+        return view! { <Nothing text=t!("No hay clima guardado de esta semana.") /> }.into_any();
     }
     let is_mixed = report.with_value(|r| r.spots.iter().any(|s| s.is_forecast));
     let days = (0..7)

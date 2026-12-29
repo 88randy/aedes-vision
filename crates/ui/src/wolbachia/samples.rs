@@ -13,7 +13,7 @@ use crate::{
     api, dates,
     feedback::tell,
     measures::{count, number, short},
-    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
+    parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
     points::SHOWN,
 };
 
@@ -89,7 +89,7 @@ pub fn SamplesPage() -> impl IntoView {
         </header>
         {samples.show_after(Shape::Table, move |data| {
             if data.samples.is_empty() {
-                return view! { <p>{t!("Agrega la primera muestra para saber cuántos mosquitos tienen Wolbachia.")}</p> }.into_any();
+                return view! { <Nothing text=t!("Agrega la primera muestra para saber cuántos mosquitos tienen Wolbachia.") /> }.into_any();
             }
             let samples = StoredValue::new(data.samples);
             view! {

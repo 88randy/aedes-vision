@@ -16,7 +16,7 @@ fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl
 pub fn Entry(children: Children) -> impl IntoView {
     view! {
         <main class="entry">
-            <div class="band" aria-hidden="true"></div>
+            <img class="emblem" src="/assets/icon.svg" alt="" />
             <div class="stack">{children()}</div>
         </main>
     }

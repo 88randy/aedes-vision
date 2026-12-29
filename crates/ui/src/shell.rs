@@ -3,10 +3,13 @@
 use aedes_domain::access::{Me, Role};
 use leptos::{prelude::*, task::spawn_local};
 use leptos_router::{
-    components::{A, Redirect, Route, Router, Routes},
+    components::{Redirect, Route, Router, Routes},
     hooks::{use_location, use_navigate},
     path,
 };
+
+use wasm_bindgen::JsCast;
+use web_sys::HtmlElement;
 
 use crate::words::t;
 use crate::{
@@ -23,8 +26,9 @@ use crate::{
     measures::number,
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     organization::{Logo, OrganizationPage},
-    parts::{Icon, Shape, Skeleton, Work, work},
-    people::People,
+    palette::Palette,
+    parts::{Icon, Shape, Skeleton, Work, initials, work},
+    people::{People, role_name},
     person::{AccountPage, PersonPage},
     phones::Phones,
     points::Points,
@@ -34,7 +38,7 @@ use crate::{
     reviews::{Reviews, Rules},
     territory::{ImportQuadrants, MapEditor, Quadrants},
     traps::{PaddlesPage, TrapsPage},
-    visits::Visits,
+    visits::{NextStep, Visits},
     weather::Weather,
     wolbachia::{SamplesPage, Wolbachia},
 };
@@ -48,6 +52,8 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
     untrack(|| shared.settle());
     let active = me.organizations.iter().find(|o| Some(o.id) == me.active_organization);
     let name = active.map(|o| o.name.clone()).unwrap_or_default();
+    let person = me.display_name.clone();
+    let email = me.email.clone();
     let several = me.organizations.len() > 1 || me.can_create_organizations;
     let switch = move |_| state.set(State::In(Me { active_organization: None, ..me.clone() }));
     let leave = move |_| {
@@ -66,12 +72,20 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
         <Router>
             <header class="bar">
                 <div>
-                    <strong><Logo /> {name}</strong>
+                    <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
+                    <strong class="brand"><Logo />{name}</strong>
+                    <Palette />
                     <Sections />
-                    <div class="actions">
-                        {several.then(|| view! { <button class="quiet" on:click=switch>{t!("Cambiar organización")}</button> })}
-                        <A href="/cuenta" attr:class="quiet">{t!("Mi cuenta")}</A>
-                        <button class="quiet" on:click=leave>{t!("Salir")}</button>
+                    <button class="account" popovertarget="account">
+                        <span class="avatar" aria-hidden="true">{initials(&person)}</span>
+                        <span class="two"><span>{person}</span><span class="soft">{role_name(shared.role)}</span></span>
+                    </button>
+                    <div class="account-menu" id="account" popover="auto" on:click=|_| close_menus()>
+                        <p class="soft">{email}</p>
+                        <a href="/cuenta"><Icon path=PERSON />{t!("Mi cuenta")}</a>
+                        {several
+                            .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
+                        <button on:click=leave><Icon path=LEAVE />{t!("Salir")}</button>
                     </div>
                 </div>
             </header>
@@ -165,6 +179,10 @@ fn Screens() -> impl IntoView {
                 </Routes>
     }
 }
+
+const PERSON: &str = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5a7.5 7.5 0 0 1 15 0";
+const CHANGE: &str = "M7 4 3.5 7.5 7 11M4 7.5h13M17 13l3.5 3.5L17 20M20 16.5H7";
+const LEAVE: &str = "M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9";
 
 type Page = (&'static str, &'static str);
 type Section = (&'static str, &'static str, &'static [Role], Vec<Page>);
@@ -268,6 +286,26 @@ fn sections() -> Vec<Section> {
     ]
 }
 
+/// The sections go from what is looked at, to what is done in the week, to what is needed for it.
+fn group(first: &str) -> Option<&'static str> {
+    match first {
+        "/asignacion" => Some(t!("Semana")),
+        "/existencias" => Some(t!("Recursos")),
+        _ => None,
+    }
+}
+
+/// Every page this role can open: its icon, its name, its section and its address.
+pub fn places(role: Role) -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
+    let mut all: Vec<_> = sections()
+        .into_iter()
+        .filter(|(_, _, roles, _)| roles.contains(&role))
+        .flat_map(|(title, icon, _, pages)| pages.into_iter().map(move |(href, name)| (icon, name, title, href)))
+        .collect();
+    all.push((PERSON, t!("Mi cuenta"), t!("Mi cuenta"), "/cuenta"));
+    all
+}
+
 fn is_open(path: &str, page: &str) -> bool {
     path == page || path.strip_prefix(page).is_some_and(|rest| rest.starts_with('/'))
 }
@@ -288,23 +326,34 @@ fn Sections() -> impl IntoView {
                     + work.incidents.value().map_or(0, |open| open.incidents.len());
                 (first == "/revisar" && count > 0).then(|| view! { <span class="count">{number(count)}</span> })
             };
-            view! { <a href=first aria-current=current><Icon path=icon />{title} {waiting}</a> }
+            view! {
+                {group(first).map(|name| view! { <span class="group" aria-hidden="true">{name}</span> })}
+                <a href=first aria-current=current><Icon path=icon />{title} {waiting}</a>
+            }
         })
         .collect_view();
-    view! { <nav aria-label=t!("Secciones")>{links}</nav> }
+    view! { <nav id="sections" popover="auto" aria-label=t!("Secciones") on:click=|_| close_menus()>{links}</nav> }
 }
 
-/// On a phone the menus are wider than the screen, so they move to where the person is.
+/// A menu that opens over the page is done once something in it was chosen.
+fn close_menus() {
+    for menu in ["#sections:popover-open", "#account:popover-open"] {
+        let menu = document().query_selector(menu).ok().flatten();
+        if let Some(menu) = menu.and_then(|menu| menu.dyn_into::<HtmlElement>().ok()) {
+            let _ = menu.hide_popover();
+        }
+    }
+}
+
+/// On a phone the pages of a section are wider than the screen, so they move to where the person is.
 fn keep_in_sight(path: Memo<String>) {
     Effect::new(move |_| {
         path.track();
         request_animation_frame(|| {
-            for menu in [".bar nav", ".pages"] {
-                let find = |what: &str| document().query_selector(what).ok().flatten();
-                if let (Some(menu), Some(link)) = (find(menu), find(&format!("{menu} [aria-current]"))) {
-                    let ahead = link.get_bounding_client_rect().left() - menu.get_bounding_client_rect().left();
-                    menu.set_scroll_left(menu.scroll_left() + ahead as i32 - 24);
-                }
+            let find = |what: &str| document().query_selector(what).ok().flatten();
+            if let (Some(menu), Some(link)) = (find(".pages"), find(".pages [aria-current]")) {
+                let ahead = link.get_bounding_client_rect().left() - menu.get_bounding_client_rect().left();
+                menu.set_scroll_left(menu.scroll_left() + ahead as i32 - 24);
             }
         });
     });
@@ -332,10 +381,34 @@ const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
 const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
 const ADMINS: &[Role] = &[Role::Admin];
 
+/// Everything else belongs to a center, and has nothing to show until there is one.
+const WITHOUT_CENTER: &[&str] =
+    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes"];
+
 /// Sends people without the role to their first screen. The server checks it as well.
 #[component]
 fn Only(roles: &'static [Role], children: ChildrenFn) -> impl IntoView {
-    if roles.contains(&work().role) { children().into_any() } else { view! { <Redirect path="/" /> }.into_any() }
+    let work = work();
+    if !roles.contains(&work.role) {
+        return view! { <Redirect path="/" /> }.into_any();
+    }
+    let path = use_location().pathname.get_untracked();
+    let needs_center = !WITHOUT_CENTER.iter().any(|page| path.starts_with(page));
+    let is_missing = Memo::new(move |_| needs_center && work.centers.value().is_some() && work.center().is_none());
+    let title = sections().into_iter().find(|(.., pages)| pages.iter().any(|(page, _)| is_open(&path, page)));
+    let title = title.map(|(title, ..)| title);
+    view! {
+        {move || if is_missing.get() {
+            view! {
+                <header class="title"><h1>{title}</h1></header>
+                <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") />
+            }
+            .into_any()
+        } else {
+            children().into_any()
+        }}
+    }
+    .into_any()
 }
 
 #[component]

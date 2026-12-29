@@ -80,6 +80,17 @@ export async function enterAsAdmin(page: Page, email: string) {
   await page.getByRole("button", { name: "Confirmar código" }).click();
 }
 
+/** The menu with the name of the person. */
+export async function openAccount(page: Page) {
+  await page.locator("button.account").click();
+  const menu = page.locator(".account-menu");
+  await menu.waitFor();
+  // It arrives with a short movement.
+  await menu.evaluate((m) =>
+    Promise.all(m.getAnimations().map((a) => a.finished)),
+  );
+}
+
 /** Calls the API with the session of a page that is already open. */
 export async function api<T>(
   page: Page,

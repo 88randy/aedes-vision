@@ -10,7 +10,7 @@ use serde_json::json;
 use super::{
     Problem,
     bridge::{call, explain},
-    pieces::{Choice, Place},
+    pieces::{BIKE, BOX, CROSS, Choice, MORE, PEOPLE, PHONE, Place, SHIELD, TRAP},
     shared,
 };
 use crate::words::t;
@@ -20,6 +20,19 @@ use crate::{
     incidents::{LongText, kind_name},
     parts::Check,
 };
+
+fn icon(kind: IncidentKind) -> &'static str {
+    match kind {
+        IncidentKind::Ovitrap => TRAP,
+        IncidentKind::Community => PEOPLE,
+        IncidentKind::Safety => SHIELD,
+        IncidentKind::Accident => CROSS,
+        IncidentKind::Motorcycle => BIKE,
+        IncidentKind::Phone => PHONE,
+        IncidentKind::Supplies => BOX,
+        IncidentKind::Other => MORE,
+    }
+}
 
 #[component]
 pub fn Report() -> impl IntoView {
@@ -44,7 +57,7 @@ pub fn Report() -> impl IntoView {
     let kinds = IncidentKind::ALL
         .map(|which| {
             let chosen = Signal::derive(move || kind.get() == Some(which));
-            view! { <Choice text=kind_name(which) chosen choose=Callback::new(move |()| kind.set(Some(which))) /> }
+            view! { <Choice text=kind_name(which) icon=icon(which) chosen choose=Callback::new(move |()| kind.set(Some(which))) /> }
         })
         .into_iter()
         .collect_view();
@@ -63,7 +76,7 @@ pub fn Report() -> impl IntoView {
     view! {
         <main class="phone">
             <h1>{t!("Reportar un problema")}</h1>
-            <div class="choices kinds" role="group" aria-label=t!("De qué se trata")>{kinds}</div>
+            <div class="choices tiles" role="group" aria-label=t!("De qué se trata")>{kinds}</div>
             <Show when=move || kind.get().is_some()>
                 <LongText label=t!("Qué pasó") value=description />
                 <Check label=t!("Es urgente") checked=is_urgent change=Callback::new(move |v| is_urgent.set(v)) />

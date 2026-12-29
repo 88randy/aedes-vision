@@ -13,7 +13,7 @@ use super::{
     Problem,
     bridge::{call, explain},
     home::{Directions, capsules, released},
-    pieces::{Choice, Place},
+    pieces::{Choice, DONE, MISSING, Place, Saved},
     shared,
 };
 use crate::words::t;
@@ -27,7 +27,7 @@ pub fn Release(stop: ReleaseStop, lots: Vec<FieldLot>, working: bool) -> impl In
     let is_wrong = stop.done.as_ref().is_some_and(|d| d.problem.is_some());
     let body = match stop.done {
         Some(done) if !is_wrong => view! {
-            <p>{released(&done)}</p>
+            <Saved text=released(&done) />
             <footer><button class="quiet" on:click=move |_| shared.back()>{t!("Volver")}</button></footer>
         }
         .into_any(),
@@ -111,9 +111,9 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
     };
     view! {
         {reason.map(|text| view! { <p class="problem">{text}</p> })}
-        <div class="choices" role="group" aria-label=t!("Qué pasó")>
-            <Choice text=t!("Liberé las cápsulas") chosen=is(true) choose=set(true) />
-            <Choice text=t!("No pude liberar") chosen=is(false) choose=set(false) />
+        <div class="choices tiles" role="group" aria-label=t!("Qué pasó")>
+            <Choice text=t!("Liberé las cápsulas") chosen=is(true) choose=set(true) icon=DONE />
+            <Choice text=t!("No pude liberar") chosen=is(false) choose=set(false) icon=MISSING />
         </div>
         <div class="stack" hidden=move || made.get() != Some(true)>
             {if has_lots {

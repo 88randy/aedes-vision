@@ -369,10 +369,22 @@ pub fn TextField(
     step: &'static str,
 ) -> impl IntoView {
     let id = format!("field-{}", label.to_lowercase().replace(' ', "-"));
+    // While `5.` is written it is not a number, and a field of numbers would take the point away.
+    let has_decimals = step.starts_with("0.");
+    let (kind, keys) = if has_decimals { ("text", Some("decimal")) } else { (kind, None) };
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
-            <input id=id type=kind autocomplete=complete required=!optional disabled=disabled step=step bind:value=value />
+            <input
+                id=id
+                type=kind
+                inputmode=keys
+                autocomplete=complete
+                required=!optional
+                disabled=disabled
+                step=step
+                bind:value=value
+            />
         </div>
     }
 }
@@ -473,4 +485,19 @@ pub fn matches(search: &str, code: &str, name: &str) -> bool {
 #[component]
 pub fn Icon(path: &'static str) -> impl IntoView {
     view! { <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=path></path></svg> }
+}
+
+/// Two letters stand for the person where there is no room for the name.
+pub fn initials(name: &str) -> String {
+    name.split_whitespace().take(2).filter_map(|word| word.chars().next()).flat_map(char::to_uppercase).collect()
+}
+
+/// A list that is still empty: what goes there, and the way to begin.
+#[component]
+pub fn Nothing(
+    #[prop(into)] text: String,
+    #[prop(default = "M4 13h4l2 3h4l2-3h4M4 13l3-8h10l3 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5Z")] icon: &'static str,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
+    view! { <div class="nothing"><Icon path=icon /><p>{text}</p>{children.map(|children| children())}</div> }
 }

@@ -6,7 +6,6 @@ use std::collections::VecDeque;
 
 use aedes_domain::board::{AbsenceKind, Board, Free, Group, Member, Move, Moved, Moves, Slot, Source, Work};
 use leptos::{prelude::*, task::spawn_local};
-use leptos_router::components::A;
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
@@ -284,10 +283,7 @@ pub fn Assignments() -> impl IntoView {
         desk.board.with(|board| match board {
             None => view! { <Skeleton shape=Shape::Board /> }.into_any(),
             Some(board) if board.people.is_empty() => view! {
-                <p>
-                    {t!("Este centro no tiene personal de campo. ")} {work.is_admin()
-                        .then(|| view! { <A href="/personas">{t!("Invitar a alguien")}</A> })}
-                </p>
+                <NextStep text=t!("Este centro no tiene personal de campo.") href="/personas" link=t!("Invitar a alguien") />
             }
             .into_any(),
             Some(board) => {
@@ -330,12 +326,6 @@ pub fn Assignments() -> impl IntoView {
             <p class="soft">{t!("Esta semana ya pasó. Aquí ves cómo quedó.")}</p>
         </Show>
         {move || {
-            if work.centers.value().is_some() && work.center().is_none() {
-                return view! {
-                    <NextStep text=t!("Para asignar trabajo primero agrega un centro.") href="/centros" link=t!("Ir a Centros") />
-                }
-                .into_any();
-            }
             lanes.into_any()
         }}
         {move || desk.open.get().map(|open| panels::view(desk, open))}

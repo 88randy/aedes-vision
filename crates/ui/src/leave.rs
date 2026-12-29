@@ -10,21 +10,28 @@ use web_sys::{Element, MouseEvent};
 use crate::parts::Ask;
 use crate::words::t;
 
-type Hold = Box<dyn Fn() -> bool>;
+/// Hears the link that would be followed, or nothing for the back button.
+type Hold = Box<dyn Fn(Option<&str>) -> bool>;
 
 thread_local! {
     /// Stays on the page and answers true when something would be lost.
     static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
 }
 
+/// Whether the page asks before leaving. For who navigates without a link.
+pub fn is_kept(href: Option<&str>) -> bool {
+    let hold = HOLD.take();
+    let is_kept = hold.as_ref().is_some_and(|hold| hold(href));
+    HOLD.set(hold);
+    is_kept
+}
+
 /// Hears the back button. Starts before the router, which otherwise leaves the page first.
 pub fn watch_back() {
     let handle = window_event_listener(ev::popstate, |event| {
-        let hold = HOLD.take();
-        if hold.as_ref().is_some_and(|hold| hold()) {
+        if is_kept(None) {
             event.stop_immediate_propagation();
         }
-        HOLD.set(hold);
     });
     on_cleanup(move || handle.remove());
 }
@@ -72,9 +79,13 @@ pub fn LeaveGuard(
     let on_click = click.as_ref().clone();
     let _ = window().add_event_listener_with_callback_and_bool("click", on_click.unchecked_ref(), true);
     let held = StoredValue::new_local(Some(click));
-    HOLD.set(Some(Box::new(move || {
+    HOLD.set(Some(Box::new(move |href| {
         if !is_held() {
             return false;
+        }
+        if let Some(href) = href {
+            asked.set(Some(Way::Link(href.to_owned())));
+            return true;
         }
         if let Ok(history) = window().history() {
             let _ = history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&here));

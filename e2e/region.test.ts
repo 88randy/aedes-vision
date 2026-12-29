@@ -1,7 +1,7 @@
 // The same application for another country: its time, its money, its units and its logo.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot } from "./browser";
+import { openAccount, api, enterAsAdmin, open, shot } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -105,6 +105,7 @@ test("each organization works with what its country uses", async () => {
   await shot(page, "region-colombia");
 
   // Who operates the server adds another organization, with other units.
+  await openAccount(page);
   await page.getByRole("button", { name: "Cambiar organización" }).click();
   await page.getByRole("button", { name: "Crear organización" }).click();
   await panel.getByLabel("Nombre").fill("Condado Sur");
