@@ -22,7 +22,7 @@ export function freePort(): number {
   }
 }
 
-export async function startServer() {
+export async function startServer(settings: Record<string, string> = {}) {
   const name = `aedes_e2e_${crypto.randomUUID().replaceAll("-", "")}`;
   const login = `${name}_app`;
   const root = new SQL(owner.href);
@@ -56,6 +56,7 @@ export async function startServer() {
         PHOTOS_URL: `file://${photos}`,
         WEB_DIR: `${import.meta.dir}/../dist`,
         LISTEN: `127.0.0.1:${port}`,
+        ...settings,
       },
       stdout: "inherit",
       stderr: "inherit",

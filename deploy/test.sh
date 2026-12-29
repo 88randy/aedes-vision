@@ -9,6 +9,7 @@ mkdir files
 finish() {
   code=$?
   [ $code = 0 ] || VERSION=1.0.0 docker compose logs --tail 40 || true
+  [ $code = 0 ] || sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
   export VERSION=1.0.0
   docker compose down --volumes --timeout 1 > /dev/null 2>&1 || true
   docker rm --force --volumes aedes-test-registry > /dev/null 2>&1 || true
@@ -64,6 +65,7 @@ login() {
 [ "$(site https://localhost/resultados)" = 200 ]
 [ "$(site https://localhost/files/map.pmtiles)" = 204 ]
 [ "$(site http://localhost/)" = 308 ]
+docker compose logs weather | grep "Server started" > /dev/null
 
 step "a phone connects and receives its plan"
 code=$(openssl rand -hex 32)

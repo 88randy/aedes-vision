@@ -23,6 +23,7 @@ mod releases;
 mod results;
 mod reviews;
 mod territory;
+pub mod weather;
 pub mod web;
 mod wolbachia;
 
@@ -42,6 +43,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
 use photos::Photos;
+use weather::Service;
 use web::Web;
 
 #[derive(Clone)]
@@ -51,11 +53,23 @@ pub struct App {
     cookies: Cookies,
     behind_proxy: bool,
     photos: Photos,
+    weather: Option<Service>,
 }
 
 impl App {
     pub fn new(pool: PgPool, secret_key: [u8; 32], secure_cookies: bool, behind_proxy: bool, photos: Photos) -> Self {
-        Self { pool, vault: Vault::new(secret_key), cookies: Cookies { secure: secure_cookies }, behind_proxy, photos }
+        Self {
+            pool,
+            vault: Vault::new(secret_key),
+            cookies: Cookies { secure: secure_cookies },
+            behind_proxy,
+            photos,
+            weather: None,
+        }
+    }
+
+    pub fn with_weather(self, weather: Option<Service>) -> Self {
+        Self { weather, ..self }
     }
 }
 
@@ -75,6 +89,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(incidents::routes())
         .merge(motorcycles::routes())
         .merge(wolbachia::routes())
+        .merge(weather::routes())
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(territory::routes())

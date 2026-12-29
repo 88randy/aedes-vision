@@ -54,32 +54,41 @@ async fn week_results(
     let start = week::start(on);
     let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
     let first = start - Duration::weeks(TREND_WEEKS - 1);
-    // An ovitrap counts once a week, however many visits it had.
-    let past: Vec<(Date, i64, i64, i64)> = sqlx::query_as(
+    let past = counted(&mut tx, center_id, first, start).await?;
+    let trend = (0..TREND_WEEKS)
+        .map(|n| first + Duration::weeks(n))
+        .map(|start| TrendWeek { start, totals: past.get(&start).copied().unwrap_or_default() })
+        .collect();
+    Ok(Json(WeekResults { rows, trend }))
+}
+
+/// Ovitraps counted in each week, from the one that starts on `first` to the one that starts on `last`.
+/// An ovitrap counts once a week, however many visits it had.
+pub(crate) async fn counted(
+    conn: &mut PgConnection,
+    center: Uuid,
+    first: Date,
+    last: Date,
+) -> Result<HashMap<Date, Counted>> {
+    let weeks: Vec<(Date, i64, i64, i64)> = sqlx::query_as(
         "select week, count(*), count(*) filter (where eggs > 0), sum(eggs)::bigint
          from (select day - extract(dow from day)::integer as week, point_id, sum(eggs) as eggs
                from (select (v.happened_at at time zone o.time_zone)::date as day, v.point_id, c.eggs
                      from organization o
                      join visit v on v.organization_id = o.organization_id
                       and v.happened_at >= $2::date::timestamp at time zone o.time_zone
-                      and v.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone
+                      and v.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
                      join egg_count c on c.visit_id = v.id and c.voided_at is null
                      where v.center_id = $1 and v.voided_at is null) readings
                group by 1, 2) ovitraps
          group by 1",
     )
-    .bind(center_id)
+    .bind(center)
     .bind(first)
-    .bind(start + Duration::days(6))
-    .fetch_all(&mut *tx)
+    .bind(last)
+    .fetch_all(conn)
     .await?;
-    let past: HashMap<Date, Counted> =
-        past.into_iter().map(|(start, traps, positive, eggs)| (start, Counted { traps, positive, eggs })).collect();
-    let trend = (0..TREND_WEEKS)
-        .map(|n| first + Duration::weeks(n))
-        .map(|start| TrendWeek { start, totals: past.get(&start).copied().unwrap_or_default() })
-        .collect();
-    Ok(Json(WeekResults { rows, trend }))
+    Ok(weeks.into_iter().map(|(start, traps, positive, eggs)| (start, Counted { traps, positive, eggs })).collect())
 }
 
 /// Each visit belongs to the day it was made. The plan belongs to the day it was due, and is missing only
