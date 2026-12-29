@@ -10,10 +10,11 @@ use super::{
     Expires, amount, load, read_number,
     table::{Heading, Key, Sort, Sorted, in_order},
     unit_name,
+    warehouses::WarehouseChoice,
 };
 use crate::{
     api, dates,
-    parts::{CenterChoice, Form, Panel, Sending, Shape, TextField, matches, number, work},
+    parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, number, work},
     qr::Qr,
     scan::Scan,
 };
@@ -33,14 +34,28 @@ pub struct Shelf {
     pub lots: Vec<StockLot>,
     pub usable: i64,
     pub carried: i64,
+    /// Compares the whole center, also when one warehouse is on screen.
+    pub is_low: bool,
 }
 
 impl Shelf {
-    pub fn read(stock: &Stock) -> Vec<Self> {
+    /// Of the center, or only of one of its warehouses.
+    pub fn read(stock: &Stock, warehouse: Option<Uuid>) -> Vec<Self> {
         let shelves = stock.supplies.iter().map(|supply| {
             let lots: Vec<_> = stock.lots.iter().filter(|l| l.lot.supply_id == supply.id).cloned().collect();
-            let (usable, carried) = (usable(&lots, stock.today), lots.iter().map(|l| l.carried).sum());
-            Self { supply: supply.clone(), lots, usable, carried }
+            let is_low = is_low(supply, usable(&lots, stock.today));
+            // People carry goods of the center, not of a warehouse.
+            let carried = lots.iter().map(|l| l.carried).sum();
+            let lots: Vec<_> = match warehouse {
+                None => lots,
+                Some(_) => lots
+                    .into_iter()
+                    .map(|lot| StockLot { here: lot.at(warehouse), ..lot })
+                    .filter(|lot| lot.here > 0)
+                    .collect(),
+            };
+            let usable = usable(&lots, stock.today);
+            Self { supply: supply.clone(), lots, usable, carried, is_low }
         });
         // Supplies no longer in use matter only while something is left.
         shelves.filter(|s| s.supply.is_active || !s.lots.is_empty()).collect()
@@ -58,7 +73,7 @@ impl Shelf {
     fn passes(&self, filter: Filter, stock: &Stock) -> bool {
         match filter {
             Filter::All => true,
-            Filter::Low => is_low(&self.supply, self.usable),
+            Filter::Low => self.is_low,
             Filter::Soon => self.has(Expiry::Soon, stock.today),
             Filter::Expired => self.has(Expiry::Expired, stock.today),
         }
@@ -69,10 +84,17 @@ impl Shelf {
 pub fn StockPage() -> impl IntoView {
     let work = work();
     let stock = load();
+    let source = stock;
     let entering = RwSignal::new(false);
     let filter = RwSignal::new(Filter::All);
     let search = RwSignal::new(String::new());
     let by_lot = RwSignal::new(false);
+    let warehouse = RwSignal::new(None::<Uuid>);
+    // The warehouses of another center are other ones.
+    Effect::new(move |_| {
+        work.center();
+        warehouse.set(None);
+    });
     let typed = RwSignal::new(String::new());
     let navigate = use_navigate();
     let found = Callback::new(move |code: String| {
@@ -93,7 +115,8 @@ pub fn StockPage() -> impl IntoView {
                 .then(|| view! { <p>"Primero agrega un centro en Organización."</p> })
         }}
         {stock.show_after(Shape::Figures, move |stock| {
-            let shelves = Shelf::read(&stock);
+            let shelves = Shelf::read(&stock, warehouse.get());
+            let place = if warehouse.get().is_some() { "En el almacén" } else { "En el centro" };
             if shelves.is_empty() {
                 return view! {
                     <section class="empty">
@@ -146,7 +169,7 @@ pub fn StockPage() -> impl IntoView {
                         .cloned()
                         .collect();
                     if !lots.is_empty() {
-                        return view! { <LotTable lots today=stock.today named=true /> }.into_any();
+                        return view! { <LotTable lots today=stock.today named=true place /> }.into_any();
                     }
                 } else {
                     let shelves: Vec<_> = shown
@@ -156,7 +179,7 @@ pub fn StockPage() -> impl IntoView {
                         .cloned()
                         .collect();
                     if !shelves.is_empty() {
-                        return view! { <SupplyTable shelves today=stock.today /> }.into_any();
+                        return view! { <SupplyTable shelves today=stock.today place /> }.into_any();
                     }
                 }
                 view! { <p class="soft">"Nada con este filtro."</p> }.into_any()
@@ -169,6 +192,7 @@ pub fn StockPage() -> impl IntoView {
                         <label for="supply-search">"Buscar"</label>
                         <input id="supply-search" type="search" placeholder="Insumo o lote" bind:value=search />
                     </div>
+                    <WarehouseChoice stock=source chosen=warehouse all=true />
                     <div class="chips" role="group" aria-label="Ver por">
                         <button class="chip" aria-pressed=move || (!by_lot.get()).to_string() on:click=move |_| by_lot.set(false)>
                             "Por insumo"
@@ -183,7 +207,7 @@ pub fn StockPage() -> impl IntoView {
                 .into_any()
         })}
         <Show when=move || entering.get()>
-            <Entry supplies=untrack(|| stock.value()).map(|s| s.supplies).unwrap_or_default() saved=Callback::new(move |()| stock.reload()) close />
+            <Entry stock saved=Callback::new(move |()| stock.reload()) close />
         </Show>
     }
 }
@@ -195,7 +219,7 @@ pub fn States(shelf: Shelf, today: Date) -> impl IntoView {
     let soon = shelf.has(Expiry::Soon, today);
     view! {
         {expired.then(|| view! { <span class="badge bad">"Vencido"</span> })}
-        {is_low(&shelf.supply, shelf.usable).then(|| view! { <span class="badge warn">"Poca existencia"</span> })}
+        {shelf.is_low.then(|| view! { <span class="badge warn">"Poca existencia"</span> })}
         {soon.then(|| view! { <span class="badge warn">"Por vencer"</span> })}
         {(!shelf.supply.is_active).then(|| view! { <span class="badge">"Inactivo"</span> })}
     }
@@ -211,7 +235,7 @@ fn date_key(date: Option<Date>) -> Key {
 }
 
 #[component]
-fn SupplyTable(shelves: Vec<Shelf>, today: Date) -> impl IntoView {
+fn SupplyTable(shelves: Vec<Shelf>, today: Date, place: &'static str) -> impl IntoView {
     let sort: Sort = RwSignal::new((0, false));
     let rows = move || {
         let rows = shelves
@@ -222,7 +246,7 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date) -> impl IntoView {
                 let row = view! {
                     <tr>
                         <td><a class="open" href=format!("/existencias/insumo/{}", supply.id)>{supply.name.clone()}</a></td>
-                        <td data-label="En el centro" class="figures"><strong>{amount(shelf.usable, supply.unit)}</strong></td>
+                        <td data-label=place class="figures"><strong>{amount(shelf.usable, supply.unit)}</strong></td>
                         <td data-label="Con personal" class="figures">{figure(shelf.carried)}</td>
                         <td data-label="Próxima caducidad">{next.map_or("-".to_owned(), dates::full)}</td>
                         <td data-label="Estado"><span class="states"><States shelf=shelf.clone() today /></span></td>
@@ -240,7 +264,7 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date) -> impl IntoView {
                 <thead>
                     <tr>
                         <Heading sort column=0 text="Insumo" />
-                        <Heading sort column=1 text="En el centro" figure=true />
+                        <Heading sort column=1 text=place figure=true />
                         <Heading sort column=2 text="Con personal" figure=true />
                         <Heading sort column=3 text="Próxima caducidad" />
                         <th scope="col">"Estado"</th>
@@ -254,13 +278,18 @@ fn SupplyTable(shelves: Vec<Shelf>, today: Date) -> impl IntoView {
 
 /// With `named`, each lot says which supply it is.
 #[component]
-pub fn LotTable(lots: Vec<StockLot>, today: Date, #[prop(optional)] named: bool) -> impl IntoView {
+pub fn LotTable(
+    lots: Vec<StockLot>,
+    today: Date,
+    #[prop(optional)] named: bool,
+    #[prop(default = "En el centro")] place: &'static str,
+) -> impl IntoView {
     // What expires first goes out first.
     let sort: Sort = RwSignal::new((1, false));
     let rows = move || {
         let rows = lots
             .iter()
-            .map(|StockLot { lot, here, carried }| {
+            .map(|StockLot { lot, here, carried, .. }| {
                 let row = view! {
                     <tr>
                         <td><a class="open code" href=format!("/existencias/{}", lot.code)>{lot.code.clone()}</a></td>
@@ -271,7 +300,7 @@ pub fn LotTable(lots: Vec<StockLot>, today: Date, #[prop(optional)] named: bool)
                                 None => "No caduca".into_any(),
                             }}
                         </td>
-                        <td data-label="En el centro" class="figures"><strong>{amount(*here, lot.unit)}</strong></td>
+                        <td data-label=place class="figures"><strong>{amount(*here, lot.unit)}</strong></td>
                         <td data-label="Con personal" class="figures">{figure(*carried)}</td>
                     </tr>
                 };
@@ -293,7 +322,7 @@ pub fn LotTable(lots: Vec<StockLot>, today: Date, #[prop(optional)] named: bool)
                         <Heading sort column=0 text="Lote" />
                         {named.then(|| view! { <Heading sort column=4 text="Insumo" /> })}
                         <Heading sort column=1 text="Caducidad" />
-                        <Heading sort column=2 text="En el centro" figure=true />
+                        <Heading sort column=2 text=place figure=true />
                         <Heading sort column=3 text="Con personal" figure=true />
                     </tr>
                 </thead>
@@ -305,9 +334,11 @@ pub fn LotTable(lots: Vec<StockLot>, today: Date, #[prop(optional)] named: bool)
 
 /// Something arrived. It gets its own code, ready to print.
 #[component]
-fn Entry(supplies: Vec<Supply>, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
+fn Entry(stock: Remote<Stock>, saved: Callback<()>, close: Callback<()>) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
+    let supplies = untrack(|| stock.value()).map(|s| s.supplies).unwrap_or_default();
+    let warehouse = RwSignal::new(None::<Uuid>);
     let supplies: Vec<_> = supplies.into_iter().filter(|s| s.is_active).collect();
     let id = StoredValue::new(Uuid::now_v7());
     let chosen = RwSignal::new(supplies.first().map(|s| s.id));
@@ -322,6 +353,7 @@ fn Entry(supplies: Vec<Supply>, saved: Callback<()>, close: Callback<()>) -> imp
         let body = NewEntry {
             id: id.get_value(),
             center_id,
+            warehouse_id: warehouse.get_untracked(),
             supply_id: supply.id,
             quantity: read_number(quantity),
             maker_code: Some(maker.get_untracked()),
@@ -373,6 +405,7 @@ fn Entry(supplies: Vec<Supply>, saved: Callback<()>, close: Callback<()>) -> imp
                         <Show when=move || current().is_some_and(|s| s.expires)>
                             <TextField label="Fecha de caducidad" value=expires_on kind="date" />
                         </Show>
+                        <WarehouseChoice stock chosen=warehouse label="¿Dónde se guarda?" />
                         <TextField label="Lote del fabricante (opcional)" value=maker optional=true />
                     </Form>
                 }

@@ -8,7 +8,10 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use uuid::Uuid;
 
-use super::{Expires, amount, load, unit_name};
+use super::{
+    Expires, amount, load, unit_name,
+    warehouses::{WarehouseChoice, active},
+};
 use crate::{
     api,
     feedback::tell,
@@ -27,7 +30,7 @@ enum What {
 
 const CHOICES: [(What, &str, &str, &str); 5] = [
     (What::HandOut, "entrega", "Entregar a una persona", "Entregar"),
-    (What::Transfer, "traslado", "Enviar a otro centro", "Enviar"),
+    (What::Transfer, "traslado", "Trasladar a otro almacén o centro", "Trasladar"),
     (What::Use, "uso", "Usar en el centro", "Registrar uso"),
     (What::Lose, "perdida", "Pérdida o caducado", "Registrar pérdida"),
     (What::Count, "conteo", "Corregir con un conteo", "Guardar conteo"),
@@ -42,7 +45,18 @@ struct Line {
 #[component]
 pub fn Move() -> impl IntoView {
     let work = work();
-    let stock = load();
+    let full = load();
+    let warehouse = RwSignal::new(None::<Uuid>);
+    // What the chosen warehouse has. Nothing until one is chosen.
+    let stock = move || {
+        let mut stock = full.value()?;
+        let open = active(&stock);
+        let here = if open.len() > 1 { Some(warehouse.get()?) } else { None };
+        for lot in &mut stock.lots {
+            lot.here = lot.at(here);
+        }
+        Some(stock)
+    };
     let params = use_params_map();
     let asked = params.with_untracked(|p| p.get("what")).unwrap_or_default();
     let what =
@@ -53,6 +67,7 @@ pub fn Move() -> impl IntoView {
     // Kept until it is saved, so trying again never moves the goods twice.
     let operation = StoredValue::new(Uuid::now_v7());
     let target = RwSignal::new(None::<Uuid>);
+    let shelf = RwSignal::new(None::<Uuid>);
     let reason = RwSignal::new(String::new());
     let sending = Sending::new(work.state);
     let people: Remote<Vec<FieldPerson>> =
@@ -64,8 +79,18 @@ pub fn Move() -> impl IntoView {
         if previous.is_some_and(|previous| previous.is_some() && previous != center) {
             lines.set(Vec::new());
             target.set(None);
+            warehouse.set(None);
         }
         center
+    });
+    // And so are the ones of another warehouse.
+    Effect::new(move |previous: Option<Option<Uuid>>| {
+        let chosen = warehouse.get();
+        if previous.is_some_and(|previous| previous.is_some() && previous != chosen) {
+            lines.set(Vec::new());
+            target.set(None);
+        }
+        chosen
     });
 
     let add = move |lot: &StockLot, today| {
@@ -89,10 +114,13 @@ pub fn Move() -> impl IntoView {
         }
     };
     let find = move |code: &str| {
-        let Some(stock) = untrack(|| stock.value()) else { return };
+        let Some(stock) = untrack(stock) else {
+            message.set("Primero elige de qué almacén sale.");
+            return;
+        };
         match stock.lots.iter().find(|l| l.lot.code.eq_ignore_ascii_case(code) && l.here > 0) {
             Some(lot) => add(lot, stock.today),
-            None => message.set("Ese código no tiene existencias en este centro."),
+            None => message.set("Ese código no tiene existencias aquí."),
         }
     };
     let found = Callback::new(move |code: String| {
@@ -102,7 +130,7 @@ pub fn Move() -> impl IntoView {
     // Arriving from the page of a lot, it is already on the list.
     let first = StoredValue::new(use_query_map().with_untracked(|q| q.get("lote")));
     Effect::new(move |_| {
-        if stock.value().is_some()
+        if stock().is_some()
             && let Some(code) = first.try_update_value(Option::take).flatten()
         {
             find(&code);
@@ -114,7 +142,9 @@ pub fn Move() -> impl IntoView {
         let Some(center_id) = work.center() else { return };
         let action = match (what.get_untracked(), target.get_untracked()) {
             (What::HandOut, Some(person_id)) => Action::HandOut { person_id },
-            (What::Transfer, Some(to_center_id)) => Action::Transfer { to_center_id },
+            (What::Transfer, Some(to_center_id)) => {
+                Action::Transfer { to_center_id, to_warehouse_id: shelf.get_untracked() }
+            }
             (What::HandOut | What::Transfer, None) => return,
             (What::Use, _) => Action::Use,
             (What::Lose, _) => Action::Lose { reason: reason.get_untracked() },
@@ -125,7 +155,8 @@ pub fn Move() -> impl IntoView {
             .into_iter()
             .map(|line| Item { lot_id: line.lot, quantity: line.quantity.get_untracked().trim().parse().unwrap_or(-1) })
             .collect();
-        let body = Operation { id: operation.get_value(), center_id, action, items };
+        let body =
+            Operation { id: operation.get_value(), center_id, warehouse_id: warehouse.get_untracked(), action, items };
         let navigate = navigate.clone();
         sending.run(async move { api::post::<Saved>("/api/inventory/operations", &body).await }, move |saved| {
             // Counting what was already right has nothing to show.
@@ -160,31 +191,36 @@ pub fn Move() -> impl IntoView {
         }
     });
     let destination = move || {
-        let (id, label, empty, options): (_, _, _, Vec<(Uuid, String)>) = match what.get() {
+        let (id, label, empty, options): (_, _, _, Vec<(String, String)>) = match what.get() {
             What::HandOut => (
                 "to-person",
                 "¿A quién?",
                 "Este centro no tiene personal de campo. Invita a alguien desde Personas.",
-                people.value()?.into_iter().map(|p| (p.id, p.display_name)).collect(),
+                people.value()?.into_iter().map(|p| (p.id.to_string(), p.display_name)).collect(),
             ),
             What::Transfer => (
-                "to-center",
-                "¿A qué centro?",
-                "Tu organización solo tiene este centro.",
-                stock.value()?.destinations.into_iter().map(|d| (d.id, d.name)).collect(),
+                "to-place",
+                "¿A dónde?",
+                "No hay a dónde enviarlo. Agrega otro almacén u otro centro.",
+                places(&full.value()?, work.center()?, warehouse.get()),
             ),
             _ => return None,
         };
         if options.is_empty() {
             return Some(view! { <p class="message">{empty}</p> }.into_any());
         }
-        let options =
-            options.into_iter().map(|(id, name)| view! { <option value=id.to_string()>{name}</option> }).collect_view();
+        let options = options.into_iter().map(|(id, name)| view! { <option value=id>{name}</option> }).collect_view();
+        let choose = move |event| {
+            let value = event_target_value(&event);
+            let (first, second) = value.split_once('/').unwrap_or((&value, ""));
+            target.set(first.parse().ok());
+            shelf.set(second.parse().ok());
+        };
         Some(
             view! {
                 <div class="field">
                     <label for=id>{label}</label>
-                    <select id=id required on:change=move |e| target.set(event_target_value(&e).parse().ok())>
+                    <select id=id required on:change=choose>
                         <option value="">"Elige"</option>
                         {options}
                     </select>
@@ -203,11 +239,15 @@ pub fn Move() -> impl IntoView {
             {choices}
         </fieldset>
         <section class="narrow">
+            <WarehouseChoice stock=full chosen=warehouse label="¿De qué almacén sale?" />
             <Scan label="Escanea cada caja" action="Agregar" value=typed found message focus=true />
-            {stock.show(move |stock| view! { <Pick stock lines add=Callback::new(move |(lot, today): (StockLot, _)| add(&lot, today)) /> })}
+            {full.show(move |_| {
+                let add = Callback::new(move |(lot, today): (StockLot, _)| add(&lot, today));
+                stock().map(|stock| view! { <Pick stock lines add /> })
+            })}
             <Form sending action submit>
                 {move || {
-                    let stock = stock.value()?;
+                    let stock = stock()?;
                     Some(view! { <Lines stock lines is_count=what.get() == What::Count /> })
                 }}
                 {destination}
@@ -219,13 +259,27 @@ pub fn Move() -> impl IntoView {
     }
 }
 
+/// Where goods can be sent, as `center/warehouse`: first the other warehouses here, then the other centers.
+fn places(stock: &Stock, center: Uuid, from: Option<Uuid>) -> Vec<(String, String)> {
+    let here = active(stock);
+    let near = here.iter().filter(|w| here.len() > 1 && Some(w.id) != from);
+    let near = near.map(|w| (format!("{center}/{}", w.id), w.name.clone()));
+    let far = stock.destinations.iter().flat_map(|d| {
+        d.warehouses.iter().map(|w| {
+            let name = if d.warehouses.len() > 1 { format!("{}, {}", d.name, w.name) } else { d.name.clone() };
+            (format!("{}/{}", d.id, w.id), name)
+        })
+    });
+    near.chain(far).collect()
+}
+
 /// For boxes without a label.
 #[component]
 fn Pick(stock: Stock, lines: RwSignal<Vec<Line>>, add: Callback<(StockLot, time::Date)>) -> impl IntoView {
     let today = stock.today;
     let lots: Vec<_> = stock.lots.into_iter().filter(|l| l.here > 0).collect();
     if lots.is_empty() {
-        return view! { <p>"Este centro no tiene existencias. Primero registra una entrada."</p> }.into_any();
+        return view! { <p>"Aquí no hay existencias. Primero registra una entrada."</p> }.into_any();
     }
     let options = {
         let lots = lots.clone();

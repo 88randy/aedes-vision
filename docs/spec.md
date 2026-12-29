@@ -32,7 +32,8 @@ Supervisors and admins keep it. Field staff do not record anything: whoever hand
 
 - A **supply** is something the organization uses, with its unit and, if wanted, the quantity below which each center is warned. Its unit and whether it expires never change.
 - A **lot** is what arrived together. It gets a code (`L-000001`) printed as a QR for its boxes, and an expiry date when the supply has one. The last day still counts. Thirty days before, it is marked as about to expire; after it, it can only leave as a loss or be corrected by a count.
-- A **movement** takes goods from one holder to another: an entry, a transfer to another center, a hand-out to a person, a return, a use, a loss, or the difference found by counting the shelf. Losses and counts need a reason. Nothing is edited or erased: undoing adds the opposite movement, once, and both stay.
+- A **warehouse** is a place inside a center. Every center starts with one, and while it has only one the screens do not mention it. With several, each operation says which. One closes when it is empty and another stays open.
+- A **movement** takes goods from one holder to another: an entry, a transfer to another warehouse or center, a hand-out to a person, a return, a use, a loss, or the difference found by counting the shelf. Losses and counts need a reason. Nothing is edited or erased: undoing adds the opposite movement, once, and both stay.
 - What there is, is always the sum of the movements. Goods move one operation at a time in an organization, so nobody takes what someone else just took. An operation with several lots is saved whole or not at all, and sending it twice changes nothing.
 - Every operation has a **folio** (`F-000001`), without gaps, and a voucher that is signed and printed.
 - **Closing the day** says what a person used, returned and lost. What is not explained stays in their name, and the screen says since when.

@@ -21,7 +21,7 @@ pub fn SupplyPage() -> impl IntoView {
         <nav><a href="/existencias">"Volver a existencias"</a></nav>
         {stock
             .show_after(Shape::Figures, move |stock| {
-                let Some(shelf) = Shelf::read(&stock).into_iter().find(|s| Some(s.supply.id) == id.get()) else {
+                let Some(shelf) = Shelf::read(&stock, None).into_iter().find(|s| Some(s.supply.id) == id.get()) else {
                     return view! { <p class="message">"No encontramos ese insumo."</p> }.into_any();
                 };
                 let unit = shelf.supply.unit;

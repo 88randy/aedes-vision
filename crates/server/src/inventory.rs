@@ -4,8 +4,8 @@ use aedes_domain::{
     access::Role,
     inventory::{
         Action, CarriedLot, Carrier, Closing, Destination, Held, Holder, Lot, LotDetail, MAX_ITEMS, MAX_MOVEMENTS,
-        MAX_QUANTITY, Movement, MovementKind, Movements, NewEntry, NewSupply, Operation, Saved, ShelfChange, Stock,
-        StockLot, Supply, SupplyChange, Unit,
+        MAX_QUANTITY, Movement, MovementKind, Movements, NewEntry, NewSupply, NewWarehouse, Operation, Saved,
+        ShelfChange, Stock, StockLot, Supply, SupplyChange, Unit, Warehouse, WarehouseChange,
     },
     results::Reason,
     text,
@@ -39,6 +39,8 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/inventory/supplies", get(supplies).post(create_supply))
         .route("/inventory/supplies/{id}", put(change_supply))
+        .route("/inventory/warehouses", post(create_warehouse))
+        .route("/inventory/warehouses/{id}", put(change_warehouse))
         .route("/inventory/stock", get(stock))
         .route("/inventory/carried", get(carried))
         .route("/inventory/lots/{code}", get(lot))
@@ -134,6 +136,75 @@ async fn change_supply(
     Ok(Json(()))
 }
 
+// Warehouses
+
+async fn create_warehouse(
+    State(app): State<App>,
+    member: Member,
+    Json(new): Json<NewWarehouse>,
+) -> Result<Json<Warehouse>> {
+    member.require(KEEPERS)?;
+    let name = text::name(&new.name).map_err(ApiError::Invalid)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, new.center_id).await?;
+    let id = Uuid::now_v7();
+    sqlx::query("insert into warehouse (id, organization_id, center_id, name) values ($1, $2, $3, $4)")
+        .bind(id)
+        .bind(member.organization)
+        .bind(new.center_id)
+        .bind(&name)
+        .execute(&mut *tx)
+        .await
+        .map_err(taken("warehouse_taken"))?;
+    db::audit(&mut tx, Some(member.organization), member.user, "warehouse_created").await?;
+    tx.commit().await?;
+    Ok(Json(Warehouse { id, name, is_active: true }))
+}
+
+/// One that still has something, or the only one of its center, cannot be closed.
+async fn change_warehouse(
+    State(app): State<App>,
+    member: Member,
+    Path(id): Path<Uuid>,
+    Json(change): Json<WarehouseChange>,
+) -> Result<Json<()>> {
+    member.require(KEEPERS)?;
+    let name = text::name(&change.name).map_err(ApiError::Invalid)?;
+    let mut tx = member.begin(&app).await?;
+    // Goods must not arrive while it closes.
+    db::lock_inventory(&mut tx, member.organization).await?;
+    let center: Option<Uuid> =
+        sqlx::query_scalar("select center_id from warehouse where id = $1").bind(id).fetch_optional(&mut *tx).await?;
+    let center = center.ok_or(ApiError::NotFound)?;
+    member.require_center(&mut tx, center).await?;
+    if !change.is_active {
+        let (is_full, is_last): (bool, bool) = sqlx::query_as(
+            "select exists (select 1 from stock_now where warehouse_id = $1),
+                    not exists (select 1 from warehouse where center_id = $2 and id <> $1 and is_active)",
+        )
+        .bind(id)
+        .bind(center)
+        .fetch_one(&mut *tx)
+        .await?;
+        if is_full {
+            return Err(ApiError::Conflict("warehouse_not_empty"));
+        }
+        if is_last {
+            return Err(ApiError::Conflict("last_warehouse"));
+        }
+    }
+    sqlx::query("update warehouse set name = $2, is_active = $3 where id = $1")
+        .bind(id)
+        .bind(name)
+        .bind(change.is_active)
+        .execute(&mut *tx)
+        .await
+        .map_err(taken("warehouse_taken"))?;
+    db::audit(&mut tx, Some(member.organization), member.user, "warehouse_changed").await?;
+    tx.commit().await?;
+    Ok(Json(()))
+}
+
 // What there is
 
 #[derive(Deserialize)]
@@ -159,11 +230,12 @@ async fn stock(
     member.require(KEEPERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    type Row = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, i64);
+    type Row = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, Vec<Uuid>, Vec<i64>);
     let rows: Vec<Row> = sqlx::query_as(
         "select l.id, l.code, s.id, s.name, s.unit::text, l.maker_code, l.expires_on,
-                coalesce(sum(n.quantity) filter (where n.person_id is null), 0)::bigint,
-                coalesce(sum(n.quantity) filter (where n.person_id is not null), 0)::bigint
+                coalesce(sum(n.quantity) filter (where n.person_id is not null), 0)::bigint,
+                coalesce(array_agg(n.warehouse_id) filter (where n.warehouse_id is not null), '{}'),
+                coalesce(array_agg(n.quantity) filter (where n.warehouse_id is not null), '{}')
          from stock_now n join supply_lot l on l.id = n.lot_id join supply s on s.id = l.supply_id
          where n.center_id = $1
          group by l.id, s.id order by l.expires_on nulls last, l.code",
@@ -173,20 +245,37 @@ async fn stock(
     .await?;
     let lots = rows
         .into_iter()
-        .map(|(id, code, supply, name, u, maker, expires, here, carried)| {
-            Ok(StockLot { lot: read_lot((id, code, supply, name, u, maker, expires))?, here, carried })
+        .map(|(id, code, supply, name, u, maker, expires, carried, places, amounts)| {
+            let here = amounts.iter().sum();
+            let shelves = places.into_iter().zip(amounts).collect();
+            Ok(StockLot { lot: read_lot((id, code, supply, name, u, maker, expires))?, here, carried, shelves })
         })
         .collect::<Result<_>>()?;
-    let destinations: Vec<(Uuid, String)> =
-        sqlx::query_as("select id, name from center where is_active and id <> $1 order by name")
-            .bind(center_id)
-            .fetch_all(&mut *tx)
-            .await?;
+    let places: Vec<(Uuid, String, Uuid, String, bool)> = sqlx::query_as(
+        "select c.id, c.name, w.id, w.name, w.is_active from center c join warehouse w on w.center_id = c.id
+         where c.id = $1 or (c.is_active and w.is_active) order by c.name, c.id, w.created_at, w.name",
+    )
+    .bind(center_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut warehouses = Vec::new();
+    let mut destinations: Vec<Destination> = Vec::new();
+    for (center, center_name, id, name, is_active) in places {
+        let warehouse = Warehouse { id, name, is_active };
+        if center == center_id {
+            warehouses.push(warehouse);
+        } else if let Some(known) = destinations.last_mut().filter(|d| d.id == center) {
+            known.warehouses.push(warehouse);
+        } else {
+            destinations.push(Destination { id: center, name: center_name, warehouses: vec![warehouse] });
+        }
+    }
     Ok(Json(Stock {
         today: today(&mut tx).await?,
         supplies: all_supplies(&mut tx).await?,
         lots,
-        destinations: destinations.into_iter().map(|(id, name)| Destination { id, name }).collect(),
+        warehouses,
+        destinations,
     }))
 }
 
@@ -237,8 +326,10 @@ struct MovementRow {
     quantity: i32,
     from_center: Option<String>,
     from_person: Option<String>,
+    from_warehouse: Option<String>,
     to_center: Option<String>,
     to_person: Option<String>,
+    to_warehouse: Option<String>,
     made_by: String,
     reason: Option<String>,
     is_reversed: bool,
@@ -255,7 +346,9 @@ macro_rules! select_movements {
         concat!(
             "select m.id, m.folio, m.happened_at, m.kind::text, l.code as lot_code, s.name as supply_name,
                     s.unit::text, m.quantity, cf.name as from_center, uf.display_name as from_person,
-                    ct.name as to_center, ut.display_name as to_person, u.display_name as made_by, m.reason,
+                    ct.name as to_center, ut.display_name as to_person,
+                    several_warehouse(m.from_warehouse_id) as from_warehouse,
+                    several_warehouse(m.to_warehouse_id) as to_warehouse, u.display_name as made_by, m.reason,
                     exists (select 1 from stock_movement r where r.reverses_id = m.id) as is_reversed,
                     shelf.change, shelf.balance
              from stock_movement m left join ",
@@ -274,7 +367,9 @@ macro_rules! select_movements {
 }
 
 fn read_movement(row: MovementRow) -> Result<Movement> {
-    let holder = |center: Option<String>, person_name| center.map(|center_name| Holder { center_name, person_name });
+    let holder = |center: Option<String>, person_name, warehouse_name| {
+        center.map(|center_name| Holder { center_name, person_name, warehouse_name })
+    };
     Ok(Movement {
         id: row.id,
         folio: row.folio,
@@ -284,8 +379,8 @@ fn read_movement(row: MovementRow) -> Result<Movement> {
         supply_name: row.supply_name,
         unit: unit(&row.unit)?,
         quantity: row.quantity,
-        from: holder(row.from_center, row.from_person),
-        to: holder(row.to_center, row.to_person),
+        from: holder(row.from_center, row.from_person, row.from_warehouse),
+        to: holder(row.to_center, row.to_person, row.to_warehouse),
         made_by: row.made_by,
         reason: row.reason,
         is_reversed: row.is_reversed,
@@ -300,6 +395,7 @@ struct Period {
     to: Date,
     kind: Option<MovementKind>,
     supply_id: Option<Uuid>,
+    warehouse_id: Option<Uuid>,
 }
 
 async fn movements(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Json<Movements>> {
@@ -321,13 +417,16 @@ async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) ->
         "(select id, change,
                  (sum(change) over (partition by supply_id order by happened_at, id))::bigint as balance
           from (select a.id, b.supply_id, a.happened_at,
-                       (case when a.to_center_id = $3 and a.to_person_id is null then a.quantity else 0 end
-                        - case when a.from_center_id = $3 and a.from_person_id is null then a.quantity else 0 end
+                       (case when a.to_center_id = $3 and a.to_person_id is null
+                                  and ($9::uuid is null or a.to_warehouse_id = $9) then a.quantity else 0 end
+                        - case when a.from_center_id = $3 and a.from_person_id is null
+                                    and ($9::uuid is null or a.from_warehouse_id = $9) then a.quantity else 0 end
                        )::bigint as change
                 from stock_movement a join supply_lot b on b.id = a.lot_id
                 where $3 in (a.from_center_id, a.to_center_id) and ($8::uuid is null or b.supply_id = $8)) moved)",
         "and $3 in (m.from_center_id, m.to_center_id) and ($6::text is null or m.kind::text = $6)
          and ($8::uuid is null or l.supply_id = $8)
+         and ($9::uuid is null or $9 in (m.from_warehouse_id, m.to_warehouse_id))
          and m.happened_at >= $4::date::timestamp at time zone
              (select time_zone from organization where organization_id = app_organization_id())
          and m.happened_at < ($5::date + 1)::timestamp at time zone
@@ -342,6 +441,7 @@ async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) ->
     .bind(period.kind.map(MovementKind::as_str))
     .bind(limit as i64)
     .bind(period.supply_id)
+    .bind(period.warehouse_id)
     .fetch_all(&mut *tx)
     .await?;
     rows.into_iter().map(read_movement).collect()
@@ -391,8 +491,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
         "Deshecho",
     ];
     file.write_record(titles).map_err(|_| ApiError::Internal("csv"))?;
-    let place =
-        |holder: Option<Holder>| plain(holder.map(|h| h.person_name.unwrap_or(h.center_name)).unwrap_or_default());
+    let place = |holder: Option<Holder>| plain(holder.map(|h| h.name()).unwrap_or_default());
     for (m, at) in movements.into_iter().zip(zone) {
         file.write_record([
             m.folio.to_string(),
@@ -461,22 +560,23 @@ async fn lot(State(app): State<App>, member: Member, Path(code): Path<String>) -
     if rows.is_empty() {
         return Err(ApiError::NotFound);
     }
-    let held: Vec<(Uuid, String, Option<String>, i64)> = sqlx::query_as(
-        "select c.id, c.name, u.display_name, n.quantity
+    type HeldRow = (Uuid, String, Option<String>, Option<String>, i64);
+    let held: Vec<HeldRow> = sqlx::query_as(
+        "select c.id, c.name, u.display_name, several_warehouse(n.warehouse_id), n.quantity
          from stock_now n join center c on c.id = n.center_id
               left join membership p on p.id = n.person_id left join app_user u on u.id = p.user_id
          where n.lot_id = $1
            and ($2 or exists (select 1 from membership_center mc where mc.center_id = c.id and mc.membership_id = $3))
-         order by c.name, u.display_name nulls first",
+         order by c.name, u.display_name nulls first, 4",
     )
     .bind(lot.id)
     .bind(member.role.covers_every_center())
     .bind(member.membership)
     .fetch_all(&mut *tx)
     .await?;
-    let held = held.into_iter().map(|(center_id, center_name, person_name, quantity)| Held {
+    let held = held.into_iter().map(|(center_id, center_name, person_name, warehouse_name, quantity)| Held {
         center_id,
-        holder: Holder { center_name, person_name },
+        holder: Holder { center_name, person_name, warehouse_name },
         quantity,
     });
     Ok(Json(LotDetail {
@@ -489,11 +589,42 @@ async fn lot(State(app): State<App>, member: Member, Path(code): Path<String>) -
 
 // Moving goods
 
-/// A center, or a person who carries goods of that center.
+/// A warehouse, or a person who carries goods of a center.
 #[derive(Clone, Copy)]
 struct Place {
     center: Uuid,
-    person: Option<Uuid>,
+    holder: Keeper,
+}
+
+#[derive(Clone, Copy)]
+enum Keeper {
+    Warehouse(Uuid),
+    Person(Uuid),
+}
+
+impl Place {
+    fn person(self) -> Option<Uuid> {
+        if let Keeper::Person(id) = self.holder { Some(id) } else { None }
+    }
+
+    fn warehouse(self) -> Option<Uuid> {
+        if let Keeper::Warehouse(id) = self.holder { Some(id) } else { None }
+    }
+}
+
+/// The warehouse that was chosen. Nobody has to choose when there is only one.
+async fn shelf(conn: &mut PgConnection, center: Uuid, chosen: Option<Uuid>) -> Result<Place> {
+    let active: Vec<Uuid> =
+        sqlx::query_scalar("select id from warehouse where center_id = $1 and is_active and ($2 is null or id = $2)")
+            .bind(center)
+            .bind(chosen)
+            .fetch_all(conn)
+            .await?;
+    match active[..] {
+        [id] => Ok(Place { center, holder: Keeper::Warehouse(id) }),
+        [] => Err(ApiError::Invalid("unknown_warehouse")),
+        _ => Err(ApiError::Invalid("choose_warehouse")),
+    }
 }
 
 struct Move {
@@ -551,8 +682,9 @@ impl Mover<'_> {
         let folio = self.number(conn).await?;
         sqlx::query(
             "insert into stock_movement (id, organization_id, operation_id, kind, lot_id, quantity, from_center_id,
-                                         from_person_id, to_center_id, to_person_id, reason, reverses_id, created_by, folio)
-             values ($1, $2, $3, $4::movement_kind, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+                                         from_person_id, to_center_id, to_person_id, reason, reverses_id, created_by, folio,
+                                         from_warehouse_id, to_warehouse_id)
+             values ($1, $2, $3, $4::movement_kind, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(Uuid::now_v7())
         .bind(self.member.organization)
@@ -561,13 +693,15 @@ impl Mover<'_> {
         .bind(step.lot)
         .bind(step.quantity)
         .bind(step.from.map(|p| p.center))
-        .bind(step.from.and_then(|p| p.person))
+        .bind(step.from.and_then(Place::person))
         .bind(step.to.map(|p| p.center))
-        .bind(step.to.and_then(|p| p.person))
+        .bind(step.to.and_then(Place::person))
         .bind(self.reason)
         .bind(step.reverses)
         .bind(self.member.membership)
         .bind(folio)
+        .bind(step.from.and_then(Place::warehouse))
+        .bind(step.to.and_then(Place::warehouse))
         .execute(conn)
         .await?;
         Ok(())
@@ -576,11 +710,13 @@ impl Mover<'_> {
 
 async fn has(conn: &mut PgConnection, lot: Uuid, place: Place) -> Result<i64> {
     let quantity: Option<i64> = sqlx::query_scalar(
-        "select quantity from stock_now where lot_id = $1 and center_id = $2 and person_id is not distinct from $3",
+        "select quantity from stock_now where lot_id = $1 and center_id = $2 and person_id is not distinct from $3
+           and warehouse_id is not distinct from $4",
     )
     .bind(lot)
     .bind(place.center)
-    .bind(place.person)
+    .bind(place.person())
+    .bind(place.warehouse())
     .fetch_optional(conn)
     .await?;
     Ok(quantity.unwrap_or(0))
@@ -629,7 +765,7 @@ async fn enter(State(app): State<App>, member: Member, Json(new): Json<NewEntry>
         .execute(&mut *tx)
         .await
         .map_err(taken("id_taken"))?;
-        let to = Some(Place { center: new.center_id, person: None });
+        let to = Some(shelf(&mut tx, new.center_id, new.warehouse_id).await?);
         let kind = MovementKind::Entry;
         mover.make(&mut tx, Move { kind, lot: new.id, quantity: new.quantity, from: None, to, reverses: None }).await?;
     }
@@ -659,7 +795,7 @@ async fn check_person(conn: &mut PgConnection, center: Uuid, person: Uuid) -> Re
 
 async fn operate(State(app): State<App>, member: Member, Json(operation): Json<Operation>) -> Result<Json<Saved>> {
     member.require(KEEPERS)?;
-    let Operation { id, center_id, action, items } = operation;
+    let Operation { id, center_id, warehouse_id, action, items } = operation;
     if items.is_empty() || items.len() > MAX_ITEMS {
         return Err(ApiError::Invalid("invalid_quantity"));
     }
@@ -673,27 +809,29 @@ async fn operate(State(app): State<App>, member: Member, Json(operation): Json<O
     if let Some(folio) = mover.start(&mut tx).await? {
         return Ok(Json(Saved { folio: Some(folio) }));
     }
-    let shelf = Place { center: center_id, person: None };
+    let here = shelf(&mut tx, center_id, warehouse_id).await?;
     let (kind, from, to) = match action {
-        Action::Add => (MovementKind::Entry, None, Some(shelf)),
-        Action::Transfer { to_center_id } => {
-            let exists: bool =
-                sqlx::query_scalar("select exists (select 1 from center where id = $1 and is_active and id <> $2)")
-                    .bind(to_center_id)
-                    .bind(center_id)
-                    .fetch_one(&mut *tx)
-                    .await?;
+        Action::Add => (MovementKind::Entry, None, Some(here)),
+        Action::Transfer { to_center_id, to_warehouse_id } => {
+            let exists: bool = sqlx::query_scalar("select exists (select 1 from center where id = $1 and is_active)")
+                .bind(to_center_id)
+                .fetch_one(&mut *tx)
+                .await?;
             if !exists {
                 return Err(ApiError::Invalid("unknown_center"));
             }
-            (MovementKind::Transfer, Some(shelf), Some(Place { center: to_center_id, person: None }))
+            let there = shelf(&mut tx, to_center_id, to_warehouse_id).await?;
+            if there.warehouse() == here.warehouse() {
+                return Err(ApiError::Invalid("same_warehouse"));
+            }
+            (MovementKind::Transfer, Some(here), Some(there))
         }
         Action::HandOut { person_id } => {
             check_person(&mut tx, center_id, person_id).await?;
-            (MovementKind::HandOut, Some(shelf), Some(Place { center: center_id, person: Some(person_id) }))
+            (MovementKind::HandOut, Some(here), Some(Place { center: center_id, holder: Keeper::Person(person_id) }))
         }
-        Action::Use => (MovementKind::Use, Some(shelf), None),
-        Action::Lose { .. } => (MovementKind::Loss, Some(shelf), None),
+        Action::Use => (MovementKind::Use, Some(here), None),
+        Action::Lose { .. } => (MovementKind::Loss, Some(here), None),
         Action::Count { .. } => (MovementKind::Count, None, None),
     };
     for item in items {
@@ -711,12 +849,12 @@ async fn operate(State(app): State<App>, member: Member, Json(operation): Json<O
             if !(0..=MAX_QUANTITY).contains(&item.quantity) {
                 return Err(ApiError::Invalid("invalid_quantity"));
             }
-            let difference = i64::from(item.quantity) - has(&mut tx, item.lot_id, shelf).await?;
+            let difference = i64::from(item.quantity) - has(&mut tx, item.lot_id, here).await?;
             step.quantity = i32::try_from(difference.abs()).map_err(|_| ApiError::Invalid("invalid_quantity"))?;
             match difference {
                 0 => continue,
-                1.. => step.to = Some(shelf),
-                _ => step.from = Some(shelf),
+                1.. => step.to = Some(here),
+                _ => step.from = Some(here),
             }
         }
         mover.make(&mut tx, step).await?;
@@ -750,15 +888,20 @@ async fn close(State(app): State<App>, member: Member, Json(closing): Json<Closi
     };
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, closing.center_id).await?;
-    let shelf = Place { center: closing.center_id, person: None };
-    let from = Some(Place { person: Some(closing.person_id), ..shelf });
+    let from = Some(Place { center: closing.center_id, holder: Keeper::Person(closing.person_id) });
     let explained = Mover { member: &member, operation: closing.id, reason: reason.as_deref() };
     if let Some(folio) = explained.start(&mut tx).await? {
         return Ok(Json(Saved { folio: Some(folio) }));
     }
+    // Only what comes back needs a place.
+    let back = if steps.iter().any(|(kind, ..)| *kind == MovementKind::GiveBack) {
+        Some(shelf(&mut tx, closing.center_id, closing.warehouse_id).await?)
+    } else {
+        None
+    };
     let plain = Mover { reason: None, ..explained };
     for (kind, lot, quantity) in steps {
-        let to = (kind == MovementKind::GiveBack).then_some(shelf);
+        let to = back.filter(|_| kind == MovementKind::GiveBack);
         let mover = if kind == MovementKind::Loss { &explained } else { &plain };
         mover.make(&mut tx, Move { kind, lot, quantity, from, to, reverses: None }).await?;
     }
@@ -779,29 +922,41 @@ async fn reverse(
     let mut tx = member.begin(&app).await?;
     let mover = Mover { member: &member, operation: Uuid::now_v7(), reason: Some(&reason) };
     mover.start(&mut tx).await?;
-    type Row = (Uuid, i32, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>, bool);
+    type Row = (Uuid, i32, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>, bool);
     let row: Option<Row> = sqlx::query_as(
-        "select lot_id, quantity, from_center_id, from_person_id, to_center_id, to_person_id,
+        "select lot_id, quantity, from_center_id, from_person_id, from_warehouse_id, to_center_id, to_person_id,
+                to_warehouse_id,
                 kind = 'reversal' or exists (select 1 from stock_movement r where r.reverses_id = m.id)
          from stock_movement m where id = $1",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (lot, quantity, from_center, from_person, to_center, to_person, is_done) = row.ok_or(ApiError::NotFound)?;
+    let (lot, quantity, from_center, from_person, from_shelf, to_center, to_person, to_shelf, is_done) =
+        row.ok_or(ApiError::NotFound)?;
     for center in [from_center, to_center].into_iter().flatten() {
         member.require_center(&mut tx, center).await?;
     }
     if is_done {
         return Err(ApiError::Conflict("already_reversed"));
     }
-    let place = |center: Option<Uuid>, person| center.map(|center| Place { center, person });
+    if let Some(id) = from_shelf {
+        let is_open: bool =
+            sqlx::query_scalar("select is_active from warehouse where id = $1").bind(id).fetch_one(&mut *tx).await?;
+        if !is_open {
+            return Err(ApiError::Conflict("warehouse_closed"));
+        }
+    }
+    let place = |center: Option<Uuid>, person: Option<Uuid>, shelf: Option<Uuid>| {
+        let holder = person.map(Keeper::Person).or(shelf.map(Keeper::Warehouse))?;
+        Some(Place { center: center?, holder })
+    };
     let step = Move {
         kind: MovementKind::Reversal,
         lot,
         quantity,
-        from: place(to_center, to_person),
-        to: place(from_center, from_person),
+        from: place(to_center, to_person, to_shelf),
+        to: place(from_center, from_person, from_shelf),
         reverses: Some(id),
     };
     mover.make(&mut tx, step).await?;

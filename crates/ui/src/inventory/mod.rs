@@ -10,6 +10,7 @@ mod supplies;
 mod supply;
 mod table;
 mod voucher;
+mod warehouses;
 
 use aedes_domain::inventory::{Expiry, Holder, Lot, MovementKind, Stock, Unit, expiry};
 use leptos::prelude::*;
@@ -29,6 +30,7 @@ pub use stock::StockPage;
 pub use supplies::Supplies;
 pub use supply::SupplyPage;
 pub use voucher::VoucherPage;
+pub use warehouses::Warehouses;
 
 fn load() -> Remote<Stock> {
     let work = work();
@@ -77,7 +79,7 @@ pub fn kind_name(kind: MovementKind) -> &'static str {
 }
 
 fn holder_name(holder: Holder) -> String {
-    holder.person_name.unwrap_or(holder.center_name)
+    holder.name()
 }
 
 /// When a lot expires, with a color only when someone has to do something.

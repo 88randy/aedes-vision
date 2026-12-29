@@ -100,18 +100,50 @@ pub fn expiry(expires_on: Option<Date>, today: Date) -> Expiry {
     }
 }
 
+/// A place inside a center where supplies are kept. Every center has at least one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Warehouse {
+    pub id: Uuid,
+    pub name: String,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewWarehouse {
+    pub center_id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WarehouseChange {
+    pub name: String,
+    pub is_active: bool,
+}
+
 /// A lot of which the center has something, on its shelves or with its people.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StockLot {
     pub lot: Lot,
+    /// In every warehouse of the center.
     pub here: i64,
     pub carried: i64,
+    /// The warehouses that have some, and how much.
+    pub shelves: Vec<(Uuid, i64)>,
+}
+
+impl StockLot {
+    /// How much one warehouse has, or all of them.
+    pub fn at(&self, warehouse: Option<Uuid>) -> i64 {
+        warehouse.map_or(self.here, |id| self.shelves.iter().filter(|(w, _)| *w == id).map(|(_, n)| n).sum())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destination {
     pub id: Uuid,
     pub name: String,
+    /// The active ones.
+    pub warehouses: Vec<Warehouse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +153,7 @@ pub struct Stock {
     pub supplies: Vec<Supply>,
     /// What expires first comes first.
     pub lots: Vec<StockLot>,
+    pub warehouses: Vec<Warehouse>,
     /// The other centers of the organization.
     pub destinations: Vec<Destination>,
 }
@@ -141,6 +174,9 @@ pub struct NewEntry {
     /// Chosen by who sends it, so sending it twice changes nothing.
     pub id: Uuid,
     pub center_id: Uuid,
+    /// Needed when the center has several.
+    #[serde(default)]
+    pub warehouse_id: Option<Uuid>,
     pub supply_id: Uuid,
     pub quantity: i32,
     pub maker_code: Option<String>,
@@ -158,8 +194,11 @@ pub struct Item {
 pub enum Action {
     /// More of a lot that already has a code.
     Add,
+    /// To another center, or to another warehouse of the same one.
     Transfer {
         to_center_id: Uuid,
+        #[serde(default)]
+        to_warehouse_id: Option<Uuid>,
     },
     HandOut {
         person_id: Uuid,
@@ -179,6 +218,9 @@ pub enum Action {
 pub struct Operation {
     pub id: Uuid,
     pub center_id: Uuid,
+    /// Needed when the center has several.
+    #[serde(default)]
+    pub warehouse_id: Option<Uuid>,
     pub action: Action,
     pub items: Vec<Item>,
 }
@@ -196,6 +238,9 @@ pub struct ClosingLine {
 pub struct Closing {
     pub id: Uuid,
     pub center_id: Uuid,
+    /// Where what comes back is kept. Needed when the center has several.
+    #[serde(default)]
+    pub warehouse_id: Option<Uuid>,
     pub person_id: Uuid,
     pub lines: Vec<ClosingLine>,
     /// Needed when something was lost.
@@ -260,11 +305,24 @@ impl MovementKind {
     }
 }
 
-/// A center, or a person who carries goods of that center.
+/// A warehouse of a center, or a person who carries goods of that center.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Holder {
     pub center_name: String,
     pub person_name: Option<String>,
+    /// Only when the center has several.
+    pub warehouse_name: Option<String>,
+}
+
+impl Holder {
+    /// `Luis Mora`, `Centro Norte` or `Centro Norte, Bodega 2`.
+    pub fn name(self) -> String {
+        match (self.person_name, self.warehouse_name) {
+            (Some(person), _) => person,
+            (None, Some(warehouse)) => format!("{}, {warehouse}", self.center_name),
+            (None, None) => self.center_name,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,7 +341,7 @@ pub struct Movement {
     pub made_by: String,
     pub reason: Option<String>,
     pub is_reversed: bool,
-    /// What it did to the shelf of one center. Absent when several centers are on screen.
+    /// What it did to the shelves on screen: one center or one warehouse. Absent when several centers are on screen.
     pub shelf: Option<ShelfChange>,
 }
 
@@ -367,6 +425,7 @@ mod tests {
             },
             here,
             carried: 5,
+            shelves: Vec::new(),
         };
         let today = date!(2027 - 01 - 31);
         let lots = [lot(9, date!(2028 - 01 - 01)), lot(50, date!(2027 - 01 - 01))];

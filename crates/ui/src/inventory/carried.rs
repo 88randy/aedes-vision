@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use leptos_router::{components::A, hooks::use_navigate};
 use uuid::Uuid;
 
-use super::{amount, read_number, unit_name};
+use super::{amount, load, read_number, unit_name, warehouses::WarehouseChoice};
 use crate::{
     api, dates,
     feedback::tell,
@@ -109,6 +109,8 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
     let navigate = use_navigate();
     let person_id = carrier.person_id;
     let reason = RwSignal::new(String::new());
+    let stock = load();
+    let warehouse = RwSignal::new(None::<Uuid>);
     let lots: Vec<_> = carrier
         .lots
         .into_iter()
@@ -130,7 +132,14 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
                 lost: read_number(a.lost),
             })
             .collect();
-        let body = Closing { id, center_id, person_id, lines, reason: Some(reason.get_untracked()) };
+        let body = Closing {
+            id,
+            center_id,
+            warehouse_id: warehouse.get_untracked(),
+            person_id,
+            lines,
+            reason: Some(reason.get_untracked()),
+        };
         let navigate = navigate.clone();
         // The person is still there, so signing comes next.
         sending.run(async move { api::post::<Saved>("/api/inventory/closings", &body).await }, move |saved| {
@@ -139,7 +148,11 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
             tell("Día cerrado");
         });
     };
-    let lost = move || answers.get_value().iter().any(|a| !matches!(a.lost.get().trim(), "" | "0"));
+    let any = move |field: fn(&Answers) -> RwSignal<String>| {
+        answers.get_value().iter().any(|a| !matches!(field(a).get().trim(), "" | "0"))
+    };
+    let lost = move || any(|a| a.lost);
+    let returned = move || any(|a| a.returned);
     let rows = lots
         .into_iter()
         .map(|(answers, lot)| {
@@ -184,6 +197,7 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
         <Panel title=format!("Cerrar el día de {}", carrier.person_name) close>
             <Form sending action="Cerrar día" submit>
                 {rows}
+                <Show when=returned><WarehouseChoice stock chosen=warehouse label="¿Dónde se guarda lo que regresó?" /></Show>
                 <Show when=lost><TextField label="¿Qué pasó con lo perdido?" value=reason /></Show>
                 <Show when=move || { pending() > 0 }>
                     <p class="hint">

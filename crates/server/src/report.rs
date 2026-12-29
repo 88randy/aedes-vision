@@ -222,10 +222,11 @@ async fn supplies(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -
     let lines: Vec<(String, String, i64, i64, i64, i64)> = sqlx::query_as(
         "select * from (
              select s.name, s.unit::text,
-                    coalesce(sum(m.quantity) filter (where m.kind in ('entry', 'transfer') and m.to_center_id = $1), 0)::bigint as received,
+                    coalesce(sum(m.quantity) filter (where m.kind in ('entry', 'transfer') and m.to_center_id = $1
+                                                        and m.from_center_id is distinct from $1), 0)::bigint as received,
                     coalesce(sum(m.quantity) filter (where m.kind = 'use' and m.from_center_id = $1), 0)::bigint as used,
                     coalesce(sum(m.quantity) filter (where m.kind = 'loss' and m.from_center_id = $1), 0)::bigint as lost,
-                    coalesce(sum(m.quantity) filter (where m.kind = 'transfer' and m.from_center_id = $1), 0)::bigint as sent
+                    coalesce(sum(m.quantity) filter (where m.kind = 'transfer' and m.from_center_id = $1 and m.to_center_id <> $1), 0)::bigint as sent
              from stock_movement m join supply_lot l on l.id = m.lot_id join supply s on s.id = l.supply_id
              where m.happened_at >= $2 and m.happened_at < $3 and $1 in (m.from_center_id, m.to_center_id)
                and not exists (select 1 from stock_movement r where r.reverses_id = m.id)
