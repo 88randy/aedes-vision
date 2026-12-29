@@ -69,7 +69,6 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Palette />
                     <Sections />
                     <Account state me role=role_name(shared.role) other />
-                    <div class="made"><Brand wide=true /></div>
                 </div>
             </header>
             <main class="page">
@@ -125,6 +124,8 @@ pub fn Account(
             {(several && !is_away)
                 .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
             <button on:click=move |_| leave(state)><Icon path=LEAVE />{t!("Salir")}</button>
+            // The development panel already has it at the top.
+            {(!is_away).then(|| view! { <Brand wide=true /> })}
         </div>
     }
 }
@@ -361,7 +362,7 @@ fn Sections() -> impl IntoView {
             }
         })
         .collect_view();
-    view! { <nav id="sections" popover="auto" aria-label=t!("Secciones") on:click=|_| close_menus()>{links}<div class="made"><Brand wide=true /></div></nav> }
+    view! { <nav id="sections" popover="auto" aria-label=t!("Secciones") on:click=|_| close_menus()>{links}</nav> }
 }
 
 /// A menu that opens over the page is done once something in it was chosen.
