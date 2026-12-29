@@ -76,7 +76,7 @@ test("a workday without signal reaches the server once", async () => {
   // Labels to stick on ovitraps and bags.
   await page.goto("/etiquetas");
   await page.getByRole("img", { name: "Código P-001" }).waitFor();
-  await page.getByLabel("Para bolsas").check();
+  await page.getByRole("button", { name: "Bolsas", exact: true }).click();
   await page.getByLabel("Cuántas bolsas").fill("6");
   await page.getByRole("button", { name: "Crear etiquetas" }).click();
   await page.getByRole("img", { name: "Código B-000006" }).waitFor();
@@ -155,7 +155,7 @@ test("a workday without signal reaches the server once", async () => {
   await tap("Escanear bolsa");
   await shot(mobile, "m3-phone-visit");
   await tap("Guardar visita");
-  await mobile.getByText("Ese código es de una ovitrampa.").waitFor();
+  await mobile.getByText("Ese código no es de una bolsa.").waitFor();
   await mobile.getByLabel("Bolsa").fill("B-000001");
   await tap("Guardar visita");
   await mobile.getByText("Visita guardada").waitFor();

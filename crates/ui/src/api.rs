@@ -98,6 +98,8 @@ pub fn explain(code: &str) -> &'static str {
         "warehouse_not_empty" => "Todavía guarda insumos. Envíalos a otro almacén y vuelve a intentar.",
         "last_warehouse" => "Es el único almacén abierto del centro.",
         "warehouse_closed" => "El almacén de donde salió ya está cerrado. Ábrelo primero.",
+        "not_a_trap" => "Ese código no es de una ovitrampa. Revisa la etiqueta.",
+        "no_trap" => "Este punto ya no tiene ovitrampa. Actualiza la página.",
         "not_enough" => "No hay tanta cantidad. Revisa cuánto queda.",
         "lot_expired" => "Este lote ya venció. Solo se puede registrar como pérdida.",
         "already_expired" => "Esa fecha ya pasó. Revisa la caducidad.",

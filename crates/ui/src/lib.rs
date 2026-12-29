@@ -31,6 +31,7 @@ mod shell;
 mod signatures;
 mod spreadsheet;
 mod territory;
+mod traps;
 mod visits;
 mod weather;
 mod wolbachia;

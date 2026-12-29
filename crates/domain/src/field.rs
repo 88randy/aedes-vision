@@ -6,10 +6,12 @@ use uuid::Uuid;
 
 use crate::{
     incidents::{IncidentRecord, OwnIncident},
+    inventory::Unit,
     motorcycles::{FieldMotorcycle, FuelRecord},
     releases::ReleaseOutcome,
     signatures::{FieldPaper, SignatureRecord},
     text,
+    traps::LabelKind,
 };
 
 /// Records in one batch. The phone sends the rest in the next one.
@@ -93,6 +95,8 @@ pub const MAX_LABELS: u16 = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewLabels {
+    #[serde(default)]
+    pub kind: LabelKind,
     pub count: u16,
 }
 
@@ -137,6 +141,18 @@ pub struct Snapshot {
     /// What this person has to sign, newest first.
     #[serde(default)]
     pub papers: Vec<FieldPaper>,
+    /// What this person carries to use in the visits.
+    #[serde(default)]
+    pub supplies: Vec<FieldSupply>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldSupply {
+    pub lot_id: Uuid,
+    pub name: String,
+    pub lot_code: String,
+    pub unit: Unit,
+    pub left: i64,
 }
 
 /// The name of the point is its quadrant.
@@ -165,6 +181,19 @@ pub struct FieldPoint {
     pub name: String,
     pub latitude: f64,
     pub longitude: f64,
+    /// The ovitrap that is there, when someone recorded it.
+    #[serde(default)]
+    pub trap: Option<String>,
+    #[serde(default)]
+    pub paddle: Option<FieldPaddle>,
+}
+
+/// The paddle that is waiting at a point.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldPaddle {
+    pub code: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub since: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,18 +222,149 @@ impl Location {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Outcome {
-    Collected { has_eggs: bool, bag_code: String },
+    Collected {
+        has_eggs: bool,
+        bag_code: String,
+    },
     Closed,
     Damaged,
+    Lost,
+    /// The first ovitrap of the point, or one after it was without any.
+    Installed,
+    /// It was taken away on purpose.
+    Removed,
 }
 
 impl Outcome {
     pub fn clean(self) -> Result<Self, &'static str> {
         Ok(match self {
-            Self::Collected { has_eggs, bag_code } => Self::Collected { has_eggs, bag_code: text::code(&bag_code)? },
+            Self::Collected { has_eggs, bag_code } => {
+                Self::Collected { has_eggs, bag_code: label(LabelKind::Bag, &bag_code)? }
+            }
             other => other,
         })
     }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Collected { .. } => "collected",
+            Self::Closed => "closed",
+            Self::Damaged => "damaged",
+            Self::Lost => "lost",
+            Self::Installed => "installed",
+            Self::Removed => "removed",
+        }
+    }
+
+    /// As it was saved.
+    pub fn read(result: &str, has_eggs: Option<bool>, bag_code: Option<String>) -> Self {
+        match (has_eggs.zip(bag_code), result) {
+            (Some((has_eggs, bag_code)), _) => Self::Collected { has_eggs, bag_code },
+            (None, "closed") => Self::Closed,
+            (None, "lost") => Self::Lost,
+            (None, "installed") => Self::Installed,
+            (None, "removed") => Self::Removed,
+            _ => Self::Damaged,
+        }
+    }
+
+    /// Whether something can stay at the point after this.
+    pub fn can_leave(&self) -> bool {
+        !matches!(self, Self::Closed | Self::Removed)
+    }
+}
+
+fn label(kind: LabelKind, code: &str) -> Result<String, &'static str> {
+    let code = text::code(code)?;
+    if kind.accepts(&code) {
+        return Ok(code);
+    }
+    Err(match kind {
+        LabelKind::Bag => "not_a_bag",
+        LabelKind::Trap => "not_a_trap",
+        LabelKind::Paddle => "not_a_paddle",
+    })
+}
+
+/// What a visit leaves at the point.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Left {
+    /// Only when it was not already there, or nobody had recorded it.
+    #[serde(default)]
+    pub trap_code: Option<String>,
+    /// Missing when the version of the phone did not ask.
+    #[serde(default)]
+    pub paddle: Option<LeftPaddle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftPaddle {
+    None,
+    /// The label is optional, because its point already says which one it is.
+    New(Option<String>),
+}
+
+impl Left {
+    pub fn clean(self, outcome: &Outcome) -> Result<Self, &'static str> {
+        if !outcome.can_leave() {
+            return Ok(Self::default());
+        }
+        let written = |code: Option<String>| code.filter(|code| !code.trim().is_empty());
+        let trap_code = written(self.trap_code).map(|code| label(LabelKind::Trap, &code)).transpose()?;
+        if trap_code.is_none() && *outcome == Outcome::Installed {
+            return Err("missing_trap");
+        }
+        let paddle = match self.paddle {
+            // Without an ovitrap there is nowhere to leave a paddle.
+            Some(_) if trap_code.is_none() && !matches!(outcome, Outcome::Collected { .. }) => None,
+            Some(LeftPaddle::New(code)) => {
+                let code = written(code).map(|code| label(LabelKind::Paddle, &code)).transpose()?;
+                Some(LeftPaddle::New(code))
+            }
+            other => other,
+        };
+        let bag = match outcome {
+            Outcome::Collected { bag_code, .. } => Some(bag_code),
+            _ => None,
+        };
+        let paddle_code = match &paddle {
+            Some(LeftPaddle::New(code)) => code.as_ref(),
+            _ => None,
+        };
+        let same = |a: Option<&String>, b: Option<&String>| a.is_some() && a == b;
+        if same(bag, paddle_code) || same(bag, trap_code.as_ref()) || same(paddle_code, trap_code.as_ref()) {
+            return Err("same_label");
+        }
+        Ok(Self { trap_code, paddle })
+    }
+
+    /// Whether a new paddle stayed, and its label.
+    pub fn new_paddle(&self) -> (Option<bool>, Option<&str>) {
+        match &self.paddle {
+            None => (None, None),
+            Some(LeftPaddle::None) => (Some(false), None),
+            Some(LeftPaddle::New(code)) => (Some(true), code.as_deref()),
+        }
+    }
+}
+
+/// Supplies used in one visit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Used {
+    pub lot_id: Uuid,
+    pub quantity: i32,
+}
+
+/// Kinds of supplies in one visit.
+pub const MAX_USED: usize = 20;
+
+/// Without repeated lots or quantities that mean nothing.
+pub fn clean_used(used: Vec<Used>) -> Result<Vec<Used>, &'static str> {
+    let used: Vec<Used> = used.into_iter().filter(|u| u.quantity != 0).collect();
+    let is_repeated = used.iter().enumerate().any(|(i, u)| used[..i].iter().any(|other| other.lot_id == u.lot_id));
+    let is_valid = used.len() <= MAX_USED && used.iter().all(|u| (1..=100_000).contains(&u.quantity));
+    if is_valid && !is_repeated { Ok(used) } else { Err("invalid_quantity") }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,6 +384,11 @@ pub struct VisitRecord {
     pub assignment_id: Option<Uuid>,
     #[serde(flatten)]
     pub outcome: Outcome,
+    /// Missing in what an older version saved.
+    #[serde(default)]
+    pub left: Left,
+    #[serde(default)]
+    pub supplies: Vec<Used>,
     pub location: Option<Location>,
     #[serde(with = "time::serde::rfc3339")]
     pub device_time: OffsetDateTime,
@@ -297,6 +462,7 @@ pub struct Rejected {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -304,6 +470,35 @@ mod tests {
     fn a_pairing_code_survives_the_camera() {
         let pairing = Pairing { server: "https://aedes.example.test".into(), code: "ab".repeat(32) };
         assert_eq!(Pairing::parse(&pairing.to_text()), Some(pairing));
+    }
+
+    #[test]
+    fn what_stays_depends_on_what_happened() {
+        let new = |trap: Option<&str>, paddle: &str| Left {
+            trap_code: trap.map(Into::into),
+            paddle: Some(LeftPaddle::New(Some(paddle.into()))),
+        };
+        let collected = Outcome::Collected { has_eggs: true, bag_code: "B-1".into() };
+        assert_eq!(new(None, " pa-9 ").clean(&collected), Ok(new(None, "PA-9")));
+        assert_eq!(new(Some("T-1"), "").clean(&collected).unwrap().new_paddle(), (Some(true), None));
+        // Without an ovitrap a paddle has no place, and in a closed house nothing changes.
+        assert_eq!(new(None, "PA-9").clean(&Outcome::Lost), Ok(Left::default()));
+        assert_eq!(new(Some("T-1"), "PA-9").clean(&Outcome::Closed), Ok(Left::default()));
+        assert_eq!(new(None, "PA-9").clean(&Outcome::Installed), Err("missing_trap"));
+        assert_eq!(new(Some("PA-000001"), "").clean(&Outcome::Installed), Err("not_a_trap"));
+        assert_eq!(new(None, "B-000001").clean(&collected), Err("not_a_paddle"));
+        assert_eq!(new(None, "B-1").clean(&collected), Err("same_label"));
+    }
+
+    #[test]
+    fn a_visit_of_an_older_phone_is_still_read() {
+        let id = Uuid::nil();
+        let old = format!(
+            r#"{{"id":"{id}","workday_id":"{id}","point_id":"{id}","assignment_id":null,"result":"damaged",
+                "location":null,"device_time":"2027-01-05T15:00:00Z"}}"#
+        );
+        let visit: VisitRecord = serde_json::from_str(&old).unwrap();
+        assert_eq!((visit.left, visit.supplies), (Left::default(), Vec::new()));
     }
 
     #[test]

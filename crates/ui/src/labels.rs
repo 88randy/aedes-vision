@@ -1,6 +1,6 @@
 //! Labels to print: the codes that phones and the lab scan.
 
-use aedes_domain::field::NewLabels;
+use aedes_domain::{field::NewLabels, traps::LabelKind};
 use leptos::prelude::*;
 
 use crate::{
@@ -10,36 +10,40 @@ use crate::{
     qr::Qr,
 };
 
+const MADE: [(LabelKind, &str, &str); 3] = [
+    (LabelKind::Trap, "Ovitrampas", "Cuántas ovitrampas"),
+    (LabelKind::Paddle, "Papeletas", "Cuántas papeletas"),
+    (LabelKind::Bag, "Bolsas", "Cuántas bolsas"),
+];
+
 #[component]
 pub fn Labels() -> impl IntoView {
-    let for_bags = RwSignal::new(false);
-    let choice = move |value: bool, text: &'static str| {
+    // Points have their own code. The others get a new number each time.
+    let made = RwSignal::new(None::<LabelKind>);
+    let choice = move |value: Option<LabelKind>, text: &'static str| {
         view! {
-            <label class="check">
-                <input
-                    type="radio"
-                    name="kind"
-                    prop:checked=move || for_bags.get() == value
-                    on:change=move |_| for_bags.set(value)
-                />
-                <span>{text}</span>
-            </label>
+            <button class="chip" aria-pressed=move || (made.get() == value).to_string() on:click=move |_| made.set(value)>
+                {text}
+            </button>
         }
     };
     view! {
         <header class="title">
             <h1>"Etiquetas"</h1>
-            <div class="actions no-print"><Show when=move || !for_bags.get()><CenterChoice /></Show></div>
+            <div class="actions no-print"><Show when=move || made.get().is_none()><CenterChoice /></Show></div>
         </header>
-        <fieldset class="filters no-print" aria-label="Para qué">
-            {choice(false, "Para ovitrampas")} {choice(true, "Para bolsas")}
-        </fieldset>
-        {move || if for_bags.get() { view! { <Bags /> }.into_any() } else { view! { <Ovitraps /> }.into_any() }}
+        <div class="chips no-print" role="group" aria-label="Para qué">
+            {choice(None, "Puntos")} {MADE.map(|(kind, text, _)| choice(Some(kind), text))}
+        </div>
+        {move || match MADE.into_iter().find(|(kind, ..)| Some(*kind) == made.get()) {
+            Some((kind, _, question)) => view! { <NewCodes kind question /> }.into_any(),
+            None => view! { <OfPoints /> }.into_any(),
+        }}
     }
 }
 
 #[component]
-fn Ovitraps() -> impl IntoView {
+fn OfPoints() -> impl IntoView {
     let points = points::load();
     let search = RwSignal::new(String::new());
     points.show(move |points| {
@@ -71,14 +75,13 @@ fn Ovitraps() -> impl IntoView {
 }
 
 #[component]
-fn Bags() -> impl IntoView {
+fn NewCodes(kind: LabelKind, question: &'static str) -> impl IntoView {
     let sending = Sending::new(work().state);
     let count = RwSignal::new("40".to_owned());
     let labels = RwSignal::new(Vec::<String>::new());
     let submit = move || {
-        let body = NewLabels { count: count.get_untracked().trim().parse().unwrap_or(0) };
-        sending
-            .run(async move { api::post::<Vec<String>>("/api/bags/labels", &body).await }, move |new| labels.set(new));
+        let body = NewLabels { kind, count: count.get_untracked().trim().parse().unwrap_or(0) };
+        sending.run(async move { api::post::<Vec<String>>("/api/labels", &body).await }, move |new| labels.set(new));
     };
     move || {
         let codes = labels.get();
@@ -86,7 +89,7 @@ fn Bags() -> impl IntoView {
             return view! {
                 <div class="narrow">
                     <Form sending action="Crear etiquetas" submit>
-                        <TextField label="Cuántas bolsas" value=count kind="number" />
+                        <TextField label=question value=count kind="number" />
                     </Form>
                 </div>
             }

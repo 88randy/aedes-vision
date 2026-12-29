@@ -245,17 +245,20 @@ async fn a_replacement_phone_finishes_the_workday(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn bag_labels_are_never_repeated(pool: PgPool) {
+async fn labels_are_never_repeated(pool: PgPool) {
     let mut north = setup(&pool, "norte", "visits").await;
     let mut south = setup(&pool, "sur", "visits").await;
     let body = json!({ "count": 2 });
-    let first: Vec<String> = north.boss.post("/api/bags/labels", body.clone()).await.read();
-    let second: Vec<String> = north.boss.post("/api/bags/labels", body.clone()).await.read();
+    let first: Vec<String> = north.boss.post("/api/labels", body.clone()).await.read();
+    let second: Vec<String> = north.boss.post("/api/labels", body.clone()).await.read();
     assert_eq!([first, second].concat(), ["B-000001", "B-000002", "B-000003", "B-000004"]);
-    assert_eq!(south.boss.post("/api/bags/labels", body).await.read::<Vec<String>>()[0], "B-000001");
+    // Each kind has its own numbers.
+    let traps = json!({ "kind": "trap", "count": 1 });
+    assert_eq!(north.boss.post("/api/labels", traps).await.read::<Vec<String>>(), ["T-000001"]);
+    assert_eq!(south.boss.post("/api/labels", body).await.read::<Vec<String>>()[0], "B-000001");
     south
         .boss
-        .post("/api/bags/labels", json!({ "count": 501 }))
+        .post("/api/labels", json!({ "count": 501 }))
         .await
         .fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_count");
 }

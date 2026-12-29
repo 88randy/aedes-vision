@@ -5,7 +5,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
-    field::{FieldLot, FieldPoint, Location, LocationMode, Outcome},
+    field::{FieldLot, FieldPoint, FieldSupply, Left, Location, LocationMode, Outcome, Used},
     incidents::{IncidentKind, OwnIncident},
     motorcycles::{FieldMotorcycle, Fuel},
     releases::ReleaseOutcome,
@@ -35,6 +35,8 @@ pub struct Today {
     pub releases: Vec<ReleaseStop>,
     /// The one used last comes first.
     pub lots: Vec<FieldLot>,
+    pub supplies: Vec<FieldSupply>,
+    pub usual: Usual,
     /// Reported by this person, newest first.
     pub incidents: Vec<OwnIncident>,
     /// The ones this person signed for.
@@ -48,6 +50,13 @@ pub struct Today {
     pub rejected: u32,
     /// Only while the route has to be recorded.
     pub route: Option<Route>,
+}
+
+/// What the last visit of each kind used, because the next one almost always uses the same.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usual {
+    pub collecting: Vec<Used>,
+    pub installing: Vec<Used>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,11 +76,13 @@ pub struct Stop {
     pub done: Option<Done>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Done {
     /// Missing when the visit was made with another phone.
     pub visit: Option<Uuid>,
     pub outcome: Option<Outcome>,
+    pub left: Left,
+    pub supplies: Vec<Used>,
     /// Why the server did not accept it.
     pub problem: Option<String>,
 }
@@ -82,6 +93,10 @@ pub struct SaveVisit {
     /// The visit being corrected, after the server did not accept it.
     pub corrects: Option<Uuid>,
     pub outcome: Outcome,
+    #[serde(default)]
+    pub left: Left,
+    #[serde(default)]
+    pub supplies: Vec<Used>,
     pub location: Option<Location>,
 }
 

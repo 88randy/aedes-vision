@@ -50,7 +50,7 @@ pub fn Carried() -> impl IntoView {
                     let lots = carrier
                         .lots
                         .iter()
-                        .map(|CarriedLot { lot, quantity, since }| {
+                        .map(|CarriedLot { lot, quantity, since, .. }| {
                             view! {
                                 <li class="row">
                                     <span class="two">
@@ -114,12 +114,18 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
     let lots: Vec<_> = carrier
         .lots
         .into_iter()
-        .map(|CarriedLot { lot, quantity, .. }| {
+        .map(|CarriedLot { lot, quantity, reported, .. }| {
             let empty = || RwSignal::new(String::new());
-            (Answers { lot: lot.id, had: quantity, returned: empty(), used: empty(), lost: empty() }, lot)
+            // The phone already said it, at each visit.
+            let used = if reported > 0 { reported.to_string() } else { String::new() };
+            (
+                Answers { lot: lot.id, had: quantity, returned: empty(), used: RwSignal::new(used), lost: empty() },
+                lot,
+                reported,
+            )
         })
         .collect();
-    let answers = StoredValue::new(lots.iter().map(|(answers, _)| *answers).collect::<Vec<_>>());
+    let answers = StoredValue::new(lots.iter().map(|(answers, ..)| *answers).collect::<Vec<_>>());
     let submit = move || {
         let Some(center_id) = work.center() else { return };
         let lines = answers
@@ -155,7 +161,7 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
     let returned = move || any(|a| a.returned);
     let rows = lots
         .into_iter()
-        .map(|(answers, lot)| {
+        .map(|(answers, lot, reported)| {
             let unit = lot.unit;
             let field = |text: &'static str, value: RwSignal<String>| {
                 let id = format!("{text}-{}", lot.code);
@@ -187,6 +193,8 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
                         </span>
                     </legend>
                     <div class="three">{field("Usó", answers.used)}{field("Regresó", answers.returned)}{field("Perdió", answers.lost)}</div>
+                    {(reported > 0)
+                        .then(|| view! { <p class="hint">{format!("Sus visitas registraron {} en el teléfono.", amount(reported, unit))}</p> })}
                     <p aria-live="polite">{balance}</p>
                 </fieldset>
             }

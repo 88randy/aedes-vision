@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::field::Outcome;
+use crate::{
+    field::{Left, Outcome},
+    traps::UsedTotal,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,6 +20,9 @@ pub enum Reading {
     Missed,
     Closed,
     Damaged,
+    Lost,
+    Installed,
+    Removed,
     /// Collected, without a count yet.
     Uncounted,
     Counted {
@@ -174,6 +180,12 @@ pub struct VisitHistory {
     pub point_name: String,
     pub bag_code: Option<String>,
     pub photo_id: Option<Uuid>,
+    /// The paddle that was collected, when it was labelled, and whole days it waited.
+    pub paddle_code: Option<String>,
+    pub days: Option<i64>,
+    /// What stayed at the point.
+    pub left: Left,
+    pub supplies: Vec<UsedTotal>,
     pub is_void: bool,
     pub steps: Vec<Step>,
 }
@@ -201,6 +213,15 @@ pub enum What {
         meters: Option<f64>,
     },
     Damaged {
+        meters: Option<f64>,
+    },
+    Lost {
+        meters: Option<f64>,
+    },
+    Installed {
+        meters: Option<f64>,
+    },
+    Removed {
         meters: Option<f64>,
     },
     Received,

@@ -154,12 +154,14 @@ async fn read(conn: &mut PgConnection, organization: Uuid, id: Uuid, limit: Opti
 }
 
 async fn goods(conn: &mut PgConnection, person: Uuid, limit: &Option<Vec<Uuid>>) -> Result<Vec<CarriedLot>> {
-    type Row = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, OffsetDateTime);
+    type Row = (Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, i64, OffsetDateTime);
     let rows: Vec<Row> = sqlx::query_as(
         "select l.id, l.code, s.id, s.name, s.unit::text, l.maker_code, l.expires_on, n.quantity,
+                coalesce(r.quantity, 0),
                 (select max(happened_at) from stock_movement m
                  where m.lot_id = n.lot_id and m.to_center_id = n.center_id and m.to_person_id = n.person_id)
          from stock_now n join supply_lot l on l.id = n.lot_id join supply s on s.id = l.supply_id
+              left join reported_use r on r.lot_id = n.lot_id and r.person_id = n.person_id and r.center_id = n.center_id
          where n.person_id = $1 and ($2::uuid[] is null or n.center_id = any($2)) order by s.name, l.code",
     )
     .bind(person)
@@ -167,10 +169,11 @@ async fn goods(conn: &mut PgConnection, person: Uuid, limit: &Option<Vec<Uuid>>)
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, code, supply, name, unit, maker, expires, quantity, since)| {
+        .map(|(id, code, supply, name, unit, maker, expires, quantity, reported, since)| {
             Ok(CarriedLot {
                 lot: inventory::read_lot((id, code, supply, name, unit, maker, expires))?,
                 quantity,
+                reported,
                 since,
             })
         })

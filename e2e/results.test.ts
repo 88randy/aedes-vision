@@ -87,12 +87,16 @@ test("a week is read, reviewed and traced", async () => {
   await page.getByText("Todo está revisado.").waitFor();
 
   await page.getByRole("link", { name: "Historial" }).click();
-  await page.getByLabel("Código de la bolsa o del punto").fill("b-000002");
+  await page
+    .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
+    .fill("b-000002");
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByText("Aceptó la distancia al punto").waitFor();
   await page.getByText("Contó: 10 huevos").waitFor();
   await shot(page, "m5-history");
-  await page.getByLabel("Código de la bolsa o del punto").fill("P-3");
+  await page
+    .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
+    .fill("P-3");
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByText("Bolsa equivocada").waitFor();
   await page.getByText("Anulada", { exact: true }).waitFor();

@@ -15,14 +15,14 @@ use std::{
 
 use aedes_domain::{
     field::{
-        FieldLot, LONGEST_WORKDAY, Location, LocationMode, Outcome, Pairing, ReleaseRecord, Snapshot, VisitRecord,
-        WorkdayRecord,
+        FieldLot, FieldPaddle, FieldPoint, FieldSupply, LONGEST_WORKDAY, LeftPaddle, Location, LocationMode, Outcome,
+        Pairing, ReleaseRecord, Snapshot, VisitRecord, WorkdayRecord, clean_used,
     },
     incidents::{IncidentRecord, OwnIncident, OwnState, note},
     motorcycles::FuelRecord,
     phone::{
         Done, OwnFuel, Phone, ReleaseDone, ReleaseStop, Route, SaveFuel, SaveIncident, SaveRelease, SaveVisit,
-        SignPaper, Stop, Today,
+        SignPaper, Stop, Today, Usual,
     },
     releases::ReleaseOutcome,
     signatures::{FieldPaper, SignatureRecord},
@@ -233,6 +233,8 @@ impl<R: Remote> Field<R> {
             stops: stops(&store, session.owner, &snapshot, today)?,
             releases: releases(&store, session.owner, &snapshot, today)?,
             lots: lots(&store, session.owner, &snapshot)?,
+            supplies: supplies(&store, session.owner, &snapshot)?,
+            usual: usual(&store, session.owner)?,
             incidents: incidents(&store, session.owner, &snapshot)?,
             fuel: fuel(&store, session.owner)?,
             papers: papers(&store, session.owner, &snapshot)?,
@@ -272,10 +274,14 @@ impl<R: Remote> Field<R> {
         let store = self.store();
         let owner = owner(&store)?;
         let snapshot = store.snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
-        if let Some(stop) = stops(&store, owner, &snapshot, today)?.into_iter().find(|s| s.point.code == code) {
+        let points = points(&store, owner, &snapshot)?;
+        // The code of the point, or the one of the ovitrap that is there.
+        let is_here = |p: &&FieldPoint| p.code == code || p.trap.as_ref() == Some(&code);
+        let point = points.iter().find(|p| p.code == code).or_else(|| points.iter().find(is_here));
+        let point = point.ok_or("not_a_point")?.clone();
+        if let Some(stop) = stops(&store, owner, &snapshot, today)?.into_iter().find(|s| s.point.id == point.id) {
             return Ok(stop);
         }
-        let point = snapshot.points.into_iter().find(|p| p.code == code).ok_or("not_a_point")?;
         Ok(Stop { point, late_since: None, done: None })
     }
 
@@ -284,6 +290,16 @@ impl<R: Remote> Field<R> {
         let owner = owner(&store)?;
         let snapshot = store.snapshot().map_err(Problem::from)?.ok_or("disconnected")?;
         let outcome = new.outcome.clean()?;
+        let left = new.left.clean(&outcome)?;
+        let supplies = clean_used(new.supplies)?;
+        let is_point = |code: &str| snapshot.points.iter().any(|p| p.code == code && p.id != new.point_id);
+        if left.trap_code.as_deref().is_some_and(is_point) {
+            return Err("not_a_trap".to_owned());
+        }
+        let paddle = left.new_paddle().1.map(str::to_owned);
+        if paddle.as_deref().is_some_and(is_point) {
+            return Err("not_a_paddle".to_owned());
+        }
         let saved = store.visits(owner).map_err(Problem::from)?;
         if let Outcome::Collected { bag_code, .. } = &outcome {
             if snapshot.points.iter().any(|p| p.code == *bag_code) {
@@ -295,10 +311,18 @@ impl<R: Remote> Field<R> {
                 return Err("bag_used".to_owned());
             }
         }
+        let is_repeated = |s: &store::Saved<VisitRecord>| {
+            Some(s.record.id) != new.corrects
+                && s.problem.is_none()
+                && s.record.left.new_paddle().1 == paddle.as_deref()
+        };
+        if paddle.is_some() && saved.iter().any(is_repeated) {
+            return Err("paddle_used".to_owned());
+        }
         if let Some(id) = new.corrects {
             let old = saved.into_iter().find(|s| s.record.id == id && s.problem.is_some()).ok_or("not_found")?;
             // When and where it happened does not change.
-            let visit = VisitRecord { outcome, ..old.record };
+            let visit = VisitRecord { outcome, left, supplies, ..old.record };
             return Ok(store.save_visit(owner, &old.day, &old.point, &visit).map_err(Problem::from)?);
         }
         let day = today.to_string();
@@ -319,6 +343,8 @@ impl<R: Remote> Field<R> {
             point_id: new.point_id,
             assignment_id: planned.max_by_key(|v| v.due_on).map(|v| v.id),
             outcome,
+            left,
+            supplies,
             location: new.location,
             device_time: now,
         };
@@ -516,11 +542,12 @@ fn end(store: &Store, owner: Uuid, workday: WorkdayRecord, at: OffsetDateTime) -
 fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result<Vec<Stop>> {
     let saved = store.visits(owner).map_err(Problem::from)?;
     let day = today.to_string();
-    let point = |id: Uuid| snapshot.points.iter().find(|p| p.id == id).cloned();
+    let points = points(store, owner, snapshot)?;
+    let point = |id: Uuid| points.iter().find(|p| p.id == id).cloned();
     let mut stops: Vec<Stop> = Vec::new();
     for planned in snapshot.visits.iter().filter(|v| v.due_on <= today) {
         let own = saved.iter().rev().find(|s| s.record.assignment_id == Some(planned.id));
-        let done = own.map(done).or(planned.is_done.then_some(Done { visit: None, outcome: None, problem: None }));
+        let done = own.map(done).or(planned.is_done.then(Done::default));
         let is_late = planned.due_on < today;
         // Yesterday's visits matter only while something is missing.
         if is_late && done.as_ref().is_some_and(|d| d.problem.is_none()) && own.is_none_or(|s| s.day != day) {
@@ -537,7 +564,11 @@ fn stops(store: &Store, owner: Uuid, snapshot: &Snapshot, today: Date) -> Result
     for visit in today.chain(saved.iter().filter(|s| s.problem.is_some())) {
         match stops.iter_mut().find(|s| s.point.id == visit.point.id) {
             Some(stop) => stop.done = Some(done(visit)),
-            None => stops.push(Stop { point: visit.point.clone(), late_since: None, done: Some(done(visit)) }),
+            None => stops.push(Stop {
+                point: point(visit.point.id).unwrap_or_else(|| visit.point.clone()),
+                late_since: None,
+                done: Some(done(visit)),
+            }),
         }
     }
     stops.sort_by_key(|s| s.done.as_ref().is_some_and(|d| d.problem.is_none()));
@@ -645,7 +676,62 @@ fn fuel(store: &Store, owner: Uuid) -> Result<Vec<OwnFuel>> {
 }
 
 fn done(saved: &store::Saved<VisitRecord>) -> Done {
-    Done { visit: Some(saved.record.id), outcome: Some(saved.record.outcome.clone()), problem: saved.problem.clone() }
+    Done {
+        visit: Some(saved.record.id),
+        outcome: Some(saved.record.outcome.clone()),
+        left: saved.record.left.clone(),
+        supplies: saved.record.supplies.clone(),
+        problem: saved.problem.clone(),
+    }
+}
+
+/// What the server knows of each point, after the visits it has not seen yet.
+fn points(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<FieldPoint>> {
+    let waiting = store.waiting(owner).map_err(Problem::from)?;
+    let mut points = snapshot.points.clone();
+    for visit in store.visits(owner).map_err(Problem::from)?.iter().filter(|s| waiting.contains(&s.record.id)) {
+        let VisitRecord { outcome, left, device_time, .. } = &visit.record;
+        if *outcome == Outcome::Closed {
+            continue;
+        }
+        if left.trap_code.is_some() {
+            // It cannot be in two places.
+            points.iter_mut().filter(|p| p.trap == left.trap_code).for_each(|p| p.trap = None);
+        }
+        let Some(point) = points.iter_mut().find(|p| p.id == visit.record.point_id) else { continue };
+        if left.trap_code.is_some() || !matches!(outcome, Outcome::Collected { .. }) {
+            point.trap.clone_from(&left.trap_code);
+        }
+        point.paddle = match &left.paddle {
+            Some(LeftPaddle::New(code)) => Some(FieldPaddle { code: code.clone(), since: *device_time }),
+            _ => None,
+        };
+    }
+    Ok(points)
+}
+
+/// Without what the visits of this phone used and the server has not seen yet.
+fn supplies(store: &Store, owner: Uuid, snapshot: &Snapshot) -> Result<Vec<FieldSupply>> {
+    let waiting = store.waiting(owner).map_err(Problem::from)?;
+    let saved = store.visits(owner).map_err(Problem::from)?;
+    let mut supplies = snapshot.supplies.clone();
+    for used in saved.iter().filter(|s| waiting.contains(&s.record.id)).flat_map(|s| &s.record.supplies) {
+        if let Some(supply) = supplies.iter_mut().find(|s| s.lot_id == used.lot_id) {
+            supply.left -= i64::from(used.quantity);
+        }
+    }
+    Ok(supplies)
+}
+
+fn usual(store: &Store, owner: Uuid) -> Result<Usual> {
+    let saved = store.visits(owner).map_err(Problem::from)?;
+    let last = |is_kind: fn(&Outcome) -> bool| {
+        saved.iter().rev().find(|s| is_kind(&s.record.outcome)).map(|s| s.record.supplies.clone()).unwrap_or_default()
+    };
+    Ok(Usual {
+        collecting: last(|o| matches!(o, Outcome::Collected { .. })),
+        installing: last(|o| *o == Outcome::Installed),
+    })
 }
 
 #[cfg(test)]

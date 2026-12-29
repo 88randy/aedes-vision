@@ -14,6 +14,7 @@ pub mod shapes;
 pub mod signatures;
 pub mod territory;
 pub mod text;
+pub mod traps;
 pub mod weather;
 pub mod week;
 pub mod wolbachia;

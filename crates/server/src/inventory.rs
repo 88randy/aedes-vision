@@ -287,14 +287,16 @@ async fn carried(
     member.require(KEEPERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    type Row = (Uuid, String, Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, OffsetDateTime);
+    type Row =
+        (Uuid, String, Uuid, String, Uuid, String, String, Option<String>, Option<Date>, i64, i64, OffsetDateTime);
     let rows: Vec<Row> = sqlx::query_as(
         "select n.person_id, u.display_name, l.id, l.code, s.id, s.name, s.unit::text, l.maker_code, l.expires_on,
-                n.quantity,
+                n.quantity, coalesce(r.quantity, 0),
                 (select max(happened_at) from stock_movement m
                  where m.lot_id = n.lot_id and m.to_center_id = n.center_id and m.to_person_id = n.person_id)
          from stock_now n join supply_lot l on l.id = n.lot_id join supply s on s.id = l.supply_id
               join membership p on p.id = n.person_id join app_user u on u.id = p.user_id
+              left join reported_use r on r.lot_id = n.lot_id and r.person_id = n.person_id and r.center_id = n.center_id
          where n.center_id = $1 and n.person_id is not null
          order by u.display_name, n.person_id, s.name, l.code",
     )
@@ -302,8 +304,8 @@ async fn carried(
     .fetch_all(&mut *tx)
     .await?;
     let mut carriers: Vec<Carrier> = Vec::new();
-    for (person_id, person_name, id, code, supply, name, u, maker, expires, quantity, since) in rows {
-        let lot = CarriedLot { lot: read_lot((id, code, supply, name, u, maker, expires))?, quantity, since };
+    for (person_id, person_name, id, code, supply, name, u, maker, expires, quantity, reported, since) in rows {
+        let lot = CarriedLot { lot: read_lot((id, code, supply, name, u, maker, expires))?, quantity, reported, since };
         match carriers.last_mut().filter(|c| c.person_id == person_id) {
             Some(carrier) => carrier.lots.push(lot),
             None => carriers.push(Carrier { person_id, person_name, lots: vec![lot] }),
@@ -900,11 +902,24 @@ async fn close(State(app): State<App>, member: Member, Json(closing): Json<Closi
         None
     };
     let plain = Mover { reason: None, ..explained };
+    let used: Vec<Uuid> = steps.iter().map(|(_, lot, _)| *lot).collect();
     for (kind, lot, quantity) in steps {
         let to = back.filter(|_| kind == MovementKind::GiveBack);
         let mover = if kind == MovementKind::Loss { &explained } else { &plain };
         mover.make(&mut tx, Move { kind, lot, quantity, from, to, reverses: None }).await?;
     }
+    // What the visits said they used is now explained.
+    sqlx::query(
+        "update visit_supply x set operation_id = $1 from visit v
+         where v.id = x.visit_id and x.operation_id is null and v.voided_at is null
+           and v.membership_id = $2 and v.center_id = $3 and x.lot_id = any($4)",
+    )
+    .bind(closing.id)
+    .bind(closing.person_id)
+    .bind(closing.center_id)
+    .bind(used)
+    .execute(&mut *tx)
+    .await?;
     let folio = explained.folio(&mut tx).await?;
     tx.commit().await?;
     Ok(Json(Saved { folio }))
@@ -960,6 +975,14 @@ async fn reverse(
         reverses: Some(id),
     };
     mover.make(&mut tx, step).await?;
+    // The visits still used it, so the next closing has to explain it.
+    sqlx::query(
+        "update visit_supply x set operation_id = null from stock_movement m
+         where m.id = $1 and m.kind = 'use' and x.operation_id = m.operation_id and x.lot_id = m.lot_id",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

@@ -445,7 +445,15 @@ pub async fn planned_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Pl
         .into_iter()
         .map(|(id, due_on, quantity, is_done, point, code, quadrant, latitude, longitude)| PlannedRelease {
             id,
-            point: FieldPoint { id: point, code, name: format!("Cuadrante {quadrant}"), latitude, longitude },
+            point: FieldPoint {
+                id: point,
+                code,
+                name: format!("Cuadrante {quadrant}"),
+                latitude,
+                longitude,
+                trap: None,
+                paddle: None,
+            },
             due_on,
             quantity,
             is_done,

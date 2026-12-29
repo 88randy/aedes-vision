@@ -2,9 +2,10 @@
 
 use aedes_domain::{
     field::{
-        Batch, BatchReport, FieldPoint, LONGEST_WORKDAY, Location, LocationMode, MAX_BATCH, Outcome, PlannedVisit,
-        Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord,
+        Batch, BatchReport, FieldPaddle, FieldPoint, FieldSupply, LONGEST_WORKDAY, Location, LocationMode, MAX_BATCH,
+        Outcome, PlannedVisit, Rejected, ReleaseRecord, Snapshot, TrackRecord, VisitRecord, WorkdayRecord, clean_used,
     },
+    inventory::Unit,
     releases::ReleaseOutcome,
 };
 use axum::{
@@ -41,10 +42,12 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .bind(device.user)
     .fetch_one(&mut *tx)
     .await?;
-    let points: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
-        "select p.id, p.code, p.name, p.latitude, p.longitude
+    let points: Vec<PointRow> = sqlx::query_as(
+        "select p.id, p.code, p.name, p.latitude, p.longitude, t.trap_code, d.paddle_code, d.since as paddle_since
          from sampling_point p join membership_center mc on mc.center_id = p.center_id and mc.membership_id = $1
               join center c on c.id = p.center_id
+              left join (select * from trap_stay where until is null) t on t.point_id = p.id
+              left join (select * from paddle_stay where until is null) d on d.point_id = p.id
          where p.is_active and c.is_active order by p.code",
     )
     .bind(device.membership)
@@ -75,6 +78,15 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     let lots = releases::lots_for(&mut tx, device.membership).await?;
     let lent = motorcycles::lent_to(&mut tx, device.membership).await?;
     let papers = signatures::awaited_from(&mut tx, device.membership).await?;
+    let supplies: Vec<(Uuid, String, String, String, i64)> = sqlx::query_as(
+        "select l.id, s.name, l.code, s.unit::text, (sum(n.quantity) - sum(coalesce(r.quantity, 0)))::bigint
+         from stock_now n join supply_lot l on l.id = n.lot_id join supply s on s.id = l.supply_id
+              left join reported_use r on r.lot_id = n.lot_id and r.person_id = n.person_id and r.center_id = n.center_id
+         where n.person_id = $1 group by l.id, s.name, l.code, s.unit order by s.name, l.code",
+    )
+    .bind(device.membership)
+    .fetch_all(&mut *tx)
+    .await?;
     let reported = incidents::reported_by(&mut tx, device.membership).await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -84,19 +96,49 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
         incidents: reported,
         motorcycles: lent,
         papers,
+        supplies: supplies
+            .into_iter()
+            .map(|(lot_id, name, lot_code, unit, left)| {
+                let unit = Unit::parse(&unit).ok_or(ApiError::Internal("unknown unit"))?;
+                Ok(FieldSupply { lot_id, name, lot_code, unit, left })
+            })
+            .collect::<Result<_>>()?,
         open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,
         location_mode: device.location_mode,
-        points: points
-            .into_iter()
-            .map(|(id, code, name, latitude, longitude)| FieldPoint { id, code, name, latitude, longitude })
-            .collect(),
+        points: points.into_iter().map(FieldPoint::from).collect(),
         visits: visits
             .into_iter()
             .map(|(id, point_id, due_on, is_done)| PlannedVisit { id, point_id, due_on, is_done })
             .collect(),
     }))
+}
+
+#[derive(sqlx::FromRow)]
+struct PointRow {
+    id: Uuid,
+    code: String,
+    name: String,
+    latitude: f64,
+    longitude: f64,
+    trap_code: Option<String>,
+    paddle_code: Option<String>,
+    paddle_since: Option<OffsetDateTime>,
+}
+
+impl From<PointRow> for FieldPoint {
+    fn from(row: PointRow) -> Self {
+        Self {
+            id: row.id,
+            code: row.code,
+            name: row.name,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            trap: row.trap_code,
+            paddle: row.paddle_since.map(|since| FieldPaddle { code: row.paddle_code, since }),
+        }
+    }
 }
 
 /// Saves each record by itself: one with a problem never holds back the others.
@@ -284,16 +326,20 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
             .bind(device.membership)
             .fetch_optional(&mut *conn)
             .await?;
-    let (result, has_eggs, bag_code) = match visit.outcome.clean().map_err(ApiError::Invalid)? {
-        Outcome::Collected { has_eggs, bag_code } => ("collected", Some(has_eggs), Some(bag_code)),
-        Outcome::Closed => ("closed", None, None),
-        Outcome::Damaged => ("damaged", None, None),
+    let outcome = visit.outcome.clean().map_err(ApiError::Invalid)?;
+    let left = visit.left.clean(&outcome).map_err(ApiError::Invalid)?;
+    let used = clean_used(visit.supplies).map_err(ApiError::Invalid)?;
+    let (left_paddle, paddle_code) = left.new_paddle();
+    let result = outcome.as_str();
+    let (has_eggs, bag_code) = match outcome {
+        Outcome::Collected { has_eggs, ref bag_code } => (Some(has_eggs), Some(bag_code)),
+        _ => (None, None),
     };
     sqlx::query(
         "insert into visit (id, organization_id, center_id, point_id, assignment_id, workday_id, device_id,
                             membership_id, result, has_eggs, bag_code, latitude, longitude, accuracy_m, device_time,
-                            clock_offset_s)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::visit_result, $10, $11, $12, $13, $14, $15, $16)",
+                            clock_offset_s, trap_code, left_paddle, paddle_code)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::visit_result, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
     )
     .bind(visit.id)
     .bind(device.organization)
@@ -311,13 +357,29 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
     .bind(visit.location.and_then(|p| p.accuracy_m))
     .bind(visit.device_time)
     .bind(offset)
-    .execute(conn)
+    .bind(&left.trap_code)
+    .bind(left_paddle)
+    .bind(paddle_code)
+    .execute(&mut *conn)
     .await
     .map_err(|error| match &error {
+        sqlx::Error::Database(e) if e.constraint() == Some("visit_paddle") => ApiError::Conflict("paddle_used"),
         sqlx::Error::Database(e) if e.constraint() == Some("visit_bag") => ApiError::Conflict("bag_used"),
         sqlx::Error::Database(e) if e.is_unique_violation() => ApiError::Conflict("id_taken"),
         _ => error.into(),
     })?;
+    // What was used is written as it was said, even when it is more than what the person had.
+    sqlx::query(
+        "insert into visit_supply (visit_id, lot_id, organization_id, quantity)
+         select $1, l.id, $2, u.quantity from unnest($3::uuid[], $4::integer[]) as u (lot_id, quantity)
+              join supply_lot l on l.id = u.lot_id",
+    )
+    .bind(visit.id)
+    .bind(device.organization)
+    .bind(used.iter().map(|u| u.lot_id).collect::<Vec<_>>())
+    .bind(used.iter().map(|u| u.quantity).collect::<Vec<_>>())
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

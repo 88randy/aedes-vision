@@ -1082,6 +1082,16 @@ figure {
   display: block;
 }
 
+/* A search on its own does not need the whole row. */
+.finders > .field:only-child {
+  max-width: 420px;
+}
+
+/* Few bars, so each one says how many. */
+.bars.all .value {
+  display: block;
+}
+
 .bar-slot:hover .value,
 .bar-slot:focus-visible .value {
   z-index: 1;
