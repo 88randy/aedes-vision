@@ -161,7 +161,11 @@ class PointMap extends HTMLElement {
     const bounds = boundsOf(places);
     if (!bounds) return;
     if (window.aedes) void this.#check(places);
-    this.#map.fitBounds(bounds, { padding: 48, maxZoom: 15, animate: false });
+    this.#map.fitBounds(bounds, {
+      padding: 48,
+      maxZoom: this.hasAttribute("close") ? 18 : 15,
+      animate: false,
+    });
   }
 }
 

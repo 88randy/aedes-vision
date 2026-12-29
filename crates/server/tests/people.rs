@@ -351,7 +351,7 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let contact = json!({ "email": "x@example.test", "display_name": "X" });
     let new_client = json!({ "organization": organization_change, "admin": contact });
     let routes = [
-        ("POST", "/api/problems/accept".to_owned(), json!({ "visit_id": id, "kind": "far" }), planners),
+        ("POST", "/api/problems/accept".to_owned(), json!({ "visit_id": id, "kinds": ["far"] }), planners),
         ("POST", format!("/api/visits/{id}/void"), json!({ "reason": "Prueba" }), planners),
         ("PUT", "/api/settings".to_owned(), settings, admins),
         ("PUT", "/api/organization".to_owned(), organization_change, admins),

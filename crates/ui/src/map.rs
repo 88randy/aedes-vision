@@ -24,6 +24,9 @@ pub fn PointMap(
     #[prop(into)] marks: Signal<Vec<Mark>>,
     pick: Callback<String>,
     #[prop(optional)] place: bool,
+    /// The marks are a few steps apart.
+    #[prop(optional)]
+    close: bool,
     /// Some mark has no streets in the file of the phone.
     #[prop(optional, into)]
     uncovered: Option<Callback<()>>,
@@ -39,6 +42,7 @@ pub fn PointMap(
     view! {
         <point-map
             place=place
+            close=close.then_some("")
             prop:points=move || json.get()
             on:pick=heard
             on:uncovered=move |_: web_sys::Event| {

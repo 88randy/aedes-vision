@@ -70,6 +70,29 @@ pub fn History() -> impl IntoView {
 #[component]
 fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
     let id = visit.visit_id;
+    let (is_void, name) = (visit.is_void, visit.point_name.clone());
+    let code = match &visit.bag_code {
+        Some(bag) => t!("{}, bolsa {bag}", visit.point_code),
+        None => visit.point_code.clone(),
+    };
+    view! {
+        <section class="visit-history" class:is-void=is_void>
+            <header class="title">
+                <div class="two"><h2>{name}</h2><span class="code soft">{code}</span></div>
+                {if is_void {
+                    view! { <span class="badge">{t!("Anulada")}</span> }.into_any()
+                } else {
+                    view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>{t!("Anular visita")}</button> }.into_any()
+                }}
+            </header>
+            <Record visit />
+        </section>
+    }
+}
+
+/// What a visit left, and each step with who did it and when.
+#[component]
+pub fn Record(visit: VisitHistory) -> impl IntoView {
     let photo = visit.photo_id.map(|photo| {
         let href = format!("/api/lab/photos/{photo}");
         view! {
@@ -103,29 +126,11 @@ fn Visit(visit: VisitHistory, voiding: RwSignal<Option<Uuid>>) -> impl IntoView 
     });
     let steps = visit.steps.into_iter().map(|step| view! { <OneStep step /> }).collect_view();
     view! {
-        <section class="visit-history" class:is-void=visit.is_void>
-            <header class="title">
-                <div class="two">
-                    <h2>{visit.point_name}</h2>
-                    <span class="code soft">
-                        {match visit.bag_code {
-                            Some(bag) => t!("{}, bolsa {bag}", visit.point_code),
-                            None => visit.point_code,
-                        }}
-                    </span>
-                </div>
-                {if visit.is_void {
-                    view! { <span class="badge">{t!("Anulada")}</span> }.into_any()
-                } else {
-                    view! { <button class="quiet" on:click=move |_| voiding.set(Some(id))>{t!("Anular visita")}</button> }.into_any()
-                }}
-            </header>
-            {facts}
-            <div class="trace">
-                <ol>{steps}</ol>
-                {photo}
-            </div>
-        </section>
+        {facts}
+        <div class="trace">
+            <ol>{steps}</ol>
+            {photo}
+        </div>
     }
 }
 

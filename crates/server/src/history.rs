@@ -68,6 +68,32 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
     member.require(READERS)?;
     let code = text::code(&code).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select v.id from visit v
+         where v.id in (select id from visit where bag_code = $1
+                        union all
+                        select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1
+                        union all
+                        select v.id from trap_stay s join visit v on v.point_id = s.point_id
+                         and v.happened_at between s.since and coalesce(s.until, 'infinity')
+                        where s.trap_code = $1
+                        union all
+                        select id from visit where paddle_code = $1
+                        union all
+                        select ended_visit_id from paddle_stay where paddle_code = $1)
+           and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
+         order by v.happened_at desc, v.id limit 50",
+    )
+    .bind(&code)
+    .bind(member.role.covers_every_center())
+    .bind(member.membership)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Json(visits(&mut tx, &ids).await?))
+}
+
+/// Everything about these visits, newest first.
+pub async fn visits(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<VisitHistory>> {
     let visits: Vec<VisitRow> = sqlx::query_as(
         "select v.id, p.code, p.name, v.bag_code, v.result::text, v.has_eggs, v.happened_at, person.name as person,
                 v.distance_m as meters,
@@ -88,49 +114,32 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
          left join person receiver on receiver.id = r.received_by
          left join person voider on voider.id = v.voided_by
          left join paddle_found d on d.visit_id = v.id and v.result = 'collected'
-         where v.id in (select id from visit where bag_code = $1
-                        union all
-                        select v.id from sampling_point p join visit v on v.point_id = p.id where p.code = $1
-                        union all
-                        select v.id from trap_stay s join visit v on v.point_id = s.point_id
-                         and v.happened_at between s.since and coalesce(s.until, 'infinity')
-                        where s.trap_code = $1
-                        union all
-                        select id from visit where paddle_code = $1
-                        union all
-                        select ended_visit_id from paddle_stay where paddle_code = $1)
-           and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
-         order by v.happened_at desc, v.id limit 50",
+         where v.id = any($1) order by v.happened_at desc, v.id",
     )
-    .bind(&code)
-    .bind(member.role.covers_every_center())
-    .bind(member.membership)
-    .fetch_all(&mut *tx)
+    .bind(ids)
+    .fetch_all(&mut *conn)
     .await?;
-    let ids: Vec<Uuid> = visits.iter().map(|v| v.id).collect();
-    let mut later = later_steps(&mut tx, &ids).await?;
+    let mut later = later_steps(conn, ids).await?;
     let mut supplies = HashMap::<Uuid, Vec<UsedTotal>>::new();
     let used: Vec<(Uuid, String, String, String, i64)> = sqlx::query_as(
         "select u.visit_id, s.name, l.code, s.unit::text, u.quantity::bigint
          from visit_supply u join supply_lot l on l.id = u.lot_id join supply s on s.id = l.supply_id
          where u.visit_id = any($1) order by s.name, l.code",
     )
-    .bind(&ids)
-    .fetch_all(&mut *tx)
+    .bind(ids)
+    .fetch_all(&mut *conn)
     .await?;
     for (visit, name, lot, unit, quantity) in used {
         supplies.entry(visit).or_default().push(traps::used(name, lot, &unit, quantity)?);
     }
-    Ok(Json(
-        visits
-            .into_iter()
-            .map(|visit| {
-                let steps = later.remove(&visit.id).unwrap_or_default();
-                let supplies = supplies.remove(&visit.id).unwrap_or_default();
-                visit.into_history(steps, supplies)
-            })
-            .collect(),
-    ))
+    Ok(visits
+        .into_iter()
+        .map(|visit| {
+            let steps = later.remove(&visit.id).unwrap_or_default();
+            let supplies = supplies.remove(&visit.id).unwrap_or_default();
+            visit.into_history(steps, supplies)
+        })
+        .collect())
 }
 
 /// What happened after each visit.

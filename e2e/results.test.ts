@@ -78,8 +78,17 @@ test("a week is read, reviewed and traced", async () => {
   const far = page.getByRole("listitem").filter({ hasText: " m del punto" });
   await far.waitFor();
   await shot(page, "m5-reviews");
-  await far.getByRole("button", { name: "Está bien" }).click();
+  await far.getByRole("link").click();
+  await page.locator("point-map[data-ready]").waitFor();
+  await page.getByText("Donde se guardó").waitFor();
+  await shot(page, "m5-review");
+  await page.getByRole("button", { name: "Aprobar visita" }).click();
+  // The next one opens on its own.
   await page.getByRole("link", { name: "Por revisar 1" }).waitFor();
+  await page
+    .getByText("En campo vieron huevos y en el conteo no hay")
+    .first()
+    .waitFor();
   await page.getByRole("button", { name: "Anular visita" }).click();
   await page.getByLabel("Motivo").fill("Bolsa equivocada");
   await page
