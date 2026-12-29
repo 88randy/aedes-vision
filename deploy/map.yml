@@ -1,0 +1,39 @@
+# Downloads the map: the world from far away, and the streets around each center. Both compose files use it.
+
+services:
+  map-areas:
+    profiles: [map]
+    # The folder belongs to whoever deploys.
+    user: root
+    volumes: ["./files:/files"]
+    command: [map-areas, /files/areas.geojson]
+
+  map:
+    profiles: [map]
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM protomaps/go-pmtiles:v1.31.2 AS tool
+        FROM alpine:3.23
+        COPY --from=tool /go-pmtiles /usr/local/bin/go-pmtiles
+    volumes: ["./files:/files"]
+    # Only the last days are published, and the one of today can be missing.
+    command:
+      - sh
+      - -c
+      - |
+        download() {
+          go-pmtiles extract "$$1" /tmp/world.pmtiles --maxzoom=5 || return 1
+          map=/tmp/world.pmtiles
+          if grep -q '\[\[\[' /files/areas.geojson; then
+            map=/tmp/map.pmtiles
+            go-pmtiles extract "$$1" /tmp/streets.pmtiles --region=/files/areas.geojson --minzoom=6 --maxzoom=15 &&
+              go-pmtiles merge /tmp/world.pmtiles /tmp/streets.pmtiles "$$map" || return 1
+          fi
+          cp "$$map" /files/new.pmtiles && mv -f /files/new.pmtiles /files/map.pmtiles
+        }
+        for ago in 1 2 3; do
+          day=$$(date -u -d "@$$(($$(date +%s) - ago * 86400))" +%Y%m%d)
+          download "https://build.protomaps.com/$$day.pmtiles" && exit 0
+        done
+        exit 1

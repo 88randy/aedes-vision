@@ -20,6 +20,7 @@ mod inventory;
 mod lab;
 mod labels;
 mod links;
+pub mod map_areas;
 mod motorcycles;
 mod organizations;
 mod people;
