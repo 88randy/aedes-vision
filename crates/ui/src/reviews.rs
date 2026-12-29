@@ -161,15 +161,13 @@ fn OneReview(review: Review) -> impl IntoView {
     let marks = Signal::stored(marks);
     let is_pending = !problems.is_empty();
     let is_void = visit.is_void;
-    let made = problems.first().map(|problem| {
-        view! {
-            <dl class="facts plain">
-                <dt>{t!("Fecha")}</dt><dd>{dates::full(dates::day_of(problem.at))}</dd>
-                <dt>{t!("Hora")}</dt><dd>{dates::hour(problem.at)}</dd>
-                <dt>{t!("Persona")}</dt><dd>{problem.person_name.clone()}</dd>
-            </dl>
-        }
-    });
+    let made = view! {
+        <dl class="facts plain">
+            <dt>{t!("Fecha")}</dt><dd>{dates::full(dates::day_of(visit.at))}</dd>
+            <dt>{t!("Hora")}</dt><dd>{dates::hour(visit.at)}</dd>
+            <dt>{t!("Persona")}</dt><dd>{visit.person_name.clone()}</dd>
+        </dl>
+    };
     let what = problems.iter().map(|problem| view! { <li>{explain(problem)}</li> }).collect_view();
     let history = format!("/historial/{}", visit.bag_code.as_ref().unwrap_or(&visit.point_code));
     let code = match &visit.bag_code {
@@ -182,12 +180,18 @@ fn OneReview(review: Review) -> impl IntoView {
                 <h1>{visit.point_name.clone()}</h1>
                 <span class="code soft">{code}</span>
             </div>
-            {is_pending
+            {(!is_void)
                 .then(|| {
+                    let approve = is_pending
+                        .then(|| {
+                            view! {
+                                <button class="primary" disabled=sending.busy on:click=approve>{t!("Aprobar visita")}</button>
+                            }
+                        });
                     view! {
                         <div class="actions">
                             <button class="quiet" disabled=sending.busy on:click=move |_| voiding.set(true)>{t!("Anular visita")}</button>
-                            <button class="primary" disabled=sending.busy on:click=approve>{t!("Aprobar visita")}</button>
+                            {approve}
                         </div>
                     }
                 })}
@@ -202,7 +206,7 @@ fn OneReview(review: Review) -> impl IntoView {
                 } else if is_void {
                     view! { <p class="notice">{t!("Esta visita está anulada.")}</p> }.into_any()
                 } else {
-                    view! { <p class="notice">{t!("Esta visita ya está revisada.")}</p> }.into_any()
+                    ().into_any()
                 }}
                 {made}
                 <div>

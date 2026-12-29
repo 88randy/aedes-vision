@@ -164,6 +164,7 @@ fn Screens() -> impl IntoView {
                         view=|| view! { <Only roles=PLANNERS><IncidentDetail /></Only> }
                     />
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
+                    <Route path=path!("/historial/visita/:visit") view=|| view! { <Only roles=PLANNERS><ReviewPage /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/asignacion") view=|| view! { <Only roles=PLANNERS><Assignments /></Only> } />

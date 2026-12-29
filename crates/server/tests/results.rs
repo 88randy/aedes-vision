@@ -6,9 +6,10 @@ mod common;
 use aedes_domain::{
     access::Center,
     field::Outcome,
+    filters::{Choices, Page},
     results::{
-        Counted, Problem, ProblemKind, Problems, Reading, Review, VisitHistory, WeekResults, What, WorkdayRoute,
-        WorkdaySummary,
+        Counted, Problem, ProblemKind, Problems, Reading, Review, VisitHistory, VisitLine, WeekResults, What,
+        WorkdayRoute, WorkdaySummary,
     },
 };
 use axum::http::StatusCode;
@@ -392,4 +393,96 @@ async fn old_routes_are_deleted_after_the_days_of_each_organization(pool: PgPool
             .fetch_one(&pool)
     };
     assert_eq!((left(north_id).await.unwrap(), left(south_id).await.unwrap()), (1, 2));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn visits_are_searched_by_several_things_at_once(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    let visit = |point, bag, at| Seed { point, bag, at, ..Seed::default() };
+    let eggs = visit("P-1", Some("B-1"), "timestamptz '2026-01-02 18:00Z'").save(&pool, organization).await;
+    counted(&pool, eggs, 12).await;
+    let empty = Seed { has_eggs: false, ..visit("P-2", Some("B-2"), "timestamptz '2026-01-03 18:00Z'") };
+    let empty = empty.save(&pool, organization).await;
+    // In Mexico City it is still January 3.
+    let closed = visit("P-3", None, "timestamptz '2026-01-04 05:59Z'").save(&pool, organization).await;
+    let voided = visit("P-1", None, "timestamptz '2026-01-05 18:00Z'").save(&pool, organization).await;
+    client.post(&format!("/api/visits/{voided}/void"), json!({ "reason": "Otra casa" })).await.read::<()>();
+    let elsewhere = Seed { center: "C2", ..visit("P-9", None, "timestamptz '2026-01-03 18:00Z'") };
+    elsewhere.save(&pool, organization).await;
+    let quadrant: Uuid = sqlx::query_scalar(
+        "with q as (insert into area (id, organization_id, center_id, kind, code)
+                    values (gen_random_uuid(), $1, $2, 'quadrant', 'Q-1') returning id)
+         insert into area (id, organization_id, center_id, kind, code, quadrant_id)
+         select gen_random_uuid(), $1, $2, 'block', 'M-1', id from q returning quadrant_id",
+    )
+    .bind(organization)
+    .bind(center)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("update sampling_point set block_id = (select id from area where code = 'M-1') where code = 'P-1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let choices: Choices = client.get(&format!("/api/choices?center_id={center}")).await.read();
+    assert_eq!(choices.quadrants, [(quadrant, "Q-1".to_owned())]);
+    let person: Uuid =
+        sqlx::query_scalar("select membership_id from visit where id = $1").bind(eggs).fetch_one(&pool).await.unwrap();
+    assert!(choices.people.iter().any(|(id, _)| *id == person));
+
+    let nobody = Uuid::now_v7();
+    for (filters, expected) in [
+        (String::new(), vec![closed, empty, eggs]),
+        ("&from=2026-01-03&to=2026-01-03".to_owned(), vec![closed, empty]),
+        ("&finding=with_eggs".to_owned(), vec![eggs]),
+        ("&finding=without_eggs".to_owned(), vec![empty]),
+        ("&finding=closed".to_owned(), vec![closed]),
+        (format!("&quadrant={quadrant}"), vec![eggs]),
+        ("&quadrant=none".to_owned(), vec![closed, empty]),
+        ("&quadrant=none&finding=closed".to_owned(), vec![closed]),
+        (format!("&person={person}"), vec![closed, empty, eggs]),
+        (format!("&person={nobody}"), vec![]),
+        ("&void=only".to_owned(), vec![voided]),
+        ("&void=also".to_owned(), vec![voided, closed, empty, eggs]),
+        (format!("&after={empty}"), vec![eggs]),
+    ] {
+        let page: Page<VisitLine> = client.get(&format!("/api/visits?center_id={center}{filters}")).await.read();
+        let found: Vec<_> = page.rows.iter().map(|line| line.visit_id).collect();
+        assert_eq!(found, expected, "{filters}");
+        assert_eq!(page.next, None);
+    }
+    let page: Page<VisitLine> = client.get(&format!("/api/visits?center_id={center}&person={person}")).await.read();
+    assert_eq!((page.rows[2].eggs, page.rows[2].quadrant_code.as_deref()), (Some(12), Some("Q-1")));
+
+    // The center of others, also by its number.
+    let other: Uuid = sqlx::query_scalar("select id from center where organization_id = $1 and code = 'C2'")
+        .bind(organization)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for path in ["visits", "choices"] {
+        assert_eq!(client.get(&format!("/api/{path}?center_id={other}")).await.status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_long_list_of_visits_comes_in_pages(pool: PgPool) {
+    let (mut client, organization, center) = setup(&pool, "norte").await;
+    Seed::default().save(&pool, organization).await;
+    // All of them at the same moment, which is when a page could skip or repeat one.
+    sqlx::query(
+        "insert into visit (id, organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
+                            device_time, clock_offset_s)
+         select gen_random_uuid(), organization_id, center_id, point_id, workday_id, device_id, membership_id, result,
+                device_time, clock_offset_s from visit, generate_series(1, 149)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let path = format!("/api/visits?center_id={center}");
+    let first: Page<VisitLine> = client.get(&path).await.read();
+    let second: Page<VisitLine> = client.get(&format!("{path}&after={}", first.next.unwrap())).await.read();
+    assert_eq!((first.rows.len(), second.rows.len(), second.next), (100, 50, None));
+    let all: std::collections::HashSet<_> = first.rows.iter().chain(&second.rows).map(|line| line.visit_id).collect();
+    assert_eq!(all.len(), 150);
 }

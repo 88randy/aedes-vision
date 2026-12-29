@@ -197,6 +197,9 @@ impl Settings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VisitHistory {
     pub visit_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub person_name: String,
     pub point_code: String,
     pub point_name: String,
     pub bag_code: Option<String>,
@@ -209,6 +212,51 @@ pub struct VisitHistory {
     pub supplies: Vec<UsedTotal>,
     pub is_void: bool,
     pub steps: Vec<Step>,
+}
+
+/// A visit in the list of all of them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VisitLine {
+    pub visit_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub point_code: String,
+    pub point_name: String,
+    pub quadrant_code: Option<String>,
+    pub person_name: String,
+    pub outcome: Outcome,
+    pub eggs: Option<i32>,
+    pub is_void: bool,
+}
+
+/// What to look for among visits by what they found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finding {
+    WithEggs,
+    WithoutEggs,
+    Closed,
+    Damaged,
+    Lost,
+    Installed,
+    Removed,
+}
+
+impl Finding {
+    pub const ALL: [Self; 7] =
+        [Self::WithEggs, Self::WithoutEggs, Self::Closed, Self::Damaged, Self::Lost, Self::Installed, Self::Removed];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WithEggs => "with_eggs",
+            Self::WithoutEggs => "without_eggs",
+            Self::Closed => "closed",
+            Self::Damaged => "damaged",
+            Self::Lost => "lost",
+            Self::Installed => "installed",
+            Self::Removed => "removed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

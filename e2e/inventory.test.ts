@@ -81,6 +81,15 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await addSupply(page, "Papeletas");
   await shot(page, "i2-supplies");
 
+  // The form opens before the supplies arrive, and still has them.
+  await page.route(
+    "**/api/inventory/stock*",
+    async (route) => {
+      await Bun.sleep(500);
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await menu(page, "Existencias").click();
   await page.getByRole("button", { name: "Registrar entrada" }).click();
   await enter(page, "Bolsas", 200);

@@ -3,6 +3,7 @@ pub mod app;
 pub mod board;
 pub mod developer;
 pub mod field;
+pub mod filters;
 pub mod incidents;
 pub mod inventory;
 pub mod lab;

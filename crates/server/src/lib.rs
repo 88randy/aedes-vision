@@ -15,6 +15,7 @@ pub mod developer;
 mod devices;
 pub mod error;
 mod field;
+mod filters;
 mod history;
 mod incidents;
 mod inventory;
@@ -128,6 +129,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(streets::routes())
         .merge(cities::routes())
         .merge(reviews::routes())
+        .merge(filters::routes())
         .merge(history::routes())
         .merge(territory::routes())
         .merge(inventory::routes())

@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Route } from "playwright";
-import { enterAsAdmin, open, shot, menu, print } from "./browser";
+import {
+  enterAsAdmin,
+  open,
+  shot,
+  menu,
+  print,
+  choose,
+  until,
+} from "./browser";
 import { collect } from "./seed";
 import { startServer } from "./server";
 import { streets } from "./streets";
@@ -98,6 +106,31 @@ test("a week is read, reviewed and traced", async () => {
   await page.getByText("Todo está revisado.").waitFor();
 
   await menu(page, "Historial").click();
+  // Without a code, every visit is there, and several filters work together.
+  const visits = page.locator("table.opens tbody tr:not(.day)");
+  await visits.first().waitFor();
+  const all = await visits.count();
+  await shot(page, "h1-all", { fullPage: true });
+  await page.getByRole("button", { name: /^Cuadrante/ }).click();
+  await page.waitForTimeout(200);
+  await shot(page, "h2-picker");
+  await page.keyboard.press("Escape");
+  await choose(page, "Cuadrante", "Sin cuadrante");
+  await page.getByLabel("Resultado").selectOption({ label: "Con huevos" });
+  await page.waitForURL(/quadrant=none&finding=with_eggs/);
+  await until(async () => (await visits.count()) < all);
+  await shot(page, "h3-filtered");
+  // Going back to the list finds it as it was.
+  await visits.first().getByRole("link").click();
+  await page.getByRole("heading", { name: "Qué pasó" }).waitFor();
+  await shot(page, "h4-visit");
+  await page.goBack();
+  await page.getByRole("button", { name: "Cuadrante Sin cuadrante" }).waitFor();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await until(async () => (await visits.count()) === all);
+  await page.getByLabel("Estado").selectOption({ label: "Anuladas" });
+  await page.getByText("Anulada", { exact: true }).waitFor();
+  expect(await visits.count()).toBe(1);
   await page
     .getByLabel("Código del punto, la ovitrampa, la papeleta o la bolsa")
     .fill("b-000002");

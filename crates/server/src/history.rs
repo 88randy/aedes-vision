@@ -5,7 +5,11 @@ use std::collections::HashMap;
 use aedes_domain::{
     access::Role,
     field::{LONGEST_WORKDAY, Left, LeftPaddle, Outcome},
-    results::{PendingStop, ProblemKind, Seen, Step, Stop, VisitHistory, What, WorkdayRoute, WorkdaySummary},
+    filters::Page,
+    results::{
+        Finding, PendingStop, ProblemKind, Seen, Step, Stop, VisitHistory, VisitLine, What, WorkdayRoute,
+        WorkdaySummary,
+    },
     text,
     traps::UsedTotal,
 };
@@ -23,6 +27,7 @@ use crate::{
     App,
     auth::Member,
     error::{ApiError, Result},
+    filters::InQuadrant,
     traps,
 };
 
@@ -31,6 +36,7 @@ const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/history/{code}", get(history))
+        .route("/visits", get(search))
         .route("/workdays", get(workdays))
         .route("/workdays/{id}", get(route))
 }
@@ -90,6 +96,103 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(visits(&mut tx, &ids).await?))
+}
+
+#[derive(Deserialize)]
+struct Search {
+    center_id: Uuid,
+    from: Option<Date>,
+    to: Option<Date>,
+    quadrant: Option<InQuadrant>,
+    person: Option<Uuid>,
+    finding: Option<Finding>,
+    /// Without it, only what was not voided.
+    void: Option<Void>,
+    after: Option<Uuid>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Void {
+    Only,
+    Also,
+}
+
+/// The visits of a center, newest first.
+async fn search(State(app): State<App>, member: Member, Query(search): Query<Search>) -> Result<Json<Page<VisitLine>>> {
+    member.require(READERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let quadrant = search.quadrant.unwrap_or_default();
+    let rows: Vec<LineRow> = sqlx::query_as(
+        "select v.id, v.happened_at, p.code, p.name, q.code as quadrant, person.name as person,
+                v.result::text as result, v.has_eggs, v.bag_code, c.eggs, v.voided_at is not null as is_void
+         from visit v
+         join center_calendar o on o.center_id = v.center_id
+         join sampling_point p on p.id = v.point_id
+         left join area b on b.id = p.block_id
+         left join area q on q.id = b.quadrant_id
+         join person on person.id = v.membership_id
+         left join egg_count c on c.visit_id = v.id and c.voided_at is null
+         where v.center_id = $1
+           and ($2::date is null or v.happened_at >= $2::date::timestamp at time zone o.time_zone)
+           and ($3::date is null or v.happened_at < ($3::date + 1)::timestamp at time zone o.time_zone)
+           and ($4::uuid is null or q.id = $4) and (not $5 or q.id is null)
+           and ($6::uuid is null or v.membership_id = $6)
+           and case $7::text when 'with_eggs' then v.has_eggs when 'without_eggs' then not v.has_eggs
+                             else $7 is null or v.result::text = $7 end
+           and ($8::boolean is null or (v.voided_at is not null) = $8)
+           and ($9::uuid is null or (v.happened_at, v.id) < (select a.happened_at, a.id from visit a where a.id = $9))
+         order by v.happened_at desc, v.id desc limit $10",
+    )
+    .bind(search.center_id)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(quadrant.id)
+    .bind(quadrant.none)
+    .bind(search.person)
+    .bind(search.finding.map(Finding::as_str))
+    .bind(match search.void {
+        None => Some(false),
+        Some(Void::Only) => Some(true),
+        Some(Void::Also) => None,
+    })
+    .bind(search.after)
+    .bind(Page::<VisitLine>::SIZE as i64 + 1)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Json(Page::of(rows.into_iter().map(VisitLine::from).collect(), |line| line.visit_id)))
+}
+
+#[derive(sqlx::FromRow)]
+struct LineRow {
+    id: Uuid,
+    happened_at: OffsetDateTime,
+    code: String,
+    name: String,
+    quadrant: Option<String>,
+    person: String,
+    result: String,
+    has_eggs: Option<bool>,
+    bag_code: Option<String>,
+    eggs: Option<i32>,
+    is_void: bool,
+}
+
+impl From<LineRow> for VisitLine {
+    fn from(row: LineRow) -> Self {
+        Self {
+            visit_id: row.id,
+            at: row.happened_at,
+            point_code: row.code,
+            point_name: row.name,
+            quadrant_code: row.quadrant,
+            person_name: row.person,
+            outcome: Outcome::read(&row.result, row.has_eggs, row.bag_code),
+            eggs: row.eggs,
+            is_void: row.is_void,
+        }
+    }
 }
 
 /// Everything about these visits, newest first.
@@ -202,6 +305,7 @@ async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap
 
 impl VisitRow {
     fn into_history(self, later: Vec<Step>, supplies: Vec<UsedTotal>) -> VisitHistory {
+        let (at, person_name) = (self.happened_at, self.person.clone());
         let mut before = Vec::new();
         if let (Some(at), Some(person_name), Some(to), Some(due_on)) =
             (self.assigned_at, self.assigned_by, self.assigned_to, self.due_on)
@@ -230,6 +334,8 @@ impl VisitRow {
         before.extend(after);
         VisitHistory {
             visit_id: self.id,
+            at,
+            person_name,
             point_code: self.code,
             point_name: self.name,
             bag_code: self.bag_code,
