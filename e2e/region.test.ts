@@ -61,6 +61,15 @@ test("each organization works with what its country uses", async () => {
     buffer: picture,
   });
   await page.locator(".bar img.logo").waitFor();
+  await page
+    .locator(".bar")
+    .getByRole("img", { name: "Aedes Vision" })
+    .waitFor();
+  // With the logo above, every section still fits in a small screen.
+  const hidden = await page
+    .locator("#sections")
+    .evaluate((all) => all.scrollHeight - all.clientHeight);
+  expect(hidden).toBe(0);
   await page.getByRole("button", { name: "Quitar" }).waitFor();
   expect(
     await page

@@ -16,6 +16,7 @@ use crate::words::t;
 use crate::{
     State, api,
     board::Assignments,
+    brand::Brand,
     centers::Centers,
     developer,
     history::History,
@@ -64,6 +65,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
             <header class="bar">
                 <div>
                     <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
+                    <Brand wide=true />
                     <strong class="brand"><Logo />{name}</strong>
                     <Palette />
                     <Sections />
