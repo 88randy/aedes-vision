@@ -359,14 +359,6 @@ pub struct ShelfChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Movements {
-    /// Newest first.
-    pub movements: Vec<Movement>,
-    /// The period has more than what fits in one answer.
-    pub has_more: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held {
     pub center_id: Uuid,
     pub holder: Holder,

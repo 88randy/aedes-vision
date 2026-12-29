@@ -1,7 +1,8 @@
 //! What happened to the goods: on screen, as a file, and by paper or lot.
 
 use aedes_domain::{
-    inventory::{Held, Holder, LotDetail, MAX_MOVEMENTS, Movement, MovementKind, Movements, ShelfChange},
+    filters::Page,
+    inventory::{Held, Holder, LotDetail, MAX_MOVEMENTS, Movement, MovementKind, ShelfChange},
     region::Language,
     text,
 };
@@ -11,7 +12,7 @@ use axum::{
     response::Response,
 };
 use serde::Deserialize;
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{KEEPERS, LotRow, read_lot, today, unit};
@@ -98,10 +99,14 @@ fn read_movement(row: MovementRow) -> Result<Movement> {
 }
 
 #[derive(Deserialize)]
-pub struct Period {
+pub struct Search {
     center_id: Uuid,
-    from: Date,
-    to: Date,
+    from: Option<Date>,
+    to: Option<Date>,
+    text: Option<String>,
+    /// Who made it, took it or gave it back.
+    person: Option<Uuid>,
+    after: Option<Uuid>,
     kind: Option<MovementKind>,
     supply_id: Option<Uuid>,
     warehouse_id: Option<Uuid>,
@@ -113,23 +118,18 @@ pub struct Period {
 pub async fn movements(
     State(app): State<App>,
     member: Member,
-    Query(period): Query<Period>,
-) -> Result<Json<Movements>> {
-    let mut movements = in_period(&app, &member, &period, MAX_MOVEMENTS + 1).await?;
-    let has_more = movements.len() > MAX_MOVEMENTS;
-    movements.truncate(MAX_MOVEMENTS);
-    Ok(Json(Movements { movements, has_more }))
+    Query(search): Query<Search>,
+) -> Result<Json<Page<Movement>>> {
+    let movements = found(&app, &member, &search, Page::<Movement>::SIZE + 1).await?;
+    Ok(Json(Page::of(movements, |movement| movement.id)))
 }
 
-async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) -> Result<Vec<Movement>> {
+async fn found(app: &App, member: &Member, search: &Search, limit: usize) -> Result<Vec<Movement>> {
     member.require(KEEPERS)?;
-    if period.to < period.from || period.to - period.from > Duration::days(366) {
-        return Err(ApiError::Invalid("invalid_period"));
-    }
     let mut tx = member.begin(app).await?;
-    member.require_center(&mut tx, period.center_id).await?;
+    member.require_center(&mut tx, search.center_id).await?;
     let rows: Vec<MovementRow> = sqlx::query_as(select_movements!(
-        // The balance needs everything that ever moved here, not only the period.
+        // The balance needs everything that ever moved here, not only the search.
         "(select id, change,
                  (sum(change) over (partition by supply_id order by happened_at, id))::bigint as balance
           from (select a.id, b.supply_id, a.happened_at,
@@ -143,21 +143,28 @@ async fn in_period(app: &App, member: &Member, period: &Period, limit: usize) ->
         "and $3 in (m.from_center_id, m.to_center_id) and ($6::text is null or m.kind::text = $6)
          and ($8::uuid is null or l.supply_id = $8)
          and ($9::uuid is null or $9 in (m.from_warehouse_id, m.to_warehouse_id))
-         and m.happened_at >= $4::date::timestamp at time zone
-             (select time_zone from center_calendar where center_id = $3)
-         and m.happened_at < ($5::date + 1)::timestamp at time zone
-             (select time_zone from center_calendar where center_id = $3)
+         and ($4::date is null or m.happened_at >= $4::date::timestamp at time zone
+             (select time_zone from center_calendar where center_id = $3))
+         and ($5::date is null or m.happened_at < ($5::date + 1)::timestamp at time zone
+             (select time_zone from center_calendar where center_id = $3))
+         and is_found($10, 'F-' || lpad(m.folio::text, 6, '0'), l.code, s.name, uf.display_name, ut.display_name, u.display_name, m.reason)
+         and ($11::uuid is null or $11 in (m.from_person_id, m.to_person_id, m.created_by))
+         and ($12::uuid is null
+              or (m.happened_at, m.id) < (select a.happened_at, a.id from stock_movement a where a.id = $12))
          order by m.happened_at desc, m.id desc limit $7"
     ))
     .bind(member.role.covers_every_center())
     .bind(member.membership)
-    .bind(period.center_id)
-    .bind(period.from)
-    .bind(period.to)
-    .bind(period.kind.map(MovementKind::as_str))
+    .bind(search.center_id)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(search.kind.map(MovementKind::as_str))
     .bind(limit as i64)
-    .bind(period.supply_id)
-    .bind(period.warehouse_id)
+    .bind(search.supply_id)
+    .bind(search.warehouse_id)
+    .bind(&search.text)
+    .bind(search.person)
+    .bind(search.after)
     .fetch_all(&mut *tx)
     .await?;
     rows.into_iter().map(read_movement).collect()
@@ -177,11 +184,11 @@ fn kind_name(kind: MovementKind, language: Language) -> &'static str {
     }
 }
 
-pub async fn download(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Response> {
-    let say = |es, en| period.language.pick(es, en);
-    let movements = in_period(&app, &member, &period, ENOUGH).await?;
+pub async fn download(State(app): State<App>, member: Member, Query(search): Query<Search>) -> Result<Response> {
+    let say = |es, en| search.language.pick(es, en);
+    let movements = found(&app, &member, &search, ENOUGH).await?;
     let mut tx = member.begin(&app).await?;
-    let times = hours(&mut tx, period.center_id, movements.iter().map(|m| Some(m.at)).collect()).await?;
+    let times = hours(&mut tx, search.center_id, movements.iter().map(|m| Some(m.at)).collect()).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "movements_downloaded").await?;
     tx.commit().await?;
     let titles = [
@@ -204,7 +211,7 @@ pub async fn download(State(app): State<App>, member: Member, Query(period): Que
         vec![
             m.folio.to_string(),
             at,
-            kind_name(m.kind, period.language).to_owned(),
+            kind_name(m.kind, search.language).to_owned(),
             plain(m.supply_name),
             m.lot_code,
             m.quantity.to_string(),

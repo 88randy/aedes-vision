@@ -5,7 +5,8 @@ mod common;
 
 use aedes_domain::{
     access::Center,
-    inventory::{Carrier, Lot, LotDetail, Movement, MovementKind, Movements, Saved, Stock, Supply, Warehouse},
+    filters::Page,
+    inventory::{Carrier, Lot, LotDetail, Movement, MovementKind, Saved, Stock, Supply, Warehouse},
     signatures::Unsigned,
 };
 use axum::http::StatusCode;
@@ -202,33 +203,48 @@ async fn movements_are_found_by_date(pool: PgPool) {
         .unwrap();
     let path =
         |from: &str, to: &str, kind: &str| format!("/api/inventory/movements?center_id={c1}&from={from}&to={to}{kind}");
-    let found: Movements = chief.get(&path("2027-01-04", "2027-01-04", "")).await.read();
-    assert_eq!((found.movements.len(), found.has_more), (1, false));
-    let to = found.movements[0].to.clone().unwrap();
+    let found: Page<Movement> = chief.get(&path("2027-01-04", "2027-01-04", "")).await.read();
+    assert_eq!((found.rows.len(), found.next), (1, None));
+    let to = found.rows[0].to.clone().unwrap();
     assert_eq!((to.center_name.as_str(), to.person_name), ("C1", None));
-    let found: Movements = chief.get(&path("2027-01-05", "2027-01-05", "")).await.read();
-    assert!(found.movements.is_empty());
-    let found: Movements = chief.get(&path("2027-01-04", "2027-01-04", "&kind=use")).await.read();
-    assert!(found.movements.is_empty());
+    let found: Page<Movement> = chief.get(&path("2027-01-05", "2027-01-05", "")).await.read();
+    assert!(found.rows.is_empty());
+    let found: Page<Movement> = chief.get(&path("2027-01-04", "2027-01-04", "&kind=use")).await.read();
+    assert!(found.rows.is_empty());
     let file = path("2027-01-04", "2027-01-04", "").replace("movements?", "movements.csv?");
     assert_eq!(chief.get(&file).await.status, StatusCode::OK);
-    let bad = StatusCode::UNPROCESSABLE_ENTITY;
-    chief.get(&path("2027-01-05", "2027-01-04", "")).await.fails(bad, "invalid_period");
-    chief.get(&path("2020-01-05", "2027-01-04", "")).await.fails(bad, "invalid_period");
+    let all = format!("/api/inventory/movements?center_id={c1}");
+    for (filter, expected) in
+        [("", 2), ("&text=bolsas", 2), ("&text=f-000001", 1), ("&text=guantes", 0), ("&kind=use", 0)]
+    {
+        let found: Page<Movement> = chief.get(&format!("{all}{filter}")).await.read();
+        assert_eq!(found.rows.len(), expected, "{filter}");
+    }
+    let found: Page<Movement> = chief.get(&format!("{all}&person={}", Uuid::nil())).await.read();
+    assert!(found.rows.is_empty());
 
     sqlx::query(
         "insert into stock_movement (id, organization_id, operation_id, folio, kind, lot_id, quantity, to_center_id,
                                      to_warehouse_id, created_by, happened_at)
          select gen_random_uuid(), organization_id, gen_random_uuid(), 99, kind, lot_id, 1, to_center_id, to_warehouse_id, created_by,
                 '2027-02-01 18:00Z'
-         from (select * from stock_movement where organization_id = $1 limit 1) m, generate_series(1, 1001)",
+         from (select * from stock_movement where organization_id = $1 limit 1) m, generate_series(1, 250)",
     )
     .bind(organization)
     .execute(&pool)
     .await
     .unwrap();
-    let found: Movements = chief.get(&path("2027-02-01", "2027-02-01", "")).await.read();
-    assert_eq!((found.movements.len(), found.has_more), (1000, true));
+    let found: Page<Movement> = chief.get(&path("2027-02-01", "2027-02-01", "")).await.read();
+    // Nothing is missing or repeated between one part and the next.
+    let (mut seen, mut next) = (found.rows, found.next);
+    while let Some(after) = next {
+        let part: Page<Movement> =
+            chief.get(&path("2027-02-01", "2027-02-01", &format!("&after={after}"))).await.read();
+        seen.extend(part.rows);
+        next = part.next;
+    }
+    let ids: std::collections::HashSet<_> = seen.iter().map(|m| m.id).collect();
+    assert_eq!((seen.len(), ids.len()), (250, 250));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -252,8 +268,8 @@ async fn the_ledger_shows_what_was_left_each_time(pool: PgPool) {
         let path =
             format!("/api/inventory/movements?center_id={center}&supply_id={bags}&from=2026-01-01&to=2026-12-31{kind}");
         let path = path.replace("2026", &time::OffsetDateTime::now_utc().year().to_string());
-        let found: Movements = client.get(&path).await.read();
-        found.movements.iter().rev().map(|m| m.shelf.map(|s| (s.change, s.balance)).unwrap()).collect::<Vec<_>>()
+        let found: Page<Movement> = client.get(&path).await.read();
+        found.rows.iter().rev().map(|m| m.shelf.map(|s| (s.change, s.balance)).unwrap()).collect::<Vec<_>>()
     };
     let expected = [(100, 100), (50, 150), (-20, 130), (-30, 100), (4, 104), (0, 104)];
     assert_eq!(ledger(&mut chief, c1, "").await, expected);
@@ -398,8 +414,8 @@ async fn a_center_keeps_goods_in_several_warehouses(pool: PgPool) {
         let path = format!(
             "/api/inventory/movements?center_id={c1}&from={year}-01-01&to={year}-12-31&kind=transfer{warehouse}"
         );
-        let found: Movements = chief.get(&path).await.read();
-        let moved = found.movements[0].clone();
+        let found: Page<Movement> = chief.get(&path).await.read();
+        let moved = found.rows[0].clone();
         assert_eq!(moved.to.unwrap().name(), "C1, Cuarto frío");
         moved.shelf.map(|s| (s.change, s.balance)).unwrap()
     };

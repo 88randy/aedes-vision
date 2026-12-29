@@ -183,6 +183,10 @@ test("an ovitrap and its paddles are followed from the label to the figures", as
   const row = page.getByRole("row", { name: /PA-000001/ });
   expect(await row.innerText()).toContain("B-000001");
 
+  await page.getByLabel("Estado").selectOption("En campo");
+  await row.waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "PA-000002" }).waitFor();
+
   await page.goto("/historial/P-001");
   await page.getByText("Ovitrampas de este punto").waitFor();
   await page.getByText("Papeleta recogida").waitFor();

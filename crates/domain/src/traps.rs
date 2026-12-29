@@ -116,6 +116,7 @@ pub struct TrapRow {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PaddleRow {
+    pub id: Uuid,
     pub code: Option<String>,
     pub point_code: String,
     pub point_name: String,
@@ -150,13 +151,6 @@ pub struct EmptyPoint {
 pub struct Traps {
     pub traps: Vec<TrapRow>,
     pub empty: Vec<EmptyPoint>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Paddles {
-    pub rows: Vec<PaddleRow>,
-    /// There were more than the ones in the list.
-    pub is_cut: bool,
 }
 
 /// What a supervisor writes when nobody recorded it with a phone.

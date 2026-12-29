@@ -10,10 +10,7 @@ use uuid::Uuid;
 use super::{amount, folio, holder_name, kind_name, signed};
 use crate::parts::Nothing;
 use crate::words::t;
-use crate::{
-    dates,
-    measures::{count, number},
-};
+use crate::{dates, measures::number};
 
 /// What a column is sorted by.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,11 +73,11 @@ pub fn MovementTable(
     let days = days
         .into_iter()
         .map(|(day, list)| {
-            let total = count(list.len(), t!("movimiento"), t!("movimientos"));
-            let rows = list.into_iter().map(|movement| view! { <MovementRow movement shelf undo place /> }).collect_view();
+            let rows =
+                list.into_iter().map(|movement| view! { <MovementRow movement shelf undo place /> }).collect_view();
             view! {
                 <tbody>
-                    <tr class="day"><th scope="colgroup" colspan=columns>{dates::full(day)}<span class="soft">{total}</span></th></tr>
+                    <tr class="day"><th scope="colgroup" colspan=columns>{dates::full(day)}</th></tr>
                     {rows}
                 </tbody>
             }

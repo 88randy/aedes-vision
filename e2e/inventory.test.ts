@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SQL } from "bun";
 import { type Browser, chromium, type Page } from "playwright";
-import { draw, enterAsAdmin, open, shot, menu, print, choose } from "./browser";
+import {
+  draw,
+  enterAsAdmin,
+  open,
+  shot,
+  menu,
+  print,
+  choose,
+  until,
+} from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -196,7 +205,10 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByText("Motivo: Se rompió").waitFor();
   await shot(page, "i8-movements");
   await page.getByLabel("Tipo").selectOption({ label: "Pérdida" });
-  await page.getByText("1 movimiento", { exact: true }).waitFor();
+  await page.waitForURL(/kind=loss/);
+  await until(
+    async () => (await page.locator(".ledger tr:has(td)").count()) === 1,
+  );
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "Descargar para Excel" }).click(),

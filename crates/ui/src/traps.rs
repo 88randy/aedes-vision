@@ -1,10 +1,7 @@
 //! Which ovitrap is at each point, its paddles, and what they have found.
 
-use aedes_domain::traps::{
-    EmptyPoint, End, PaddleRow, Paddles, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps, Yield,
-};
+use aedes_domain::traps::{EmptyPoint, End, PaddleRow, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps, Yield};
 use leptos::prelude::*;
-use time::Duration;
 use uuid::Uuid;
 
 use crate::parts::Nothing;
@@ -12,6 +9,7 @@ use crate::words::{language, t};
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter, Search},
     inventory::amount,
     measures::{count, number, short, whole},
     parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, remote, work},
@@ -37,7 +35,7 @@ fn history(code: &str) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Filter {
+enum Shown {
     There,
     Empty,
     Gone,
@@ -47,7 +45,7 @@ enum Filter {
 pub fn TrapsPage() -> impl IntoView {
     let work = work();
     let traps: Remote<Traps> = remote(work.state, move || work.center().map(|id| format!("/api/traps?center_id={id}")));
-    let filter = RwSignal::new(Filter::There);
+    let filter = RwSignal::new(Shown::There);
     let search = RwSignal::new(String::new());
     let placing = RwSignal::new(None::<EmptyPoint>);
     view! {
@@ -57,8 +55,8 @@ pub fn TrapsPage() -> impl IntoView {
         </header>
         {traps.show_after(Shape::Figures, move |Traps { traps, empty }| {
             let (there, gone): (Vec<_>, Vec<_>) = traps.into_iter().partition(|t| t.stay.until.is_none());
-            let tile = |value: Filter, total: usize, text: &'static str| {
-                let tone = if value == Filter::Empty && total > 0 { "tile warn" } else { "tile" };
+            let tile = |value: Shown, total: usize, text: &'static str| {
+                let tone = if value == Shown::Empty && total > 0 { "tile warn" } else { "tile" };
                 view! {
                     <button class=tone aria-pressed=move || (filter.get() == value).to_string() on:click=move |_| filter.set(value)>
                         <strong>{number(total)}</strong>
@@ -67,9 +65,9 @@ pub fn TrapsPage() -> impl IntoView {
                 }
             };
             let tiles = view! {
-                {tile(Filter::There, there.len(), t!("En su punto"))}
-                {tile(Filter::Empty, empty.len(), t!("Puntos sin ovitrampa registrada"))}
-                {tile(Filter::Gone, gone.len(), t!("Fuera de uso"))}
+                {tile(Shown::There, there.len(), t!("En su punto"))}
+                {tile(Shown::Empty, empty.len(), t!("Puntos sin ovitrampa registrada"))}
+                {tile(Shown::Gone, gone.len(), t!("Fuera de uso"))}
             };
             let list = move || {
                 let search = search.get();
@@ -80,9 +78,9 @@ pub fn TrapsPage() -> impl IntoView {
                     rows.iter().filter(finds).cloned().collect::<Vec<_>>()
                 };
                 match filter.get() {
-                    Filter::There => view! { <TrapTable rows=of(&there) is_gone=false /> }.into_any(),
-                    Filter::Gone => view! { <TrapTable rows=of(&gone) is_gone=true /> }.into_any(),
-                    Filter::Empty => {
+                    Shown::There => view! { <TrapTable rows=of(&there) is_gone=false /> }.into_any(),
+                    Shown::Gone => view! { <TrapTable rows=of(&gone) is_gone=true /> }.into_any(),
+                    Shown::Empty => {
                         let rows = empty.iter().filter(|p| matches(&search, &p.code, &p.name)).cloned().collect();
                         view! { <EmptyTable rows placing /> }.into_any()
                     }
@@ -256,84 +254,70 @@ fn TakeAway(point_id: Uuid, trap: String, done: Callback<()>, close: Callback<()
 #[component]
 pub fn PaddlesPage() -> impl IntoView {
     let work = work();
-    let today = dates::today();
-    let from = RwSignal::new((today - Duration::days(29)).to_string());
-    let to = RwSignal::new(today.to_string());
-    let only_there = RwSignal::new(false);
-    let search = RwSignal::new(String::new());
-    let query = move || {
-        let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
-        let is_valid = first <= last && last - first <= Duration::days(366);
-        let center = work.center().filter(|_| is_valid)?;
-        Some(format!("?center_id={center}&from={first}&to={last}"))
-    };
-    let paddles: Remote<Paddles> = remote(work.state, move || query().map(|query| format!("/api/paddles{query}")));
+    let [text, from, to, state, days, eggs, quadrant, person] =
+        ["text", "from", "to", "state", "days", "eggs", "quadrant", "person"].map(Filter::new);
+    let filters = Filters::new([text, from, to, state, days, eggs, quadrant, person]);
+    let of = InCenter::new(&[quadrant, person]);
+    let query = move || work.center().map(|id| format!("?center_id={id}{}", filters.query()));
+    let paddles: Pages<PaddleRow> = Pages::new(work, move || query().map(|query| format!("/api/paddles{query}")));
     view! {
-        <header class="title"><h1>{t!("Papeletas")}</h1><div class="actions"><CenterChoice /></div></header>
-        <div class="finders">
-            <div class="field"><label for="from">{t!("Desde")}</label><input id="from" type="date" bind:value=from /></div>
-            <div class="field"><label for="to">{t!("Hasta")}</label><input id="to" type="date" bind:value=to /></div>
-            <div class="field">
-                <label for="paddle-search">{t!("Buscar")}</label>
-                <input id="paddle-search" type="search" placeholder=t!("Papeleta, ovitrampa, punto o bolsa") bind:value=search />
+        <header class="title">
+            <h1>{t!("Papeletas")}</h1>
+            <div class="actions">
+                <CenterChoice />
+                {move || {
+                    query()
+                        .map(|query| {
+                            view! {
+                                <a class="button" rel="external" download=t!("papeletas.csv") href=format!("/api/paddles/export{query}&language={}", language().as_str())>
+                                    {t!("Descargar para Excel")}
+                                </a>
+                            }
+                        })
+                }}
             </div>
-            <div class="chips" role="group" aria-label=t!("Mostrar")>
-                <button class="chip" aria-pressed=move || (!only_there.get()).to_string() on:click=move |_| only_there.set(false)>
-                    {t!("Todas")}
-                </button>
-                <button class="chip" aria-pressed=move || only_there.get().to_string() on:click=move |_| only_there.set(true)>
-                    {t!("En campo")}
-                </button>
-            </div>
-            {move || {
-                query()
-                    .map(|query| {
-                        view! {
-                            <a class="button" rel="external" download=t!("papeletas.csv") href=format!("/api/paddles/export{query}&language={}", language().as_str())>
-                                {t!("Descargar para Excel")}
-                            </a>
-                        }
-                    })
-            }}
-        </div>
-        <Show when=move || query().is_none() && work.center().is_some()>
-            <p class="message">{t!("Elige un periodo de hasta un año.")}</p>
-        </Show>
-        <Show when=move || query().is_some()>
-            {paddles.show_after(Shape::Table, move |Paddles { rows, is_cut }| {
-                view! {
-                    {is_cut
-                        .then(|| view! { <p class="hint">{t!("Se muestran las 1,000 más recientes. Elige menos días o descarga el archivo.")}</p> })}
-                    {move || {
-                        let search = search.get();
-                        let has = |code: &Option<String>| code.as_deref().is_some_and(|code| matches(&search, code, ""));
-                        let shown = rows
-                            .iter()
-                            .filter(|p| !only_there.get() || p.until.is_none())
-                            .filter(|p| {
-                                matches(&search, &p.point_code, &p.point_name) || has(&p.code) || has(&p.trap_code) || has(&p.bag_code)
-                            })
-                            .cloned()
-                            .collect();
-                        view! { <PaddleTable rows=shown /> }
-                    }}
+        </header>
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar papeleta") placeholder=t!("Papeleta, ovitrampa, punto o bolsa") />
+            <Period from to />
+            <Few
+                label=t!("Estado")
+                filter=state
+                any=t!("Todas")
+                options=[("there", t!("En campo")), ("collected", t!("Recogidas")), ("missed", t!("Sin recoger"))]
+            />
+            <Few
+                label=t!("Tiempo en campo")
+                filter=days
+                any=t!("Cualquiera")
+                options=[("7", t!("7 días o más")), ("14", t!("14 días o más")), ("30", t!("30 días o más"))]
+            />
+            <Few
+                label=t!("Huevos")
+                filter=eggs
+                any=t!("Cualquiera")
+                options=[("0", t!("Sin huevos")), ("1", t!("Con huevos")), ("50", t!("50 o más")), ("100", t!("100 o más"))]
+            />
+            <QuadrantFilter of filter=quadrant />
+            <PersonFilter of filter=person label=t!("Quién la puso") />
+        </FilterBar>
+        {paddles
+            .show(move |rows| {
+                if rows.is_empty() {
+                    let text = if filters.any() { t!("Ninguna papeleta coincide.") } else { t!("Aquí aparecerán las papeletas que se pongan en campo.") };
+                    return view! { <Nothing text /> }.into_any();
                 }
+                view! { <PaddleTable rows /> }.into_any()
             })}
-        </Show>
     }
 }
 
 #[component]
 fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
-    if rows.is_empty() {
-        return view! { <Nothing text=t!("No hay papeletas en este periodo.") /> }.into_any();
-    }
     let now = dates::now();
     let day = dates::moment;
-    let total = rows.len();
     let rows = rows
         .into_iter()
-        .take(SHOWN)
         .map(|row| {
             let days = row.days(now);
             let state = match (row.until, row.ended_by) {
@@ -387,9 +371,7 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
                 <tbody>{rows}</tbody>
             </table>
         </div>
-        <Cut total />
     }
-    .into_any()
 }
 
 /// Everything known of a point or an ovitrap, above its visits.
