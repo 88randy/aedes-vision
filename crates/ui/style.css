@@ -2735,9 +2735,59 @@ main.page:has(.ledger) {
   white-space: pre-line;
 }
 
-/* Only paper is signed. */
-.voucher footer {
-  display: none;
+.signers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px 40px;
+}
+
+.signers section {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.signers .mark {
+  display: flex;
+  align-items: center;
+  height: 130px;
+  border-bottom: 1px solid var(--line);
+}
+
+.signers svg {
+  height: 100%;
+  max-width: 100%;
+}
+
+.ink {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pad {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+
+/* As a paper in any theme. A finger draws here instead of moving the page. */
+.pad svg {
+  width: 100%;
+  aspect-ratio: 2;
+  color: #10131a;
+  touch-action: none;
+  cursor: crosshair;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pad .line {
+  stroke: #c4c9d4;
+  stroke-width: 2;
 }
 
 @media print {
@@ -2748,17 +2798,14 @@ main.page:has(.ledger) {
     box-shadow: none;
   }
 
-  .voucher footer {
-    display: flex;
-    gap: 40px;
-    margin-top: 28mm;
+  .signers {
+    grid-template-columns: 1fr 1fr;
+    break-inside: avoid;
   }
 
-  .voucher footer span {
-    flex: 1;
-    padding-top: 6px;
-    text-align: center;
-    border-top: 1px solid #000000;
+  .signers .mark {
+    height: 28mm;
+    border-color: #000000;
   }
 
   main.page .voucher a {

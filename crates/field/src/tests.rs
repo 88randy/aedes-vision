@@ -7,6 +7,7 @@ use aedes_domain::{
     incidents::IncidentKind,
     motorcycles::{FieldMotorcycle, Fuel},
     releases::Skip,
+    signatures::{Drawing, Paper, PaperContent, Side},
 };
 use time::macros::{date, datetime};
 
@@ -20,6 +21,7 @@ const NOW: OffsetDateTime = datetime!(2027-01-05 15:00 UTC);
 struct Fake {
     incidents: Mutex<Vec<OwnIncident>>,
     motorcycles: Vec<FieldMotorcycle>,
+    papers: Mutex<Vec<FieldPaper>>,
     person: Mutex<Uuid>,
     offline: Mutex<bool>,
     revoked: Mutex<bool>,
@@ -64,6 +66,7 @@ impl Remote for Arc<Fake> {
             lots: self.lots.lock().unwrap().clone(),
             incidents: self.incidents.lock().unwrap().clone(),
             motorcycles: self.motorcycles.clone(),
+            papers: self.papers.lock().unwrap().clone(),
         })
     }
 
@@ -530,4 +533,26 @@ fn fuel_is_written_without_signal_and_sent_later() {
     s.field.sync().unwrap();
     let sent = &s.sent().fuel[0];
     assert_eq!((sent.motorcycle_id, sent.device_time, s.today().waiting), (motorcycle_id, NOW, 0));
+}
+
+#[test]
+fn a_paper_is_signed_once_without_signal() {
+    let s = setup();
+    let content = PaperContent::Return { motorcycle: "Moto, AB-12".into(), odometer: 900, note: None };
+    let paper = FieldPaper { folio: 7, at: NOW, side: Side::Gives, other_name: "Ana".into(), content };
+    *s.server.papers.lock().unwrap() = vec![paper.clone()];
+    s.field.sync().unwrap();
+    assert_eq!(s.today().papers, [paper]);
+
+    *s.server.offline.lock().unwrap() = true;
+    let sign = |x| SignPaper { paper: Paper::Return, folio: 7, drawing: Drawing(vec![vec![(0, 0), (x, 90)]]) };
+    assert_eq!(s.field.sign(sign(5), TODAY, NOW), Err("invalid_signature".into()));
+    s.field.sign(sign(400), TODAY, NOW).unwrap();
+    assert_eq!(s.field.sign(sign(400), TODAY, NOW), Err("already_signed".into()));
+    assert_eq!((s.today().papers.len(), s.today().waiting), (0, 1));
+
+    *s.server.offline.lock().unwrap() = false;
+    s.field.sync().unwrap();
+    let sent = &s.sent().signatures[0];
+    assert_eq!((sent.folio, sent.device_time, s.today().waiting), (7, NOW, 0));
 }

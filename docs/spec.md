@@ -34,7 +34,7 @@ Supervisors and admins keep it. Field staff do not record anything: whoever hand
 - A **lot** is what arrived together. It gets a code (`L-000001`) printed as a QR for its boxes, and an expiry date when the supply has one. The last day still counts. Thirty days before, it is marked as about to expire; after it, it can only leave as a loss or be corrected by a count.
 - A **movement** takes goods from one holder to another: an entry, a transfer to another center, a hand-out to a person, a return, a use, a loss, or the difference found by counting the shelf. Losses and counts need a reason. Nothing is edited or erased: undoing adds the opposite movement, once, and both stay.
 - What there is, is always the sum of the movements. Goods move one operation at a time in an organization, so nobody takes what someone else just took. An operation with several lots is saved whole or not at all, and sending it twice changes nothing.
-- Every operation has a **folio** (`F-000001`), without gaps, and a voucher that prints with room for two signatures.
+- Every operation has a **folio** (`F-000001`), without gaps, and a voucher that is signed and printed.
 - **Closing the day** says what a person used, returned and lost. What is not explained stays in their name, and the screen says since when.
 - The ledger of a center shows what was left of the supply after each movement. It filters by date, kind and supply, and downloads as CSV.
 
@@ -69,12 +69,20 @@ A code is read with a scanner that types, with the camera of the device, or by h
 ### Motorcycles
 
 - A **motorcycle** has a plate, a name, a center and, if wanted, every how many kilometers or days it needs maintenance. Retiring it needs a reason, and nobody can have it at that moment.
-- To hand it over, a supervisor picks the person and writes the odometer and its condition. That makes a **paper of responsibility** (`R-000001`) to print and sign. Each organization writes its text in Ajustes, and a paper that was already made keeps the words it had. One person has it at a time, and returning it needs an odometer that is not lower.
+- To hand it over, a supervisor picks the person and writes the odometer and its condition. That makes a **paper of responsibility** (`R-000001`) to sign and print. Each organization writes its text in Ajustes, and a paper that was already made keeps the words it had. One person has it at a time, and returning it needs an odometer that is not lower.
 - **Services** are maintenance or repairs, with their cost. Only maintenance starts the count to the next one, which comes by distance or by date, whatever happens first. It is announced 300 km or 7 days before.
 - **Fuel** is written on the phone by who signed for the motorcycle, without signal nor workday, or by a supervisor on the web. What was loaded before returning it can still arrive later.
 - Kilometers per liter are only known from one full tank to the next, adding what was loaded between them. An odometer that goes back, or a trip outside of 15 to 60 km per liter, is saved, pointed out and left out of the average.
 - The odometer of a motorcycle is the highest one written on the last day with records. Services and fuel are voided with a reason, never deleted.
 - The **month** shows liters, money and kilometers per liter of the center.
+
+### Signatures
+
+- Vouchers of the inventory and papers of motorcycles, also when the motorcycle comes back, are signed by drawing with a finger, a pen or a mouse. They can be printed at any time: with the signature, or with an empty line to sign by hand.
+- Two people sign: who made the paper, only with their own session, and who received or gave back. The second one signs on the screen of a supervisor, whose name stays next to the signature, or on their own phone, without signal nor workday. A transfer is signed by whoever is in charge at the center that receives it.
+- A paper has one signature for each side. The first one stays, and none is changed or deleted.
+- What is missing is listed in Entregas, in Motos and on the phone for a month. What was undone is not asked for. Nothing stops for a missing signature.
+- A signature is kept as lines, not as a picture. It is a drawn signature with its person, time and place where it was made, not a certified electronic signature.
 
 ### Weather
 
@@ -112,7 +120,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `audit_event`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has one ovitrap. Its code is the QR printed on it.

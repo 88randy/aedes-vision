@@ -1,8 +1,11 @@
 //! Motorcycles: who has each one, the paper they sign, services and fuel.
 
-use aedes_domain::motorcycles::{
-    Doubt, Due, DueState, Fuel, FuelLoad, FuelMonth, GiveBack, Lend, Loan, Motorcycle, MotorcycleChange,
-    MotorcyclePage, NewMotorcycle, NewService, Service, ServiceKind, average, decimal, rate,
+use aedes_domain::{
+    motorcycles::{
+        Doubt, Due, DueState, Fuel, FuelLoad, FuelMonth, GiveBack, Lend, Loan, Motorcycle, MotorcycleChange,
+        MotorcyclePage, NewMotorcycle, NewService, Service, ServiceKind, average, decimal, rate,
+    },
+    signatures::Paper,
 };
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
@@ -16,6 +19,7 @@ use crate::{
         CenterChoice, Check, Form, Panel, Remote, Sending, TextField, WithReason, count, matches, number, remote, work,
     },
     results::{Bars, short},
+    signatures::{Signers, ToSign},
 };
 
 fn whole(value: impl Into<i64>) -> String {
@@ -87,6 +91,7 @@ pub fn Motorcycles() -> impl IntoView {
                 <button class="primary" on:click=move |_| adding.set(true)>"Agregar moto"</button>
             </div>
         </header>
+        <ToSign papers=&[Paper::Loan, Paper::Return] />
         {list.show(move |list| {
             if list.is_empty() {
                 return view! { <p>"Agrega la primera moto para entregarla, llevar sus servicios y su gasolina."</p> }.into_any();
@@ -259,7 +264,7 @@ pub fn MotorcycleDetail() -> impl IntoView {
                 }
                 .into_any(),
                 Open::Lend => view! { <LendForm motorcycle people=page.people path close /> }.into_any(),
-                Open::Return => view! { <ReturnForm motorcycle path done close /> }.into_any(),
+                Open::Return => view! { <ReturnForm motorcycle path close /> }.into_any(),
                 Open::Service => view! { <ServiceForm motorcycle path done close /> }.into_any(),
                 Open::Fuel => view! { <FuelForm motorcycle path done close /> }.into_any(),
                 Open::Void(path, title) => view! {
@@ -616,13 +621,19 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
 }
 
 #[component]
-fn ReturnForm(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
+fn ReturnForm(motorcycle: Motorcycle, path: String, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
     let odometer = written(Some(motorcycle.odometer));
     let note = RwSignal::new(String::new());
+    let navigate = use_navigate();
+    let folio = motorcycle.loan_folio;
     let submit = move || {
         let body = GiveBack { odometer: required(odometer), note: note.get_untracked() };
-        send(sending, format!("{path}/return"), body, done, close);
+        let (path, navigate) = (format!("{path}/return"), navigate.clone());
+        // The person is still there, so signing comes next.
+        sending.run(async move { api::post::<()>(&path, &body).await }, move |()| {
+            navigate(&folio.map_or("/motos".to_owned(), |folio| format!("/motos/carta/{folio}")), Default::default());
+        });
     };
     view! {
         <Panel title="Recibir de vuelta" close>
@@ -840,6 +851,7 @@ pub fn LoanPaper() -> impl IntoView {
                     <h2>"Devolución"</h2>
                     <p>{format!("{} la recibió el {} con {}.", r.by, day(r.at), km(r.odometer))}</p>
                     {note}
+                    <Signers paper=Paper::Return folio=loan.folio />
                 </section>
             }
         });
@@ -864,13 +876,10 @@ pub fn LoanPaper() -> impl IntoView {
                 </dl>
                 {loan.given_note.map(|note| view! { <p class="said">{format!("Cómo se entregó: {note}")}</p> })}
                 <p class="terms">{loan.terms}</p>
+                <Signers paper=Paper::Loan folio=loan.folio />
                 {returned}
-                <footer>
-                    <span>{format!("Entregó: {}", loan.given_by)}</span>
-                    <span>{format!("Recibió: {}", loan.person_name)}</span>
-                </footer>
             </article>
-            <div class="no-print"><button class="primary" on:click=print>"Imprimir carta"</button></div>
+            <div class="no-print"><button class="secondary" on:click=print>"Imprimir carta"</button></div>
         }
     })
 }

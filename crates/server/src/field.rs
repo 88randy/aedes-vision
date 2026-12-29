@@ -20,7 +20,7 @@ use crate::{
     App,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
-    incidents, motorcycles, releases,
+    incidents, motorcycles, releases, signatures,
 };
 
 pub fn routes() -> Router<App> {
@@ -74,6 +74,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     let planned = releases::planned_for(&mut tx, device.membership).await?;
     let lots = releases::lots_for(&mut tx, device.membership).await?;
     let lent = motorcycles::lent_to(&mut tx, device.membership).await?;
+    let papers = signatures::awaited_from(&mut tx, device.membership).await?;
     let reported = incidents::reported_by(&mut tx, device.membership).await?;
     sqlx::query("update device set last_seen_at = now() where id = $1").bind(device.id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -82,6 +83,7 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
         lots,
         incidents: reported,
         motorcycles: lent,
+        papers,
         open_workday: open_workday.map(|(id, started_at)| WorkdayRecord { id, started_at, ended_at: None }),
         organization,
         person_name,
@@ -138,6 +140,16 @@ async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Bat
         let save = async |conn: &mut PgConnection| match is_saved(conn, &device, "fuel_load", id).await? {
             true => Ok(()),
             false => motorcycles::receive(conn, &device, load, offset).await,
+        };
+        if let Some(code) = attempt(&mut tx, save).await? {
+            rejected.push(Rejected { id, code: code.to_owned() });
+        }
+    }
+    for signature in batch.signatures {
+        let id = signature.id;
+        let save = async |conn: &mut PgConnection| match is_saved(conn, &device, "signature", id).await? {
+            true => Ok(()),
+            false => signatures::receive(conn, &device, signature, offset).await,
         };
         if let Some(code) = attempt(&mut tx, save).await? {
             rejected.push(Rejected { id, code: code.to_owned() });
@@ -223,6 +235,7 @@ async fn is_saved(conn: &mut PgConnection, device: &FieldDevice, table: &'static
     let sql = match table {
         "visit" => "select membership_id = $2 from visit where id = $1",
         "fuel_load" => "select membership_id = $2 from fuel_load where id = $1",
+        "signature" => "select membership_id = $2 from signature where id = $1",
         "incident" => "select reported_by = $2 from incident where id = $1",
         _ => "select membership_id = $2 from release where id = $1",
     };

@@ -8,6 +8,7 @@ use crate::{
     incidents::{IncidentRecord, OwnIncident},
     motorcycles::{FieldMotorcycle, FuelRecord},
     releases::ReleaseOutcome,
+    signatures::{FieldPaper, SignatureRecord},
     text,
 };
 
@@ -133,6 +134,9 @@ pub struct Snapshot {
     pub incidents: Vec<OwnIncident>,
     #[serde(default)]
     pub motorcycles: Vec<FieldMotorcycle>,
+    /// What this person has to sign, newest first.
+    #[serde(default)]
+    pub papers: Vec<FieldPaper>,
 }
 
 /// The name of the point is its quadrant.
@@ -260,6 +264,8 @@ pub struct Batch {
     pub incidents: Vec<IncidentRecord>,
     #[serde(default)]
     pub fuel: Vec<FuelRecord>,
+    #[serde(default)]
+    pub signatures: Vec<SignatureRecord>,
 }
 
 impl Batch {
@@ -270,6 +276,7 @@ impl Batch {
             + self.releases.len()
             + self.incidents.len()
             + self.fuel.len()
+            + self.signatures.len()
     }
 
     pub fn is_empty(&self) -> bool {

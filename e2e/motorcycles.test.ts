@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { draw, enterAsAdmin, open, shot } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -68,6 +68,14 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
     .getByRole("button", { name: "Registrar gasolina" })
     .waitFor({ timeout: 15_000 });
   await server.pause();
+  // Signed without signal, and it reaches the paper later.
+  await mobile.getByRole("button", { name: "Moto que recibiste" }).click();
+  await mobile.getByText("Recibo la moto en buen estado.").waitFor();
+  await draw(mobile);
+  await shot(mobile, "s4-phone-sign", { fullPage: true });
+  await tap("Guardar firma");
+  await mobile.getByText("Firma guardada").waitFor();
+  expect(await mobile.getByText("Por firmar").count()).toBe(0);
   for (const [liters, odometer] of [
     ["5.25", "12010"],
     ["5", "12210"],
@@ -84,6 +92,9 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await mobile.getByText("Todo está enviado").waitFor({ timeout: 15_000 });
   await shot(mobile, "m11-phone-home", { fullPage: true });
 
+  await page.reload();
+  await page.getByRole("img", { name: "Firma" }).waitFor();
+  await shot(page, "s5-paper");
   await page.getByRole("link", { name: "Motos" }).first().click();
   await page.getByText("40 km/L").waitFor();
   await page.getByRole("link", { name: "ABC-12" }).click();
@@ -100,6 +111,12 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await page.getByRole("button", { name: "Recibir de vuelta" }).click();
   await panel.getByLabel("Kilometraje").fill("15300");
   await panel.getByRole("button", { name: "Recibir de vuelta" }).click();
+  await page.getByRole("heading", { name: "Devolución" }).waitFor();
+  await page.getByText("Entregó: Leo Paz").waitFor();
+  await shot(page, "s6-returned", { fullPage: true });
+  await page.getByRole("link", { name: "Motos" }).first().click();
+  await page.getByRole("heading", { name: "Por firmar" }).waitFor();
+  await page.getByRole("link", { name: "ABC-12" }).click();
   await page.getByText("3,300 km", { exact: true }).waitFor();
   await page.getByText("Vencido").waitFor();
   await page.getByRole("link", { name: "Motos" }).last().click();

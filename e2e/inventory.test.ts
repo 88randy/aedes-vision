@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SQL } from "bun";
 import { type Browser, chromium, type Page } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { draw, enterAsAdmin, open, shot } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -141,10 +141,31 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByText("F-000004").waitFor();
   await shot(page, "i6-voucher");
   await page.emulateMedia({ media: "print" });
-  await page.getByText("Recibió").waitFor();
+  await page.getByText("Recibió: Luis Mora").waitFor();
   await shot(page, "i6-voucher-print");
   await page.emulateMedia({ media: "screen" });
   await page.getByRole("link", { name: "Entregas" }).click();
+  await page.getByRole("heading", { name: "Por firmar" }).waitFor();
+  await shot(page, "s1-to-sign");
+  await page.getByRole("link", { name: /Luis Mora/ }).click();
+  const receives = page.locator(".signers section", { hasText: "Recibió" });
+  await receives.getByRole("button", { name: "Firmar" }).click();
+  await page.getByRole("heading", { name: "Firma de Luis Mora" }).waitFor();
+  await page.getByRole("button", { name: "Guardar firma" }).click();
+  await page.getByText("Falta la firma, o es muy corta").waitFor();
+  await draw(page);
+  await shot(page, "s2-signing");
+  await page.getByRole("button", { name: "Guardar firma" }).click();
+  await receives.getByRole("img", { name: "Firma" }).waitFor();
+  await page.getByText(/en la pantalla de/).waitFor();
+  await shot(page, "s3-signed");
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "s3-signed-print");
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("link", { name: "Entregas" }).click();
+  expect(await page.getByRole("heading", { name: "Por firmar" }).count()).toBe(
+    0,
+  );
   await page.getByRole("heading", { name: "Luis Mora" }).waitFor();
   await shot(page, "i6-carried");
 
@@ -161,7 +182,9 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await day.getByLabel("¿Qué pasó con lo perdido?").fill("Se rompió");
   await shot(page, "i7-closing");
   await day.getByRole("button", { name: "Cerrar día" }).click();
-  await day.waitFor({ state: "detached" });
+  await page.getByRole("heading", { name: "Cierre del día" }).waitFor();
+  await page.getByText("Entregó: Luis Mora").waitFor();
+  await page.getByRole("link", { name: "Entregas" }).click();
   await page.getByText("3 piezas").waitFor();
 
   await page.getByRole("link", { name: "Movimientos" }).click();

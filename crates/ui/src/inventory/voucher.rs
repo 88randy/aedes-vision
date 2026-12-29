@@ -1,6 +1,6 @@
-//! One operation on paper, with room to sign.
+//! One operation on paper, with its signatures.
 
-use aedes_domain::inventory::Movement;
+use aedes_domain::{inventory::Movement, signatures::Paper};
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 
@@ -8,6 +8,7 @@ use super::{amount, folio, holder_name, kind_name};
 use crate::{
     State, dates,
     parts::{Remote, remote, work},
+    signatures::Signers,
 };
 
 #[component]
@@ -84,9 +85,9 @@ pub fn VoucherPage() -> impl IntoView {
                                 <tbody>{rows}</tbody>
                             </table>
                             {reason.map(|reason| view! { <p>{format!("Motivo: {reason}")}</p> })}
-                            <footer><span>"Entregó"</span><span>"Recibió"</span></footer>
+                            <Signers paper=Paper::Voucher folio=first.folio />
                         </article>
-                        <div class="no-print"><button class="primary" on:click=print>"Imprimir vale"</button></div>
+                        <div class="no-print"><button class="secondary" on:click=print>"Imprimir vale"</button></div>
                     },
                 )
             })}

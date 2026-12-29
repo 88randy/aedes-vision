@@ -9,6 +9,7 @@ use crate::{
     incidents::{IncidentKind, OwnIncident},
     motorcycles::{FieldMotorcycle, Fuel},
     releases::ReleaseOutcome,
+    signatures::{Drawing, FieldPaper, Paper},
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,6 +40,8 @@ pub struct Today {
     /// The ones this person signed for.
     pub motorcycles: Vec<FieldMotorcycle>,
     pub fuel: Vec<OwnFuel>,
+    /// What this person still has to sign, newest first.
+    pub papers: Vec<FieldPaper>,
     /// Records that have not reached the server.
     pub waiting: u32,
     /// Records the server did not accept.
@@ -133,4 +136,11 @@ pub struct OwnFuel {
 pub struct SaveFuel {
     pub motorcycle_id: Uuid,
     pub fuel: Fuel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignPaper {
+    pub paper: Paper,
+    pub folio: i32,
+    pub drawing: Drawing,
 }
