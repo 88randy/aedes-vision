@@ -26,6 +26,10 @@
   --on-action: #ffffff;
   --danger: #b42318;
   --shade: rgb(9 9 11 / 0.4);
+  --logo-blue: #1d4ed8;
+  --logo-blue-shade: #1337aa;
+  --logo-cyan: #0ea5e9;
+  --logo-cyan-shade: #0e84c2;
   --water: #bcd6e2;
   --park: #cfe2d3;
   --building: #dedee3;
@@ -93,6 +97,10 @@
     --danger: #ff9d92;
     --glass: rgb(35 35 39 / 0.85);
     --page-glass: rgb(9 9 11 / 0.8);
+    --logo-blue: #2563eb;
+    --logo-blue-shade: #0d2456;
+    --logo-cyan: #38bdf8;
+    --logo-cyan-shade: #0d2456;
     --water: #17303d;
     --park: #1a3024;
     --building: #2c2c32;
@@ -282,11 +290,51 @@ button {
   box-shadow: 0 12px 40px rgb(24 24 27 / 0.06);
 }
 
-.entry > .emblem {
+.product {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.product svg {
   display: block;
-  width: 52px;
-  height: 52px;
-  margin: 0 auto;
+  height: 88px;
+}
+
+.product svg + svg {
+  height: 15px;
+}
+
+.product .logo-blue {
+  fill: var(--logo-blue);
+}
+
+.product .logo-blue-shade {
+  fill: var(--logo-blue-shade);
+}
+
+.product .logo-cyan {
+  fill: var(--logo-cyan);
+}
+
+.product .logo-cyan-shade {
+  fill: var(--logo-cyan-shade);
+}
+
+.product.wide {
+  grid-auto-flow: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.product.wide svg {
+  width: 34px;
+  height: 38px;
+}
+
+.product.wide svg + svg {
+  width: 99px;
+  height: 13px;
 }
 
 .entry h1 {
@@ -3966,6 +4014,13 @@ button.sky-day:hover,
 
 .report .figure dd {
   font-weight: 400;
+}
+
+.report footer {
+  display: flex;
+  gap: 32px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .report .notice {
