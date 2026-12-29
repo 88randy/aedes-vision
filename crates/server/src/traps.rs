@@ -13,8 +13,7 @@ use aedes_domain::{
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::header,
-    response::IntoResponse,
+    response::Response,
     routing::{get, post},
 };
 use serde::Deserialize;
@@ -27,13 +26,12 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
-    results::plain,
+    sheet::{ENOUGH, hours, plain, sheet},
 };
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
 /// Enough for a screen. The file has the rest.
 const SHOWN: usize = 1_000;
-const MAX_ROWS: usize = 50_000;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -105,7 +103,9 @@ async fn list(
     member.require_center(&mut tx, center_id).await?;
     // The visit that brought an ovitrap says nothing about it yet, and the one that ends its stay does.
     let traps: Vec<ListRow> = sqlx::query_as(
-        "with stay as materialized (select * from trap_stay),
+        "with stay as materialized (
+                  select * from trap_stay
+                  where trap_code in (select trap_code from trap_change where center_id = $1)),
               latest as (select distinct on (trap_code) * from stay order by trap_code, since desc, id desc)
          select l.trap_code, p.code as point_code, p.name as point_name, l.since, l.until, l.ended_by,
                 f.visits, f.counted, f.positive, f.eggs, f.days
@@ -118,7 +118,7 @@ async fn list(
              join visit v on v.point_id = s.point_id and v.voided_at is null and v.happened_at > s.since
               and v.happened_at <= coalesce(s.until, 'infinity')
              left join egg_count c on c.visit_id = v.id and c.voided_at is null
-             left join (select * from paddle_stay offset 0) d on d.ended_visit_id = v.id and c.id is not null
+             left join paddle_found d on d.visit_id = v.id and c.id is not null
              where s.trap_code = l.trap_code
          ) f
          where l.center_id = $1 order by p.code, l.trap_code",
@@ -130,9 +130,8 @@ async fn list(
         "select p.id, p.code, p.name,
                 (select (max(v.happened_at) at time zone o.time_zone)::date from visit v
                  where v.point_id = p.id and v.voided_at is null)
-         from sampling_point p join center_calendar o on o.center_id = p.center_id
-         where p.center_id = $1 and p.is_active
-           and not exists (select 1 from trap_stay s where s.point_id = p.id and s.until is null)
+         from sampling_point p join center_calendar o on o.center_id = p.center_id join point_now n on n.point_id = p.id
+         where p.center_id = $1 and p.is_active and n.trap_code is null
          order by p.code",
     )
     .bind(center_id)
@@ -177,11 +176,10 @@ async fn note(State(app): State<App>, member: Member, Json(note): Json<TrapNote>
             .await?;
     let center = center.ok_or(ApiError::NotFound)?;
     member.require_center(&mut tx, center).await?;
-    let there: Option<String> =
-        sqlx::query_scalar("select trap_code from trap_stay where point_id = $1 and until is null")
-            .bind(point)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let there: Option<String> = sqlx::query_scalar("select trap_code from point_now where point_id = $1")
+        .bind(point)
+        .fetch_one(&mut *tx)
+        .await?;
     match &trap {
         None if there.is_none() => return Err(ApiError::Conflict("no_trap")),
         Some(_) if trap == there => return Ok(Json(())),
@@ -308,28 +306,29 @@ async fn paddles(State(app): State<App>, member: Member, Query(period): Query<Pe
 }
 
 /// A file for people, so its words are in the language on screen.
-async fn export(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+async fn export(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Response> {
     let say = |es, en| period.language.pick(es, en);
-    let rows = read(&app, &member, &period, MAX_ROWS).await?;
+    let rows = read(&app, &member, &period, ENOUGH).await?;
     let now = OffsetDateTime::now_utc();
-    let failed = |_| ApiError::Internal("csv");
-    let mut file = csv::Writer::from_writer("\u{feff}".as_bytes().to_vec());
+    let mut tx = member.begin(&app).await?;
+    let placed = hours(&mut tx, period.center_id, rows.iter().map(|r| Some(r.since)).collect()).await?;
+    let ended = hours(&mut tx, period.center_id, rows.iter().map(|r| r.until).collect()).await?;
+    db::audit(&mut tx, Some(member.organization), member.user, "paddles_exported").await?;
+    tx.commit().await?;
     let header = [
         say("Papeleta", "Paddle"),
         say("Punto", "Point"),
         say("Nombre", "Name"),
         say("Ovitrampa", "Ovitrap"),
-        say("Puesta (UTC)", "Placed (UTC)"),
+        say("Puesta", "Placed"),
         say("Puesta por", "Placed by"),
-        say("Terminó (UTC)", "Ended (UTC)"),
+        say("Terminó", "Ended"),
         say("Cómo terminó", "How it ended"),
         say("Días", "Days"),
         say("Bolsa", "Bag"),
         say("Huevos", "Eggs"),
     ];
-    file.write_record(header).map_err(failed)?;
-    let time = |at: OffsetDateTime| format!("{} {:02}:{:02}", at.date(), at.hour(), at.minute());
-    for row in rows {
+    let rows = rows.into_iter().zip(placed.into_iter().zip(ended)).map(|(row, (since, until))| {
         let ended = match row.ended_by {
             None => say("En el punto", "At the point"),
             Some(End::Collected) => say("Recolectada", "Collected"),
@@ -339,35 +338,21 @@ async fn export(State(app): State<App>, member: Member, Query(period): Query<Per
             Some(End::Replaced | End::Moved) => say("Ovitrampa cambiada", "Ovitrap changed"),
         };
         let days = row.days(now).to_string();
-        file.write_record([
+        vec![
             row.code.map(plain).unwrap_or_default(),
             plain(row.point_code),
             plain(row.point_name),
             row.trap_code.map(plain).unwrap_or_default(),
-            time(row.since),
+            since,
             plain(row.person_name),
-            row.until.map(time).unwrap_or_default(),
+            until,
             ended.to_owned(),
             days,
             row.bag_code.map(plain).unwrap_or_default(),
             row.eggs.map(|n| n.to_string()).unwrap_or_default(),
-        ])
-        .map_err(failed)?;
-    }
-    let file = file.into_inner().map_err(|_| ApiError::Internal("csv"))?;
-    let mut tx = member.begin(&app).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "paddles_exported").await?;
-    tx.commit().await?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                say("attachment; filename=\"papeletas.csv\"", "attachment; filename=\"paddles.csv\""),
-            ),
-        ],
-        file,
-    ))
+        ]
+    });
+    sheet(say("papeletas", "paddles"), &header, rows)
 }
 
 /// The card of a point or of an ovitrap. Nothing for any other code.
@@ -408,7 +393,7 @@ async fn trace(State(app): State<App>, member: Member, Path(code): Path<String>)
                 (avg(extract(epoch from d.until - d.since)) / 86400)::float8 as days
          from visit v
          left join egg_count c on c.visit_id = v.id and c.voided_at is null
-         left join (select * from paddle_stay offset 0) d on d.ended_visit_id = v.id and c.id is not null
+         left join paddle_found d on d.visit_id = v.id and c.id is not null
          where v.id = any($1)",
     )
     .bind(&visits)

@@ -232,6 +232,9 @@ pub struct ClosingLine {
     pub returned: i32,
     pub used: i32,
     pub lost: i32,
+    /// What the visits said when the page was open. If it is another number now, nothing is closed.
+    #[serde(default)]
+    pub reported: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

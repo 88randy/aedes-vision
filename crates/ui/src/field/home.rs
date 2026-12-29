@@ -339,6 +339,11 @@ fn Streets(marks: Vec<Mark>, pick: Callback<String>) -> impl IntoView {
     }
 }
 
+/// A release point has no name of its own, so its quadrant says where it is.
+pub fn place_name(stop: &ReleaseStop) -> String {
+    stop.quadrant.as_ref().map_or_else(|| stop.point.name.clone(), |code| t!("Cuadrante {}", code))
+}
+
 pub fn outcome_name(done: &Done) -> &'static str {
     match done.outcome {
         Some(Outcome::Collected { has_eggs: true, .. }) => t!("Con huevos"),
@@ -356,7 +361,11 @@ pub fn outcome_name(done: &Done) -> &'static str {
 fn Row(task: Task, lots: StoredValue<Vec<FieldLot>>) -> impl IntoView {
     let shared = shared();
     let point = task.point();
-    let (name, code) = (point.name.clone(), point.code.clone());
+    let code = point.code.clone();
+    let name = match &task {
+        Task::Visit(stop) => stop.point.name.clone(),
+        Task::Release(stop) => place_name(stop),
+    };
     let late = |day| view! { <span class="badge">{t!("Pendiente desde {}", dates::day(day))}</span> }.into_any();
     let wrong = |code: &str| view! { <span class="problem">{explain(code)}</span> }.into_any();
     let told = match &task {

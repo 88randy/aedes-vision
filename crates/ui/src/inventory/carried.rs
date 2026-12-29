@@ -90,6 +90,8 @@ pub fn Carried() -> impl IntoView {
 struct Answers {
     lot: Uuid,
     had: i64,
+    /// What the visits said when this opened.
+    reported: i64,
     returned: RwSignal<String>,
     used: RwSignal<String>,
     lost: RwSignal<String>,
@@ -121,7 +123,14 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
             // The phone already said it, at each visit.
             let used = if reported > 0 { reported.to_string() } else { String::new() };
             (
-                Answers { lot: lot.id, had: quantity, returned: empty(), used: RwSignal::new(used), lost: empty() },
+                Answers {
+                    lot: lot.id,
+                    had: quantity,
+                    reported,
+                    returned: empty(),
+                    used: RwSignal::new(used),
+                    lost: empty(),
+                },
                 lot,
                 reported,
             )
@@ -138,6 +147,7 @@ fn CloseDay(carrier: Carrier, close: Callback<()>) -> impl IntoView {
                 returned: read_number(a.returned),
                 used: read_number(a.used),
                 lost: read_number(a.lost),
+                reported: Some(a.reported),
             })
             .collect();
         let body = Closing {

@@ -213,7 +213,11 @@ pub async fn awaited_from(conn: &mut PgConnection, person: Uuid) -> Result<Vec<F
     let rows: Vec<(String, i32, OffsetDateTime, String, String)> = sqlx::query_as(
         "select p.kind::text, p.folio, p.at, p.awaited_side::text, maker.name
          from unsigned_paper p join person maker on maker.id = p.made_by
-         where p.awaited_id = $1 order by p.at desc, p.folio desc limit $2",
+         where p.awaited_id = $1
+           and (p.kind <> 'voucher' or p.folio = any(array(
+                select folio from stock_movement
+                where $1 in (to_person_id, from_person_id) and happened_at > now() - interval '31 days')))
+         order by p.at desc, p.folio desc limit $2",
     )
     .bind(person)
     .bind(MAX_FIELD_PAPERS)

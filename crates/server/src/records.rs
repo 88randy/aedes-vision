@@ -75,11 +75,10 @@ async fn read(conn: &mut PgConnection, organization: Uuid, id: Uuid, limit: Opti
 
     let (visits, releases, counts, planned, days_worked): (i64, i64, i64, i64, i64) = sqlx::query_as(
         "with since as (select now() - make_interval(days => $3) as at),
-              zone as (select time_zone from organization where organization_id = app_organization_id()),
-              visits as (select happened_at from visit, since
+              visits as (select happened_at, center_id from visit, since
                          where membership_id = $1 and happened_at > since.at and voided_at is null
                            and ($2::uuid[] is null or center_id = any($2))),
-              releases as (select happened_at, skipped from release, since
+              releases as (select happened_at, center_id, skipped from release, since
                            where membership_id = $1 and happened_at > since.at and voided_at is null
                              and ($2::uuid[] is null or center_id = any($2)))
          select (select count(*) from visits),
@@ -91,8 +90,10 @@ async fn read(conn: &mut PgConnection, organization: Uuid, id: Uuid, limit: Opti
                  where a.membership_id = $1 and a.due_on >= app_today(a.center_id) and a.cancelled_at is null
                    and ($2::uuid[] is null or a.center_id = any($2))
                    and not exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)),
-                (select count(distinct (happened_at at time zone zone.time_zone)::date)
-                 from (select happened_at from visits union all select happened_at from releases) worked, zone)",
+                (select count(distinct (happened_at at time zone c.time_zone)::date)
+                 from (select happened_at, center_id from visits union all
+                       select happened_at, center_id from releases) worked
+                      join center_calendar c on c.center_id = worked.center_id)",
     )
     .bind(id)
     .bind(&limit)

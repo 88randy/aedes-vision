@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
+    board::{Lost, free_plans},
     db,
     error::{ApiError, Result, taken},
 };
@@ -305,14 +306,8 @@ pub async fn set_active(
         "update release_point set is_active = $2 where id = $1"
     };
     sqlx::query(statement).bind(id).bind(is_active).execute(&mut *conn).await?;
-    if kind == Kind::Sampling && !is_active {
-        sqlx::query(
-            "update assignment set cancelled_at = now()
-             where point_id = $1 and cancelled_at is null and due_on >= app_today(center_id)",
-        )
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
+    if !is_active {
+        free_plans(conn, Lost::Point(id)).await?;
     }
     let event = if is_active { SpotEvent::Restored } else { SpotEvent::Retired };
     record(conn, member, kind, &[id], event, reason).await

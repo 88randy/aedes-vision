@@ -258,3 +258,42 @@ async fn what_a_visit_used_is_explained_when_the_day_closes(pool: PgPool) {
         .read::<Value>();
     assert_eq!((left(&mut s).await, reported(&mut s).await), (7, (10, 3)));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_closing_explains_only_what_was_on_screen(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    let supply = json!({ "name": "Papeletas", "unit": "piece", "min_stock": null, "expires": false });
+    let supply = s.boss.post("/api/inventory/supplies", supply).await.read::<Supply>().id;
+    let entry = json!({ "id": Uuid::now_v7(), "center_id": s.center, "supply_id": supply, "quantity": 50,
+        "maker_code": null, "expires_on": null });
+    let lot = s.boss.post("/api/inventory/entries", entry).await.read::<Lot>().id;
+    let hand = json!({ "id": Uuid::now_v7(), "center_id": s.center,
+        "action": { "kind": "hand_out", "person_id": s.person }, "items": [{ "lot_id": lot, "quantity": 10 }] });
+    s.boss.post("/api/inventory/operations", hand).await.read::<Saved>();
+    let mut visit = installed("T-1", None);
+    visit["supplies"] = json!([{ "lot_id": lot, "quantity": 2 }]);
+    s.visit(0, 2, visit).await;
+    let reported = async |s: &mut Setup| {
+        let path = format!("/api/inventory/carried?center_id={}", s.center);
+        s.boss.get(&path).await.read::<Vec<Carrier>>().remove(0).lots[0].reported
+    };
+    let close = |shown: i64| {
+        json!({ "id": Uuid::now_v7(), "center_id": s.center, "person_id": s.person, "reason": "Se mojaron",
+            "lines": [{ "lot_id": lot, "returned": 0, "used": 0, "lost": 2, "reported": shown }] })
+    };
+    let (stale, close) = (close(0), close(2));
+    // The visit arrived after the page was open.
+    s.boss.post("/api/inventory/closings", stale).await.fails(StatusCode::CONFLICT, "changed_meanwhile");
+    assert_eq!(reported(&mut s).await, 2);
+    let folio = s.boss.post("/api/inventory/closings", close).await.read::<Saved>().folio.unwrap();
+    assert_eq!(reported(&mut s).await, 0);
+    // The loss was the explanation, so undoing it asks again.
+    let lost: Uuid = sqlx::query_scalar("select id from stock_movement where folio = $1")
+        .bind(folio)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let undo = format!("/api/inventory/movements/{lost}/reverse");
+    s.boss.post(&undo, json!({ "reason": "Me equivoqué" })).await.read::<Value>();
+    assert_eq!(reported(&mut s).await, 2);
+}

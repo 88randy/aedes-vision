@@ -18,7 +18,7 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
-    App,
+    App, db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
     incidents, motorcycles,
@@ -46,11 +46,10 @@ async fn snapshot(State(app): State<App>, device: FieldDevice) -> Result<Json<Sn
     .await?;
     let region = RegionRow::of_organization(&mut tx).await?;
     let points: Vec<PointRow> = sqlx::query_as(
-        "select p.id, p.code, p.name, p.latitude, p.longitude, t.trap_code, d.paddle_code, d.since as paddle_since
+        "select p.id, p.code, p.name, p.latitude, p.longitude, n.trap_code, n.paddle_code, n.paddle_since
          from sampling_point p join membership_center mc on mc.center_id = p.center_id and mc.membership_id = $1
               join center c on c.id = p.center_id
-              left join (select * from trap_stay where until is null) t on t.point_id = p.id
-              left join (select * from paddle_stay where until is null) d on d.point_id = p.id
+              join point_now n on n.point_id = p.id
          where p.is_active and c.is_active order by p.code",
     )
     .bind(device.membership)
@@ -153,6 +152,7 @@ async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Bat
     let offset = (batch.sent_at - OffsetDateTime::now_utc()).whole_seconds();
     let offset = i32::try_from(offset).unwrap_or(if offset > 0 { i32::MAX } else { i32::MIN });
     let mut tx = device.begin(&app).await?;
+    db::lock_records(&mut tx, device.membership).await?;
     let mut rejected = Vec::new();
     for workday in &batch.workdays {
         if let Some(code) = attempt(&mut tx, async |conn| save_workday(conn, &device, workday).await).await? {

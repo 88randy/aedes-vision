@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
+    board::{Lost, free_plans},
     db,
     error::{ApiError, Result, taken},
     organizations::known_zone,
@@ -133,14 +134,7 @@ async fn change(
     save_place(&mut tx, id, change.place).await?;
     if !change.is_active {
         // Nobody could see or cancel them once the center is closed.
-        for statement in [
-            "update assignment set cancelled_at = now()
-             where center_id = $1 and cancelled_at is null and due_on >= app_today($1)",
-            "update release_plan set cancelled_at = now()
-             where center_id = $1 and cancelled_at is null and due_on >= app_today($1)",
-        ] {
-            sqlx::query(statement).bind(id).execute(&mut *tx).await?;
-        }
+        free_plans(&mut tx, Lost::Center(id)).await?;
     }
     db::audit(&mut tx, Some(member.organization), member.user, "center_changed").await?;
     tx.commit().await?;

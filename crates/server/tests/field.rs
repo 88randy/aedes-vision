@@ -9,7 +9,7 @@ use aedes_domain::{
     points::AssignmentsSaved,
 };
 use axum::http::StatusCode;
-use common::{Client, admin, connect, field_person};
+use common::{Client, admin, blocked, connect, field_person};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -261,4 +261,27 @@ async fn labels_are_never_repeated(pool: PgPool) {
         .post("/api/labels", json!({ "count": 501 }))
         .await
         .fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_count");
+}
+
+/// A phone that lost the answer sends again while the first request is still being saved.
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_equal_requests_at_once_save_once(pool: PgPool) {
+    let mut s = setup(&pool, "norte", "visits").await;
+    let day = Uuid::now_v7();
+    assert!(s.sync(batch(vec![workday(day)], vec![], vec![])).await.is_empty());
+    let body = batch(vec![], vec![s.visit(day, "B-1")], vec![]);
+    let mut twin = Client::new(&pool).await;
+    twin.bearer.clone_from(&s.phone.bearer);
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query("select 1 from device where id = $1 for update").bind(s.device).execute(&mut *gate).await.unwrap();
+    let release = async {
+        blocked(&pool, 2).await;
+        gate.commit().await.unwrap();
+    };
+    let (one, two, ()) =
+        tokio::join!(s.phone.post("/api/field/sync", body.clone()), twin.post("/api/field/sync", body), release);
+    for reply in [one, two] {
+        assert_eq!(reply.read::<BatchReport>().rejected.len(), 0);
+    }
+    assert_eq!(total(&pool, "visit").await, 1);
 }

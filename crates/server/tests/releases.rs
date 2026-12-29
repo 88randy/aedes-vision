@@ -223,3 +223,28 @@ async fn closing_a_center_cancels_its_releases(pool: PgPool) {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn retiring_a_point_frees_its_releases(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    let lot = s.lot(1000).await;
+    s.boss.post("/api/release-plans", s.plan(2)).await.read::<AssignmentsSaved>();
+    let snapshot: Snapshot = s.phone.get("/api/field/snapshot").await.read();
+    assert_eq!(snapshot.releases[0].quadrant.as_deref(), Some("C-1"));
+    let done = snapshot.releases.iter().find(|r| r.point.id == s.points[0]).unwrap().id;
+    assert!(s.send(json!([]), json!([s.released(0, Some(done), lot.id, 200)])).await.is_empty());
+    s.boss
+        .post(&format!("/api/release-plans/{done}/cancel"), json!({}))
+        .await
+        .fails(StatusCode::CONFLICT, "plan_changed");
+
+    let retire = json!({ "is_active": false, "reason": "Obra en la calle" });
+    s.boss.put(&format!("/api/spots/{}/state", s.points[0]), retire).await.read::<()>();
+    let left: Vec<Uuid> =
+        sqlx::query_scalar("select id from release_plan where point_id = $1 and cancelled_at is null")
+            .bind(s.points[0])
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(left, [done]);
+}

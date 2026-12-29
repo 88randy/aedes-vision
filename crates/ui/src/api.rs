@@ -89,6 +89,7 @@ pub fn explain(code: &str) -> &'static str {
             )
         }
         "invalid_reason" => t!("Explica el motivo en pocas palabras."),
+        "file_too_long" => t!("Son demasiados renglones para un archivo. Elige menos días."),
         "too_many_marks" => t!("Son demasiadas marcas en una foto."),
         "invalid_count" => t!("Escribe una cantidad de 1 a 500."),
         "invalid_date" => t!("Elige una fecha de hoy en adelante, dentro de un año."),

@@ -180,3 +180,27 @@ async fn a_service_that_refuses_says_why(pool: PgPool) {
     let error = update(&as_server(&pool).await, &service).await.unwrap_err();
     assert_eq!(error, "429 Too Many Requests: Try again tomorrow");
 }
+
+/// Results and releases of the same week go together, whatever day it starts.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_week_that_starts_on_monday_keeps_its_wolbachia(pool: PgPool) {
+    let (mut boss, organization) = admin(&pool, "norte", "jefa@norte.test").await;
+    let center = boss.post("/api/centers", json!({ "code": "N1", "name": "N" })).await.read::<Center>().id;
+    sqlx::query("update organization set week_start = 1").execute(&pool).await.unwrap();
+    let (area, sample) = (Uuid::now_v7(), Uuid::now_v7());
+    let sunday = WeekStart::Sunday.of(today()) - Duration::weeks(1);
+    for statement in [
+        "insert into area (id, organization_id, center_id, kind, code) select $1, $2, $3, 'quadrant', 'Q-1' where $4::date is not null and $5::uuid is not null",
+        "insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by)
+         select $5, $2, $3, $1, 'W-000001', 'adult', $4, 10, id from membership where organization_id = $2 limit 1",
+        "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by)
+         select $5, 1, $2, 8, 2, 0, $4, id from membership
+         where organization_id = $2 and $1::uuid is not null and $3::uuid is not null limit 1",
+    ] {
+        let query = sqlx::query(statement).bind(area).bind(organization).bind(center).bind(sunday).bind(sample);
+        query.execute(&pool).await.unwrap();
+    }
+    let report: WeatherReport = boss.get(&format!("/api/weather?center_id={center}&on={sunday}")).await.read();
+    let week = report.weeks.last().unwrap();
+    assert_eq!((week.start, week.tested.positive, week.tested.negative), (sunday - Duration::days(6), 8, 2));
+}

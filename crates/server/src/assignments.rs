@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    board::begin_change,
+    board::{begin_change, take_out},
     db,
     error::{ApiError, Result},
 };
@@ -206,20 +206,7 @@ pub(crate) async fn can_plan(
 async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<()>> {
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
-    let center: Uuid =
-        sqlx::query_scalar("select center_id from assignment where id = $1 and cancelled_at is null for update")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(ApiError::NotFound)?;
-    member.require_center(&mut tx, center).await?;
-    let change = Uuid::now_v7();
-    begin_change(&mut tx, &member, change, center, ChangeKind::Removed).await?;
-    sqlx::query("update assignment set cancelled_at = now(), cancelled_by = $2 where id = $1")
-        .bind(id)
-        .bind(change)
-        .execute(&mut *tx)
-        .await?;
+    take_out(&mut tx, &member, false, id).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "visit_cancelled").await?;
     tx.commit().await?;
     Ok(Json(()))
