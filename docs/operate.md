@@ -77,17 +77,13 @@ New phones install the last version sent to everyone, from Organización, Teléf
 
 ## Street map
 
-Optional. Without it, maps show the points and no streets. Extract the working area from a [Protomaps daily build](https://maps.protomaps.com/builds/), using the west, south, east and north limits:
-
-Only the builds of the last days are kept, so write the date of yesterday:
+Optional. Without it, maps show the points and no streets. This downloads the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city):
 
 ```sh
-docker run --rm -v "$PWD/files:/files" protomaps/go-pmtiles extract \
-  https://build.protomaps.com/YYYYMMDD.pmtiles /files/new.pmtiles --bbox=-99.40,19.15,-98.90,19.60 --maxzoom=15
-mv files/new.pmtiles files/map.pmtiles
+docker compose run --rm map
 ```
 
-The file is the same for every organization. With several countries, draw their areas in one GeoJSON file, as a MultiPolygon, and use `--region=/files/areas.geojson` in place of `--bbox`.
+Run it again after adding a center in another city, and a few times a year for the new streets. It looks around the points of each center and the place where its map opens. Until then a new center has a map with countries and cities, enough to find its place. The file is the same for every organization, and each phone keeps a copy.
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 

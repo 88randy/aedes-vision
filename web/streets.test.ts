@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { WholeSource } from "./streets";
+import { orNotFound, WholeSource } from "./streets";
 
 const fetched = spyOn(globalThis, "fetch");
 afterEach(() => fetched.mockReset());
@@ -31,4 +31,12 @@ test("a file smaller than its first part is fine", async () => {
   answers(60);
   expect((await source.getBytes(0, 100)).data.byteLength).toBe(60);
   expect(fetched).toHaveBeenCalledTimes(1);
+});
+
+test("a place without streets is not found, so the map shows it from farther away", async () => {
+  const asked = [{ url: "" }, new AbortController()] as const;
+  const load = (size: number) =>
+    orNotFound(async () => ({ data: new Uint8Array(size) }))(...asked);
+  expect(load(0)).rejects.toMatchObject({ status: 404 });
+  expect((await load(3)).data).toHaveLength(3);
 });

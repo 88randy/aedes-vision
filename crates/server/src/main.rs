@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, demo, photos::Photos, router, weather, web};
+use aedes_server::{App, admin, cleaning, db, demo, map_areas, photos::Photos, router, weather, web};
 use sqlx::{
     ConnectOptions,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -23,6 +23,7 @@ const USAGE: &str = "usage:
   aedes-server create-admin <organization> <email> <name>     (to try it out; password on standard input)
   aedes-server create-demo <admin email>                      (invented data to try it out; needs PHOTOS_URL and a
                                                                password for its people on standard input)
+  aedes-server map-areas <file>                               (where the map needs streets, as GeoJSON)
   aedes-server reset-password <email>                         (password on standard input)";
 
 #[tokio::main]
@@ -39,6 +40,10 @@ async fn main() -> Outcome {
         ["create-demo", email] => {
             let photos = Photos::from_url(&required("PHOTOS_URL")?)?;
             Ok(demo::create(&owner().await?, &photos, email, &password()?).await?)
+        }
+        ["map-areas", file] => {
+            let areas = map_areas::read(&owner().await?).await?;
+            Ok(tokio::fs::write(file, areas.to_string()).await?)
         }
         ["reset-password", email] => {
             admin::reset_password(&owner().await?, email, &password()?).await?;

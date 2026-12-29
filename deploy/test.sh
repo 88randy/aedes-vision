@@ -3,7 +3,7 @@
 # Needs Docker and the ports 80, 443 and 5000. Usage: docker build -t aedes-vision . && deploy/test.sh
 set -euo pipefail
 work=$(mktemp -d)
-cp -r "$(dirname "$0")"/{compose.yml,caddy,deploy.sh} "$work"
+cp -r "$(dirname "$0")"/{compose.yml,map.yml,caddy,deploy.sh} "$work"
 cd "$work"
 mkdir files
 finish() {

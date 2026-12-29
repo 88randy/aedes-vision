@@ -25,6 +25,15 @@ services:
     read_only: true
     cap_drop: [ALL]
 
+  map-areas:
+    extends: { file: map.yml, service: map-areas }
+    image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
+    env_file: [{ path: owner.env, format: raw }]
+
+  map:
+    extends: { file: map.yml, service: map }
+    depends_on: { map-areas: { condition: service_completed_successfully } }
+
   # Our own copy of Open-Meteo: free for any use, and it reads the public weather files. Only the server sees it.
   weather:
     image: ghcr.io/open-meteo/open-meteo:1.10.1@sha256:580d1da37525a0878fc9a9e6188c75a96523f109d1834886ff7d94e6f56b5d54

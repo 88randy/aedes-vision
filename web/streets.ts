@@ -36,6 +36,19 @@ export class WholeSource extends FetchSource {
 
 let protocol: Protocol | undefined;
 
+/**
+ * The file has streets only around the centers. Said this way, a sparse source draws the world
+ * from farther away in the rest.
+ */
+export function orNotFound(load: AddProtocolAction): AddProtocolAction {
+  return async (...asked) => {
+    const answer = await load(...asked);
+    if (answer.data instanceof Uint8Array && !answer.data.byteLength)
+      throw Object.assign(new Error("No streets here"), { status: 404 });
+    return answer;
+  };
+}
+
 /** Where the streets are, or nothing when there is no file. */
 export async function streets(
   addProtocol: (name: string, load: AddProtocolAction) => void,
@@ -49,7 +62,7 @@ export async function streets(
     const { minZoom, maxZoom } = await file.getHeader();
     if (!protocol) {
       protocol = new Protocol();
-      addProtocol("pmtiles", protocol.tile);
+      addProtocol("pmtiles", orNotFound(protocol.tile));
     }
     protocol.add(file);
     return {
@@ -57,6 +70,7 @@ export async function streets(
       tiles: [`pmtiles://${file.source.getKey()}/{z}/{x}/{y}`],
       minzoom: minZoom,
       maxzoom: maxZoom,
+      sparse: true,
       attribution: "© OpenStreetMap",
     };
   } catch {
@@ -98,6 +112,15 @@ export function layers(color: Colors): LayerSpecification[] {
     "text-halo-width": 1.5,
   };
   return [
+    {
+      id: "borders",
+      source,
+      type: "line",
+      "source-layer": "boundaries",
+      filter: ["==", ["get", "kind"], "country"],
+      maxzoom: 10,
+      paint: { "line-color": color.text, "line-opacity": 0.5 },
+    },
     {
       id: "parks",
       source,

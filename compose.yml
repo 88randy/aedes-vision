@@ -44,28 +44,20 @@ services:
     volumes: ["photos:/photos", "./files:/files:ro"]
     depends_on: { owner: { condition: service_completed_successfully } }
 
-  # Downloads the streets of Mexico City, or of BBOX (west,south,east,north): docker compose run --rm map
-  map:
-    profiles: [map]
-    build:
-      context: .
-      dockerfile_inline: |
-        FROM protomaps/go-pmtiles:v1.31.2 AS tool
-        FROM alpine:3.23
-        COPY --from=tool /go-pmtiles /usr/local/bin/go-pmtiles
-    environment: { BBOX: "${BBOX:--99.40,19.15,-98.90,19.60}" }
+  # The world, and the streets around each center: docker compose run --rm map
+  map-areas:
+    extends: { file: deploy/map.yml, service: map-areas }
+    image: aedes-vision
+    platform: linux/amd64
+    environment:
+      { OWNER_DATABASE_URL: "postgres://postgres:local@postgres/aedes" }
     volumes: ["./files:/files"]
-    # Only the last days are published, and the one of today can be missing.
-    command:
-      - sh
-      - -c
-      - |
-        for ago in 1 2 3; do
-          day=$$(date -u -d "@$$(($$(date +%s) - ago * 86400))" +%Y%m%d)
-          go-pmtiles extract "https://build.protomaps.com/$$day.pmtiles" /files/new.pmtiles --bbox="$$BBOX" --maxzoom=15 &&
-            mv -f /files/new.pmtiles /files/map.pmtiles && exit 0
-        done
-        exit 1
+    depends_on: { owner: { condition: service_completed_successfully } }
+
+  map:
+    extends: { file: deploy/map.yml, service: map }
+    volumes: ["./files:/files"]
+    depends_on: { map-areas: { condition: service_completed_successfully } }
 
 configs:
   roles:
