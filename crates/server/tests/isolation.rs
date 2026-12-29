@@ -161,6 +161,10 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
         "insert into visit_supply (visit_id, lot_id, organization_id, quantity) values ($1, $1, $1, 1) returning $2, $3",
         "insert into trap_note (id, organization_id, center_id, point_id, trap_code, created_by)
          select $1, $1, center_id, id, 'T-1', $2 from sampling_point where organization_id = $1 returning $3",
+        "insert into plan_change (id, organization_id, center_id, kind, made_by)
+         select $1, $1, id, 'moved', $2 from center where organization_id = $1 returning $3",
+        "insert into absence (id, organization_id, membership_id, kind, from_on, to_on, created_by)
+         values ($1, $1, $2, 'rest', now(), now(), $2) returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)

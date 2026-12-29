@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    board::ChangeKind,
     points::{Assignment, AssignmentsSaved, FieldPerson, MAX_IMPORT_ROWS, MAX_WEEKS, NewAssignments},
 };
 use axum::{
@@ -17,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
+    board::begin_change,
     db,
     error::{ApiError, Result},
 };
@@ -110,7 +112,7 @@ async fn create(
     point_ids.dedup();
 
     let mut tx = member.begin(&app).await?;
-    can_plan(&mut tx, &member, new.center_id, new.person_id, new.due_on).await?;
+    can_plan(&mut tx, &member, new.center_id, new.person_id, new.due_on, new.weeks).await?;
     let known: Vec<Uuid> = sqlx::query_scalar(
         "select id from sampling_point where id = any($1) and center_id = $2 and is_active order by id for share",
     )
@@ -125,9 +127,11 @@ async fn create(
     let visits: Vec<(Uuid, Date)> = (0..i64::from(new.weeks))
         .flat_map(|week| point_ids.iter().map(move |point| (*point, new.due_on + Duration::weeks(week))))
         .collect();
+    let change = Uuid::now_v7();
+    begin_change(&mut tx, &member, change, new.center_id, ChangeKind::Assigned).await?;
     let created = sqlx::query(
-        "insert into assignment (id, organization_id, center_id, point_id, membership_id, due_on, created_by)
-         select id, $1, $2, point_id, $3, due_on, $4
+        "insert into assignment (id, organization_id, center_id, point_id, membership_id, due_on, created_by, change_id)
+         select id, $1, $2, point_id, $3, due_on, $4, $8
          from unnest($5::uuid[], $6::uuid[], $7::date[]) as t (id, point_id, due_on)
          on conflict (point_id, due_on) where cancelled_at is null do nothing",
     )
@@ -138,6 +142,7 @@ async fn create(
     .bind(visits.iter().map(|_| Uuid::now_v7()).collect::<Vec<_>>())
     .bind(visits.iter().map(|v| v.0).collect::<Vec<_>>())
     .bind(visits.iter().map(|v| v.1).collect::<Vec<_>>())
+    .bind(change)
     .execute(&mut *tx)
     .await?;
     let created = usize::try_from(created.rows_affected()).unwrap_or(usize::MAX);
@@ -146,13 +151,14 @@ async fn create(
     Ok(Json(AssignmentsSaved { created, skipped: visits.len().saturating_sub(created) }))
 }
 
-/// Whether this person can be sent to this center on that day. Stays true until the end of the transaction.
+/// Whether this person can be sent to this center on that day of these weeks. Stays true until the end of the transaction.
 pub(crate) async fn can_plan(
     conn: &mut PgConnection,
     member: &Member,
     center: Uuid,
     person: Uuid,
     due_on: Date,
+    weeks: u8,
 ) -> Result<()> {
     member.require_center(&mut *conn, center).await?;
     let today: Date = sqlx::query_scalar("select app_today()").fetch_one(&mut *conn).await?;
@@ -181,6 +187,19 @@ pub(crate) async fn can_plan(
     if !assignable {
         return Err(ApiError::Invalid("unknown_person"));
     }
+    let away: bool = sqlx::query_scalar(
+        "select exists (select 1 from absence a cross join generate_series(0, $3::int - 1) n
+                        where a.membership_id = $1 and a.cancelled_at is null
+                          and $2::date + 7 * n between a.from_on and a.to_on)",
+    )
+    .bind(person)
+    .bind(due_on)
+    .bind(i32::from(weeks))
+    .fetch_one(&mut *conn)
+    .await?;
+    if away {
+        return Err(ApiError::Invalid("person_away"));
+    }
     Ok(())
 }
 
@@ -194,7 +213,13 @@ async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
             .await?
             .ok_or(ApiError::NotFound)?;
     member.require_center(&mut tx, center).await?;
-    sqlx::query("update assignment set cancelled_at = now() where id = $1").bind(id).execute(&mut *tx).await?;
+    let change = Uuid::now_v7();
+    begin_change(&mut tx, &member, change, center, ChangeKind::Removed).await?;
+    sqlx::query("update assignment set cancelled_at = now(), cancelled_by = $2 where id = $1")
+        .bind(id)
+        .bind(change)
+        .execute(&mut *tx)
+        .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "visit_cancelled").await?;
     tx.commit().await?;
     Ok(Json(()))

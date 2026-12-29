@@ -65,13 +65,19 @@ pub fn explain(code: &str) -> &'static str {
         "already_corrected" => "Alguien más ya corrigió este conteo. Abre la bolsa otra vez.",
         "already_resolved" => "Alguien más ya lo revisó. Actualiza la página.",
         "invalid_settings" => {
-            "Revisa los ajustes. Alguna cantidad es muy chica o muy grande, o falta el texto de la carta."
+            "Revisa los ajustes. Alguna cantidad es muy chica o muy grande, o faltan los días de trabajo o el texto de la carta."
         }
         "invalid_reason" => "Explica el motivo en pocas palabras.",
         "too_many_marks" => "Son demasiadas marcas en una foto.",
         "invalid_count" => "Escribe una cantidad de 1 a 500.",
         "invalid_date" => "Elige una fecha de hoy en adelante, dentro de un año.",
         "unknown_person" => "Esa persona ya no trabaja en este centro. Elige a otra.",
+        "person_away" => "Esa persona descansa o está ausente ese día. Elige otro día u otra persona.",
+        "plan_changed" => "Alguien más cambió el plan. Ya lo actualizamos: revisa cómo quedó.",
+        "invalid_moves" => "No se pudo mover. Actualiza la página.",
+        "already_undone" => "Ese cambio ya se había deshecho.",
+        "cannot_undo" => "Ya no se puede deshacer, porque parte de ese trabajo se hizo o se volvió a mover.",
+        "invalid_absence" => "Revisa las fechas: la última no puede ser antes que la primera, y es máximo un año.",
         "unknown_point" => "Un punto ya no está activo. Actualiza la página.",
         "changed_meanwhile" => "Alguien más hizo un cambio. Actualiza la página y revisa cómo quedó.",
         "outside_block" => "El punto queda fuera de las manzanas. Muévelo en el mapa.",

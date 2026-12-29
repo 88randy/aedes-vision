@@ -338,11 +338,14 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let place = json!({ "name": "Casa", "latitude": "19", "longitude": "-99", "is_active": true });
     let invitation = json!({ "email": "x@example.test", "display_name": "X", "role": "admin", "center_ids": [] });
     let plan = json!({ "center_id": id, "point_ids": [id], "person_id": id, "due_on": "2030-01-01", "weeks": 1 });
+    let moves = json!({ "id": id, "center_id": id, "week": "2030-01-01", "moves": [] });
+    let copy = json!({ "id": id, "center_id": id, "from": "2030-01-01", "to": "2030-01-08", "weeks": 1, "save": true });
+    let absence = json!({ "person_id": id, "kind": "rest", "from": "2030-01-01", "to": "2030-01-01" });
     let admins: &[&str] = &["admin"];
     let planners: &[&str] = &["admin", "supervisor"];
     let counters: &[&str] = &["admin", "lab"];
     let count = json!({ "visit_id": id, "photo_id": id, "marks": [] });
-    let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
+    let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "daily_goal": 9, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
     let routes = [
         ("POST", "/api/problems/accept".to_owned(), json!({ "visit_id": id, "kind": "far" }), planners),
         ("POST", format!("/api/visits/{id}/void"), json!({ "reason": "Prueba" }), planners),
@@ -366,6 +369,11 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
         ("POST", "/api/labels".to_owned(), json!({ "count": 0 }), planners),
         ("POST", "/api/assignments".to_owned(), plan, planners),
         ("POST", format!("/api/assignments/{id}/cancel"), json!({}), planners),
+        ("POST", "/api/board/moves".to_owned(), moves, planners),
+        ("POST", "/api/board/copy".to_owned(), copy, planners),
+        ("POST", format!("/api/board/changes/{id}/undo"), json!({}), planners),
+        ("POST", "/api/absences".to_owned(), absence, planners),
+        ("POST", format!("/api/absences/{id}/cancel"), json!({}), planners),
     ];
     for role in ["field", "lab", "supervisor"] {
         let email = format!("{role}@example.test");

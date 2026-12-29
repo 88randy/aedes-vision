@@ -3723,3 +3723,340 @@ button.sky-day:hover,
     color: #3f3f46;
   }
 }
+
+/* The board where the week is handed out. */
+
+main.page:has(.lanes) {
+  width: min(1720px, 100%);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.toolbar input {
+  flex: 1 1 160px;
+  max-width: 280px;
+}
+
+.toolbar .end {
+  margin-left: auto;
+}
+
+.toolbar .segments {
+  background: var(--hover);
+}
+
+.lanes {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding-bottom: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.lane {
+  display: grid;
+  flex: 1 0 272px;
+  gap: 12px;
+  align-content: start;
+  max-width: 400px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  scroll-snap-align: start;
+  transition:
+    border-color var(--quick),
+    background var(--quick);
+}
+
+.lane.nobody {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--page);
+  border-style: dashed;
+}
+
+.lane.over,
+.slot.over {
+  background: var(--tint);
+  border-color: var(--action);
+  border-style: solid;
+}
+
+.lane > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.lane .soft,
+.slot h3 {
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane h2 button {
+  padding: 4px 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.lane h2 button:hover {
+  color: var(--action);
+}
+
+.lane .notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.lane .notes:empty {
+  display: none;
+}
+
+.lane .badge .icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.lane ul {
+  display: grid;
+  gap: 8px;
+}
+
+.lane ul:empty {
+  display: none;
+}
+
+.days {
+  display: grid;
+  gap: 6px;
+}
+
+.slot {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control);
+  transition:
+    border-color var(--quick),
+    background var(--quick);
+}
+
+.slot h3 {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  font-weight: 500;
+}
+
+.slot.today h3 > span:first-child {
+  font-weight: 700;
+  color: var(--action);
+}
+
+.slot.past h3,
+.slot.idle h3 {
+  color: var(--ink-soft);
+}
+
+.slot.away {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--hover) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+.slot.can {
+  border: 1px dashed var(--line);
+}
+
+.load {
+  height: 4px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 999px;
+}
+
+.load i {
+  display: block;
+  height: 100%;
+  background: var(--action);
+  border-radius: 999px;
+  transition: width 0.3s;
+}
+
+.load.full i {
+  background: var(--notice);
+}
+
+.load.full {
+  outline: 1px solid var(--notice);
+  outline-offset: 1px;
+}
+
+.task {
+  display: grid;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+  cursor: grab;
+  transition:
+    border-color var(--quick),
+    opacity var(--quick);
+}
+
+.task:hover {
+  border-color: var(--line);
+}
+
+.task:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.task[aria-disabled] {
+  cursor: default;
+}
+
+.task.dragged {
+  opacity: 0.4;
+}
+
+.task .head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.task .head > :last-child {
+  margin-left: auto;
+  font-size: var(--small);
+}
+
+.task .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--action);
+}
+
+.task.release .icon {
+  color: var(--map-release);
+}
+
+/* The same lanes as rows, with a column for each day. */
+
+.lanes.by-day {
+  display: grid;
+  overflow-x: auto;
+}
+
+.by-day .lane {
+  grid-template-columns: 120px minmax(0, 1fr);
+  min-width: 1080px;
+  max-width: none;
+}
+
+.by-day .lane > header {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.by-day .days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.by-day .slot h3 {
+  flex-direction: column;
+  gap: 0;
+}
+
+.by-day .task .head {
+  flex-wrap: wrap;
+}
+
+.by-day .days .task .head > :last-child {
+  width: 100%;
+  margin: 0;
+}
+
+.by-day .nobody {
+  position: static;
+}
+
+.by-day .nobody ul {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.choices.list {
+  display: grid;
+}
+
+.who-choice {
+  grid-template-columns: 1fr auto;
+  place-items: center start;
+}
+
+.day-choice {
+  padding: 6px 12px;
+}
+
+.choice .soft {
+  font-size: var(--small);
+  font-weight: 400;
+}
+
+.choice:has(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (max-width: 760px) {
+  .lanes {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+  }
+
+  .lane {
+    flex-basis: 84%;
+  }
+
+  .lane.nobody {
+    position: static;
+  }
+
+  .toolbar .end {
+    margin-left: 0;
+  }
+}
+
+.toolbar + [role="alert"]:empty {
+  display: none;
+}

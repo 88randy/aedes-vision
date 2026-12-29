@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    board::ChangeKind,
     field::{FieldLot, FieldPoint, PlannedRelease},
     points::{AssignmentsSaved, MAX_IMPORT_ROWS, MAX_WEEKS},
     releases::{
@@ -25,6 +26,7 @@ use crate::{
     App,
     assignments::can_plan,
     auth::Member,
+    board::begin_change,
     db,
     error::{ApiError, Result},
 };
@@ -175,7 +177,7 @@ async fn plan(
         return Err(ApiError::Invalid("no_points"));
     }
     let mut tx = member.begin(&app).await?;
-    can_plan(&mut tx, &member, new.center_id, new.person_id, new.due_on).await?;
+    can_plan(&mut tx, &member, new.center_id, new.person_id, new.due_on, new.weeks).await?;
     let known: Vec<Uuid> = sqlx::query_scalar(
         "select id from release_point where id = any($1) and center_id = $2 and is_active order by id for share",
     )
@@ -189,9 +191,12 @@ async fn plan(
     let plans: Vec<(Uuid, Date)> = (0..i64::from(new.weeks))
         .flat_map(|week| point_ids.iter().map(move |point| (*point, new.due_on + Duration::weeks(week))))
         .collect();
+    let change = Uuid::now_v7();
+    begin_change(&mut tx, &member, change, new.center_id, ChangeKind::Assigned).await?;
     let created = sqlx::query(
-        "insert into release_plan (id, organization_id, center_id, point_id, membership_id, due_on, quantity, created_by)
-         select id, $1, $2, point_id, $3, due_on, $4, $5
+        "insert into release_plan (id, organization_id, center_id, point_id, membership_id, due_on, quantity, created_by,
+                                   change_id)
+         select id, $1, $2, point_id, $3, due_on, $4, $5, $9
          from unnest($6::uuid[], $7::uuid[], $8::date[]) as t (id, point_id, due_on)
          on conflict (point_id, due_on) where cancelled_at is null do nothing",
     )
@@ -203,6 +208,7 @@ async fn plan(
     .bind(plans.iter().map(|_| Uuid::now_v7()).collect::<Vec<_>>())
     .bind(plans.iter().map(|p| p.0).collect::<Vec<_>>())
     .bind(plans.iter().map(|p| p.1).collect::<Vec<_>>())
+    .bind(change)
     .execute(&mut *tx)
     .await?;
     let created = usize::try_from(created.rows_affected()).unwrap_or(usize::MAX);
@@ -219,8 +225,15 @@ async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-    member.require_center(&mut tx, center.ok_or(ApiError::NotFound)?).await?;
-    sqlx::query("update release_plan set cancelled_at = now() where id = $1").bind(id).execute(&mut *tx).await?;
+    let center = center.ok_or(ApiError::NotFound)?;
+    member.require_center(&mut tx, center).await?;
+    let change = Uuid::now_v7();
+    begin_change(&mut tx, &member, change, center, ChangeKind::Removed).await?;
+    sqlx::query("update release_plan set cancelled_at = now(), cancelled_by = $2 where id = $1")
+        .bind(id)
+        .bind(change)
+        .execute(&mut *tx)
+        .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "release_cancelled").await?;
     tx.commit().await?;
     Ok(Json(()))
