@@ -8,6 +8,9 @@ import type {
 import { FetchSource, PMTiles, Protocol, type Source } from "pmtiles";
 
 const KEY = "streets";
+const STREETS_ZOOM = 15;
+/** Up to here the file has the whole world. */
+const WORLD_ZOOM = 5;
 
 /** On the phone the file is already inside, so it works without signal. */
 const phone: Source = {
@@ -36,6 +39,13 @@ export class WholeSource extends FetchSource {
 
 let protocol: Protocol | undefined;
 
+const open = () =>
+  new PMTiles(
+    window.aedes
+      ? phone
+      : new WholeSource(`${location.origin}/files/map.pmtiles`),
+  );
+
 /**
  * The file has streets only around the centers. Said this way, a sparse source draws the world
  * from farther away in the rest.
@@ -53,13 +63,9 @@ export function orNotFound(load: AddProtocolAction): AddProtocolAction {
 export async function streets(
   addProtocol: (name: string, load: AddProtocolAction) => void,
 ): Promise<VectorSourceSpecification | undefined> {
-  const file = new PMTiles(
-    window.aedes
-      ? phone
-      : new WholeSource(`${location.origin}/files/map.pmtiles`),
-  );
+  const file = open();
   try {
-    const { minZoom, maxZoom } = await file.getHeader();
+    const { minZoom } = await file.getHeader();
     if (!protocol) {
       protocol = new Protocol();
       addProtocol("pmtiles", orNotFound(protocol.tile));
@@ -69,12 +75,37 @@ export async function streets(
       type: "vector",
       tiles: [`pmtiles://${file.source.getKey()}/{z}/{x}/{y}`],
       minzoom: minZoom,
-      maxzoom: maxZoom,
+      // The streets can arrive while the map is open.
+      maxzoom: STREETS_ZOOM,
       sparse: true,
       attribution: "© OpenStreetMap",
     };
   } catch {
     return undefined;
+  }
+}
+
+/** Whether the file has the streets of all these places. */
+export async function covers(places: number[][]): Promise<boolean> {
+  try {
+    const file = open();
+    const { maxZoom } = await file.getHeader();
+    if (maxZoom <= WORLD_ZOOM) return false;
+    const side = 2 ** maxZoom;
+    const tiles = new Set(
+      places.map(([longitude = 0, latitude = 0]) => {
+        const up = Math.asinh(Math.tan((latitude * Math.PI) / 180)) / Math.PI;
+        const at = [(longitude + 180) / 360, (1 - up) / 2];
+        return at.map((part) => Math.floor(part * side)).join();
+      }),
+    );
+    for (const tile of tiles) {
+      const [x = 0, y = 0] = tile.split(",").map(Number);
+      if (!(await file.getZxy(maxZoom, x, y))) return false;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 

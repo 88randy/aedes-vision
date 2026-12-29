@@ -36,6 +36,7 @@ mod scan;
 mod shell;
 mod signatures;
 mod spreadsheet;
+mod streets;
 mod territory;
 mod traps;
 mod visits;

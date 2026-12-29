@@ -1,6 +1,7 @@
 // An element that draws points and says what was touched.
 import type { GeoJSONSource, Map as MapLibre } from "maplibre-gl";
 import { boundsOf, EMPTY, open } from "./base";
+import { covers } from "./streets";
 import "./home";
 import "./live";
 import "./territory";
@@ -133,6 +134,11 @@ class PointMap extends HTMLElement {
     this.#ready = false;
   }
 
+  /** A phone keeps its own copy of the streets, which can be older than its points. */
+  async #check(places: number[][]) {
+    if (!(await covers(places))) this.dispatchEvent(new Event("uncovered"));
+  }
+
   #say(detail: string) {
     this.dispatchEvent(new CustomEvent("pick", { detail }));
   }
@@ -151,8 +157,10 @@ class PointMap extends HTMLElement {
     const frame = this.#points.map((p) => p.id).join();
     if (frame === this.#framed) return;
     this.#framed = frame;
-    const bounds = boundsOf(this.#points.map((p) => [p.lon, p.lat]));
+    const places = this.#points.map((p) => [p.lon, p.lat]);
+    const bounds = boundsOf(places);
     if (!bounds) return;
+    if (window.aedes) void this.#check(places);
     this.#map.fitBounds(bounds, { padding: 48, maxZoom: 15, animate: false });
   }
 }

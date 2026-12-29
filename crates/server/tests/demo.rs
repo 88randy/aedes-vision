@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use aedes_server::{admin, demo, map_areas, photos::Photos};
+use aedes_server::{admin, demo, photos::Photos};
 use common::PASSWORD;
 use object_store::{ObjectStoreExt, memory::InMemory, path::Path};
 use sqlx::PgPool;
@@ -38,10 +38,6 @@ async fn the_example_fills_one_organization_once(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(strangers, 0);
-
-    // The two centers are close, so most of their streets are the same.
-    let areas = map_areas::read(&pool).await.unwrap();
-    assert!((25..=40).contains(&areas["coordinates"].as_array().unwrap().len()));
 
     // Every photo can be opened, and every egg is inside.
     let kept: Vec<Uuid> = sqlx::query_scalar("select id from photo").fetch_all(&pool).await.unwrap();

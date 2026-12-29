@@ -3,9 +3,8 @@
 # Needs Docker and the ports 80, 443 and 5000. Usage: docker build -t aedes-vision . && deploy/test.sh
 set -euo pipefail
 work=$(mktemp -d)
-cp -r "$(dirname "$0")"/{compose.yml,map.yml,caddy,deploy.sh} "$work"
+cp -r "$(dirname "$0")"/{compose.yml,caddy,deploy.sh} "$work"
 cd "$work"
-mkdir files
 finish() {
   code=$?
   [ $code = 0 ] || VERSION=1.0.0 docker compose logs --tail 40 || true
@@ -66,7 +65,13 @@ login() {
 }
 [ "$(login)" = 200 ]
 [ "$(site https://localhost/resultados)" = 200 ]
-[ "$(site https://localhost/files/map.pmtiles)" = 204 ]
+# The server downloads the map by itself, as a person without privileges and with a read-only disk.
+for _ in $(seq 60); do
+  map=$(site https://localhost/files/map.pmtiles)
+  [ "$map" = 200 ] && break
+  sleep 1
+done
+[ "$map" = 200 ]
 [ "$(site http://localhost/)" = 308 ]
 docker compose logs weather | grep "Server started" > /dev/null
 

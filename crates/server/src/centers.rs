@@ -110,6 +110,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewCente
     let place = save_place(&mut tx, id, new.place).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "center_created").await?;
     tx.commit().await?;
+    app.look_at_streets();
     Ok(Json(Center { id, code, name, is_active: true, place }))
 }
 
@@ -138,5 +139,6 @@ async fn change(
     }
     db::audit(&mut tx, Some(member.organization), member.user, "center_changed").await?;
     tx.commit().await?;
+    app.look_at_streets();
     Ok(Json(()))
 }

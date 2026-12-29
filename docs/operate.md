@@ -25,7 +25,6 @@ The server connects as `aedes_server`, which owns nothing. It refuses to start w
 | `.env`       | `SITE=aedes.example.org`         |
 | `server.env` | From `deploy/server.env.example` |
 | `owner.env`  | From `deploy/owner.env.example`  |
-| `files/`     | An empty folder                  |
 
 Run `chmod 600 *.env`. Allow only this machine to connect to the database.
 
@@ -77,13 +76,9 @@ New phones install the last version sent to everyone, from Organización, Teléf
 
 ## Street map
 
-Optional. Without it, maps show the points and no streets. This downloads the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city):
+The server downloads it by itself: the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city). It looks around the points of each center and the place where its map opens, a moment after someone saves them, and once every three months for the new streets. The file is the same for every organization, and each phone keeps a copy.
 
-```sh
-docker compose run --rm map
-```
-
-Run it again after adding a center in another city, and a few times a year for the new streets. It looks around the points of each center and the place where its map opens. Until then a new center has a map with countries and cities, enough to find its place. The file is the same for every organization, and each phone keeps a copy.
+It needs to reach `build.protomaps.com`. If it fails, the interface says so and it tries again every minute. The reason is in `docker compose logs server`. Without internet, leave `MAP_TOOL=` empty in `server.env` and maps show the points alone. `MAP_SOURCE` changes the address of the file with the whole world.
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 

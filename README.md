@@ -22,14 +22,13 @@ If the port 8080 is taken, write `PORT=3080` in a file named `.env` and use that
 
 Open <http://localhost:8080>. `docker compose stop` keeps the data and `docker compose down --volumes` deletes it.
 
-To see it working, add ten weeks of invented data in two centers, and the streets around each center. Reload the page after that.
+To see it working, add ten weeks of invented data in two centers. Reload the page after that.
 
 ```sh
 echo "a long password to try it" | docker compose run --rm -T owner create-demo admin@example.test
-docker compose run --rm map
 ```
 
-`carla@example.test` (supervision) and `omar@example.test` (laboratory) enter with that password. Download the map again after adding a center in another city or country.
+`carla@example.test` (supervision) and `omar@example.test` (laboratory) enter with that password. The streets around each center appear by themselves, in any country.
 
 ## Change it
 

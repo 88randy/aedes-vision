@@ -117,6 +117,7 @@ async fn save(State(app): State<App>, member: Member, Json(draft): Json<Draft>) 
     apply(&mut tx, &member, &plan, &draft).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "territory_changed").await?;
     tx.commit().await?;
+    app.look_at_streets();
     Ok(Json(SaveReport { saved: true, issues: vec![] }))
 }
 
@@ -353,6 +354,7 @@ async fn area_state(
     let action = if change.is_active { "area_restored" } else { "area_retired" };
     db::audit(&mut tx, Some(member.organization), member.user, action).await?;
     tx.commit().await?;
+    app.look_at_streets();
     Ok(Json(()))
 }
 
@@ -378,6 +380,7 @@ async fn spot_state(
     set_active(&mut tx, &member, spot.kind, id, change.is_active, Some(reason)).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "spot_changed").await?;
     tx.commit().await?;
+    app.look_at_streets();
     Ok(Json(()))
 }
 
