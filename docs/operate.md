@@ -82,6 +82,8 @@ It needs to reach `build.protomaps.com`. If it fails, the interface says so and 
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 
+The search that places a center uses a list of cities that comes with the program. It is from [GeoNames](https://www.geonames.org) (CC BY 4.0), with names in Spanish from Natural Earth.
+
 ## Weather
 
 `compose.yml` runs a copy of [Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/getting-started.md), which reads public files from `openmeteo.s3.amazonaws.com`. That address has to be reachable. It costs nothing, and its guide allows commercial use. The credit to Open-Meteo on the page is part of the license of the data (CC BY 4.0), so it stays.

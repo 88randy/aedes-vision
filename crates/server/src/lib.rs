@@ -7,6 +7,7 @@ mod assignments;
 pub mod auth;
 mod board;
 mod centers;
+mod cities;
 pub mod cleaning;
 pub mod db;
 pub mod demo;
@@ -125,6 +126,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(wolbachia::routes())
         .merge(weather::routes())
         .merge(streets::routes())
+        .merge(cities::routes())
         .merge(reviews::routes())
         .merge(history::routes())
         .merge(territory::routes())

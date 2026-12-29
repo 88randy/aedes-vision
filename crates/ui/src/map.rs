@@ -1,5 +1,9 @@
-use crate::words::t;
-use aedes_domain::access::Home;
+use crate::{
+    parts::{remote, work},
+    region::country_name,
+    words::t,
+};
+use aedes_domain::access::{City, Home};
 use leptos::prelude::*;
 use serde::Serialize;
 use wasm_bindgen::JsCast;
@@ -48,11 +52,35 @@ pub fn PointMap(
 
 /// From here on a city fills the map, so its middle is a place and not a country.
 const CITY_ZOOM: f64 = 9.0;
+const CHOSEN_ZOOM: f64 = 11.0;
 
-/// Moving it says where a center is: its streets come from there, and its maps open there.
+/// The city of a center, or a closer place inside it: its streets come from there, and its maps open there.
 #[component]
-pub fn HomeMap(home: RwSignal<Option<Home>>) -> impl IntoView {
-    let start = home.get_untracked().map(|h| format!("{},{},{}", h.longitude, h.latitude, h.zoom));
+pub fn HomeMap(home: RwSignal<Option<Home>>, chosen: Callback<City>) -> impl IntoView {
+    let at = |h: Home| format!("{},{},{}", h.longitude, h.latitude, h.zoom);
+    let shown = RwSignal::new(home.get_untracked().map(at));
+    let search = RwSignal::new(String::new());
+    let found = remote::<Vec<City>>(work().state, move || {
+        let name = search.with(|search| search.trim().to_owned());
+        let name = String::from(js_sys::encode_uri_component(&name));
+        (search.with(|search| search.trim().chars().count() > 1)).then(|| format!("/api/cities?name={name}"))
+    });
+    let go = move |city: City| {
+        let place = Home { latitude: city.latitude, longitude: city.longitude, zoom: CHOSEN_ZOOM };
+        home.set(Some(place));
+        shown.set(Some(at(place)));
+        search.set(String::new());
+        chosen.run(city);
+    };
+    let press = move |event: web_sys::KeyboardEvent| {
+        if event.key() == "Enter" {
+            // It chooses the city; it does not send the form.
+            event.prevent_default();
+            if let Some(city) = found.value().and_then(|found| found.into_iter().next()) {
+                go(city);
+            }
+        }
+    };
     let heard = move |event: web_sys::Event| {
         let event: CustomEvent = event.unchecked_into();
         let Some(detail) = event.detail().as_string() else { return };
@@ -61,14 +89,45 @@ pub fn HomeMap(home: RwSignal<Option<Home>>) -> impl IntoView {
             home.set((zoom >= CITY_ZOOM).then_some(Home { latitude, longitude, zoom }));
         }
     };
+    let rows = move || {
+        if let Some(problem) = found.problem() {
+            return Some(view! { <p class="message" role="alert">{problem}</p> }.into_any());
+        }
+        let found = found.value().filter(|_| search.with(|search| !search.is_empty()))?;
+        if found.is_empty() {
+            return Some(view! { <p class="soft">{t!("No está en la lista. Búscala en el mapa.")}</p> }.into_any());
+        }
+        let rows = found.into_iter().map(|city| {
+            let (name, country) = (city.name.clone(), country_name(&city.country));
+            view! {
+                <li>
+                    <button type="button" on:click=move |_| go(city.clone())>
+                        {name}
+                        " "
+                        <span class="soft">{country}</span>
+                    </button>
+                </li>
+            }
+        });
+        Some(view! { <ul class="cities">{rows.collect_view()}</ul> }.into_any())
+    };
     view! {
         <div class="field">
-            <span>{t!("Dónde está")}</span>
-            <home-map data-home=start on:pick=heard></home-map>
+            <label for="center-city">{t!("Dónde está")}</label>
+            <input
+                id="center-city"
+                type="search"
+                autocomplete="off"
+                placeholder=t!("Busca la ciudad")
+                bind:value=search
+                on:keydown=press
+            />
+            {rows}
+            <home-map data-home=move || shown.get() on:pick=heard></home-map>
             <span class="soft">
                 {move || match home.get() {
                     Some(_) => t!("Al guardar se descargan las calles de aquí."),
-                    None => t!("Muévelo y acércate hasta ver tu ciudad. Así se descargan sus calles."),
+                    None => t!("Busca la ciudad, o acércate a ella en el mapa. Así se descargan sus calles."),
                 }}
             </span>
         </div>

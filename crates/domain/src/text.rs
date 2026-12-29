@@ -28,6 +28,22 @@ pub fn code(value: &str) -> Clean {
     if valid { Ok(value) } else { Err("invalid_code_format") }
 }
 
+/// Without accents or capitals, because nobody writes them when searching.
+pub fn plain(text: &str) -> String {
+    let letter = |c| match c {
+        'á' | 'â' | 'ã' | 'à' | 'ä' | 'å' | 'ā' | 'ă' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'é' | 'ê' | 'è' | 'ë' | 'ē' => 'e',
+        'í' | 'î' | 'ì' | 'ï' | 'ī' | 'ı' => 'i',
+        'ñ' => 'n',
+        'ó' | 'ô' | 'õ' | 'ò' | 'ö' | 'ø' | 'ō' => 'o',
+        'ş' | 'š' => 's',
+        'ú' | 'û' | 'ù' | 'ü' | 'ū' => 'u',
+        c => c,
+    };
+    text.trim().to_lowercase().chars().map(letter).collect()
+}
+
 /// Why a record is corrected.
 pub fn reason(value: &str) -> Clean {
     let value = value.trim();

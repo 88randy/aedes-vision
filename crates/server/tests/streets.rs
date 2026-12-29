@@ -10,7 +10,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use aedes_domain::{access::Center, streets::Streets as State};
+use aedes_domain::{
+    access::{Center, City},
+    streets::Streets as State,
+};
 use aedes_server::{
     App,
     photos::Photos,
@@ -178,6 +181,14 @@ async fn a_failure_is_told_and_an_admin_tries_again(pool: PgPool) {
     wait(&mut ana, State::Ready).await;
     assert_eq!(setup.squares(), 50);
     working.abort();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_member_finds_a_city(pool: PgPool) {
+    Client::new(&pool).await.get("/api/cities?name=bogota").await.fails(StatusCode::UNAUTHORIZED, "unauthenticated");
+    let (mut ana, _) = admin(&pool, "Norte", "ana@example.test").await;
+    let found: Vec<City> = ana.get("/api/cities?name=bogota").await.read();
+    assert_eq!((found[0].name.as_str(), found[0].country.as_str()), ("Bogotá", "CO"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

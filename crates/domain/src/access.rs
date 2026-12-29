@@ -134,6 +134,15 @@ pub struct Home {
     pub zoom: f64,
 }
 
+/// A city that a search found, to go there on the map.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct City {
+    pub name: String,
+    pub country: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
 impl CenterPlace {
     pub fn is_valid(&self) -> bool {
         self.work_days.as_deref().is_none_or(are_work_days)

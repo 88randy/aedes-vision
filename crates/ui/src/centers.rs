@@ -1,5 +1,5 @@
 use aedes_domain::{
-    access::{Center, CenterPlace},
+    access::{Center, CenterPlace, City},
     people::{CenterChange, NewCenter},
 };
 use leptos::prelude::*;
@@ -13,7 +13,7 @@ use crate::{
     api,
     feedback::tell,
     map::HomeMap,
-    organization::ZoneOptions,
+    organization::{ZoneOptions, zones_of},
     parts::{Check, DaysChoice, Form, Nothing, Panel, Sending, TextField, work},
     region::zone_name,
     streets::StreetsNotice,
@@ -86,7 +86,20 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
     let has_own_days = RwSignal::new(place.work_days.is_some());
     let days = RwSignal::new(place.work_days.unwrap_or_else(|| vec![1, 2, 3, 4, 5]));
     let home = RwSignal::new(place.home);
+    let has_more = RwSignal::new(has_own_days.get_untracked() || zone.with_untracked(|zone| !zone.is_empty()));
     let region = Signal::derive(move || work.organization.value().map(|o| o.region));
+    // In a country with a single hour there is nothing else to ask.
+    let arrived = move |city: City| {
+        let own = region.with_untracked(|region| region.as_ref().map(|region| region.country.clone()));
+        let zones = zones_of(&city.country);
+        let is_abroad = own.is_some_and(|own| own != city.country);
+        if let ([only], true) = (&zones[..], is_abroad) {
+            zone.set(only.clone());
+            has_more.set(true);
+        } else if !is_abroad {
+            zone.set(String::new());
+        }
+    };
     let submit = move || {
         let (code, name, is_active) = (code.get_untracked(), name.get_untracked(), active.get_untracked());
         let zone = zone.get_untracked();
@@ -112,8 +125,8 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
             <Form sending action=if is_new { t!("Agregar centro") } else { t!("Guardar cambios") } submit>
                 <TextField label=t!("Nombre") value=name />
                 <TextField label=t!("Clave") value=code disabled=!is_new />
-                <HomeMap home />
-                <details class="more">
+                <HomeMap home chosen=Callback::new(arrived) />
+                <details class="more" open=has_more>
                     <summary>{t!("Lo propio de este centro")}</summary>
                     <div class="stack">
                         <div class="field">

@@ -4423,6 +4423,31 @@ main.page:has(.lanes) {
   flex-basis: 100%;
 }
 
+.cities {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+}
+
+.cities button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.cities button:hover,
+.cities button:focus-visible {
+  background: var(--hover);
+}
+
 home-map {
   display: block;
   height: 220px;
