@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { draw, enterAsAdmin, open, shot, print } from "./browser";
+import { draw, enterAsAdmin, open, shot, print, choose } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -50,7 +50,7 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await shot(page, "m11-new");
   await panel.getByRole("button", { name: "Agregar moto" }).click();
   await page.getByRole("button", { name: "Entregar moto" }).click();
-  await panel.getByLabel("A quién").selectOption("Leo Paz");
+  await choose(panel, "A quién", "Leo Paz");
   await panel
     .getByLabel("Cómo se entrega (opcional)")
     .fill("Espejo izquierdo rayado, con casco");

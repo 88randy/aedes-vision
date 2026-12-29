@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot } from "./browser";
+import { api, enterAsAdmin, open, shot, choose } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { streets } from "./streets";
@@ -80,7 +80,7 @@ test("capsules are planned, released without signal and counted", async () => {
   await page.getByRole("link", { name: "Liberaciones", exact: true }).click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByLabel("Elegir todos").check();
-  await page.getByLabel("Persona").selectOption("Leo Paz");
+  await choose(page, "Persona", "Leo Paz");
   await page.getByLabel("Cápsulas por punto").fill("400");
   await page.locator("point-map[data-ready]").waitFor();
   await page.waitForTimeout(300);
@@ -98,22 +98,22 @@ test("capsules are planned, released without signal and counted", async () => {
   await server.pause();
   await tap("Iniciar jornada");
   await shot(mobile, "m8-phone-home");
-  const choose = async (code: string) => {
+  const option = async (code: string) => {
     await mobile.getByRole("button", { name: code }).click();
   };
-  await choose("R-01");
+  await option("R-01");
   await tap("Liberé las cápsulas");
   await shot(mobile, "m8-phone-release");
   await tap("Guardar liberación");
   await mobile.getByText("Liberación guardada").waitFor();
-  await choose("R-03");
+  await option("R-03");
   await tap("Liberé las cápsulas");
   await mobile.getByLabel("Lote").getByText("quedan 4,600").waitFor({
     state: "attached",
   });
   await mobile.getByLabel("Cuántas cápsulas").fill("350");
   await tap("Guardar liberación");
-  await choose("R-04");
+  await option("R-04");
   await tap("No pude liberar");
   await tap("Lluvia o viento");
   await shot(mobile, "m8-phone-skip");

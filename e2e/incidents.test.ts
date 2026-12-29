@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot, menu } from "./browser";
+import { enterAsAdmin, open, shot, menu, picked } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -69,7 +69,12 @@ test("a problem is reported without signal, solved and answered", async () => {
 
   await page.getByRole("link", { name: "I-000001" }).click();
   await page.getByLabel("Comentario").fill("Ya hablé con la dueña");
-  await page.getByLabel("Responsable").selectOption({ index: 1 });
+  await picked(page, "Responsable").click();
+  await page
+    .locator(".picker:popover-open")
+    .getByRole("option")
+    .first()
+    .click();
   await page.getByText(/^Quedó a cargo de/).waitFor();
   // Nothing of what was being written is lost.
   expect(await page.getByLabel("Comentario").inputValue()).toBe(

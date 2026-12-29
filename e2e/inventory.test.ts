@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SQL } from "bun";
 import { type Browser, chromium, type Page } from "playwright";
-import { draw, enterAsAdmin, open, shot, menu, print } from "./browser";
+import { draw, enterAsAdmin, open, shot, menu, print, choose } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -55,7 +55,7 @@ async function enter(
   expires?: string,
 ) {
   const panel = page.getByRole("dialog");
-  await panel.getByLabel("Insumo").selectOption({ label: name });
+  await choose(panel, "Insumo", name);
   await panel.getByLabel("Cantidad").fill(`${quantity}`);
   if (expires) await panel.getByLabel("Fecha de caducidad").fill(expires);
   await panel.getByRole("button", { name: "Registrar entrada" }).click();
@@ -140,11 +140,9 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   const bags = page.getByLabel("Cantidad de Bolsas L-000001");
   expect(await bags.inputValue()).toBe("2");
   await bags.fill("20");
-  await page
-    .getByLabel("O elígelo de la lista")
-    .selectOption({ label: "Larvicida, L-000002 (40 piezas)" });
+  await choose(page, "O elígelo de la lista", "L-000002, 40 piezas");
   await page.getByLabel("Cantidad de Larvicida L-000002").fill("10");
-  await page.getByLabel("¿A quién?").selectOption({ label: "Luis Mora" });
+  await choose(page, "¿A quién?", "Luis Mora");
   await shot(page, "i5-hand-out");
   await page.getByRole("button", { name: "Entregar: 2 lotes" }).click();
   await page.getByRole("article").getByText("F-000004").waitFor();
@@ -233,7 +231,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await shot(page, "i9-lot", { fullPage: true });
   await page.getByRole("link", { name: "Trasladar" }).click();
   await page.getByLabel("Cantidad de Larvicida L-000002").fill("5");
-  await page.getByLabel("¿A dónde?").selectOption("Centro Sur");
+  await choose(page, "¿A dónde?", "Centro Sur");
   await page.getByRole("button", { name: "Trasladar: 1 lote" }).click();
   await page.getByRole("cell", { name: "Centro Sur" }).first().waitFor();
 
@@ -249,13 +247,11 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page.getByRole("link", { name: "Registrar salida" }).click();
   // Who receives stays when the shelf changes.
   await page.getByText("Entregar a una persona").click();
-  await page.getByLabel("¿A quién?").selectOption({ label: "Luis Mora" });
+  await choose(page, "¿A quién?", "Luis Mora");
   const from = page.getByLabel("¿De qué almacén sale?");
   await from.selectOption({ label: "Cuarto frío" });
   await from.selectOption({ label: "Principal" });
-  await page
-    .getByLabel("O elígelo de la lista")
-    .selectOption({ label: "Larvicida, L-000003 (100 piezas)" });
+  await choose(page, "O elígelo de la lista", "L-000003, 100 piezas");
   await page.getByLabel("Cantidad de Larvicida L-000003").fill("1");
   await page.getByRole("button", { name: "Entregar: 1 lote" }).click();
   await page.waitForURL(/movimientos\/\d/);
@@ -264,11 +260,9 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await page
     .getByLabel("¿De qué almacén sale?")
     .selectOption({ label: "Principal" });
-  await page
-    .getByLabel("O elígelo de la lista")
-    .selectOption({ label: "Larvicida, L-000003 (99 piezas)" });
+  await choose(page, "O elígelo de la lista", "L-000003, 99 piezas");
   await page.getByLabel("Cantidad de Larvicida L-000003").fill("30");
-  await page.getByLabel("¿A dónde?").selectOption({ label: "Cuarto frío" });
+  await choose(page, "¿A dónde?", "Cuarto frío");
   await shot(page, "i16-transfer");
   await page.getByRole("button", { name: "Trasladar: 1 lote" }).click();
   await page.getByText("Centro Norte, Cuarto frío").first().waitFor();

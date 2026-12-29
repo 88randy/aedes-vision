@@ -13,6 +13,7 @@ use super::{
     warehouses::{WarehouseChoice, active},
 };
 use crate::parts::Nothing;
+use crate::picker::{Choice, Picker};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -200,43 +201,32 @@ pub fn Move() -> impl IntoView {
         }
     });
     let destination = move || {
-        let (id, label, empty, options): (_, _, _, Vec<(String, String)>) = match what.get() {
+        let (label, nobody, choices): (_, _, Vec<Choice>) = match what.get() {
             What::HandOut => (
-                "to-person",
                 t!("¿A quién?"),
                 t!("Este centro no tiene personal de campo. Invita a alguien desde Personas."),
-                people.value()?.into_iter().map(|p| (p.id.to_string(), p.display_name)).collect(),
+                people.value()?.into_iter().map(|p| Choice::new(p.id, p.display_name)).collect(),
             ),
             What::Transfer => (
-                "to-place",
                 t!("¿A dónde?"),
                 t!("No hay a dónde enviarlo. Agrega otro almacén u otro centro."),
                 places(&full.value()?, work.center()?, warehouse.get()),
             ),
             _ => return None,
         };
-        if options.is_empty() {
-            return Some(view! { <p class="message">{empty}</p> }.into_any());
+        if choices.is_empty() {
+            return Some(view! { <p class="message">{nobody}</p> }.into_any());
         }
-        let options = options.into_iter().map(|(id, name)| view! { <option value=id>{name}</option> }).collect_view();
-        let choose = move |event| {
-            let value = event_target_value(&event);
+        let choose = move |value: String| {
             let (first, second) = value.split_once('/').unwrap_or((&value, ""));
             target.set(first.parse().ok());
             shelf.set(second.parse().ok());
         };
-        Some(
-            view! {
-                <div class="field">
-                    <label for=id>{label}</label>
-                    <select id=id required on:change=choose>
-                        <option value="">{t!("Elige")}</option>
-                        {options}
-                    </select>
-                </div>
-            }
-            .into_any(),
-        )
+        let value = Signal::derive(move || {
+            let shelf = shelf.get().map(|id| format!("/{id}")).unwrap_or_default();
+            target.get().map(|id| format!("{id}{shelf}")).unwrap_or_default()
+        });
+        Some(view! { <Picker label choices value pick=Callback::new(choose) required=true /> }.into_any())
     };
     name_page(t!("Registrar salida"));
     view! {
@@ -270,14 +260,14 @@ pub fn Move() -> impl IntoView {
 }
 
 /// Where goods can be sent, as `center/warehouse`: first the other warehouses here, then the other centers.
-fn places(stock: &Stock, center: Uuid, from: Option<Uuid>) -> Vec<(String, String)> {
+fn places(stock: &Stock, center: Uuid, from: Option<Uuid>) -> Vec<Choice> {
     let here = active(stock);
     let near = here.iter().filter(|w| here.len() > 1 && Some(w.id) != from);
-    let near = near.map(|w| (format!("{center}/{}", w.id), w.name.clone()));
+    let near = near.map(|w| Choice::new(format!("{center}/{}", w.id), w.name.clone()));
     let far = stock.destinations.iter().flat_map(|d| {
         d.warehouses.iter().map(|w| {
             let name = if d.warehouses.len() > 1 { format!("{}, {}", d.name, w.name) } else { d.name.clone() };
-            (format!("{}/{}", d.id, w.id), name)
+            Choice::new(format!("{}/{}", d.id, w.id), name)
         })
     });
     near.chain(far).collect()
@@ -291,36 +281,32 @@ fn Pick(stock: Stock, lines: RwSignal<Vec<Line>>, add: Callback<(StockLot, time:
     if lots.is_empty() {
         return view! { <Nothing text=t!("Aquí no hay existencias. Primero registra una entrada.") /> }.into_any();
     }
-    let options = {
-        let lots = lots.clone();
-        move || {
-            let added = lines.with(|lines| lines.iter().map(|l| l.lot).collect::<Vec<_>>());
-            lots.iter()
-                .filter(|l| !added.contains(&l.lot.id))
-                .map(|l| {
-                    let text = format!("{}, {} ({})", l.lot.supply_name, l.lot.code, amount(l.here, l.lot.unit));
-                    view! { <option value=l.lot.id.to_string()>{text}</option> }
-                })
-                .collect_view()
+    let lots = StoredValue::new(lots);
+    let choices = Signal::derive(move || {
+        let added = lines.with(|lines| lines.iter().map(|l| l.lot).collect::<Vec<_>>());
+        lots.with_value(|lots| {
+            let left = lots.iter().filter(|l| !added.contains(&l.lot.id));
+            left.map(|l| Choice {
+                detail: format!("{}, {}", l.lot.code, amount(l.here, l.lot.unit)),
+                ..Choice::new(l.lot.id, l.lot.supply_name.clone())
+            })
+            .collect::<Vec<_>>()
+        })
+    });
+    let choose = move |id: String| {
+        let lot = lots.with_value(|lots| lots.iter().find(|l| l.lot.id.to_string() == id).cloned());
+        if let Some(lot) = lot {
+            add.run((lot, today));
         }
-    };
-    let choose = move |event: leptos::ev::Event| {
-        let id: Option<Uuid> = event_target_value(&event).parse().ok();
-        if let Some(lot) = lots.iter().find(|l| Some(l.lot.id) == id) {
-            add.run((lot.clone(), today));
-        }
-        // Ready for the next one.
-        let select: web_sys::HtmlSelectElement = event_target(&event);
-        request_animation_frame(move || select.set_value(""));
     };
     view! {
-        <div class="field">
-            <label for="pick">{t!("O elígelo de la lista")}</label>
-            <select id="pick" on:change=choose>
-                <option value="">{t!("Elige un lote")}</option>
-                {options}
-            </select>
-        </div>
+        <Picker
+            label=t!("O elígelo de la lista")
+            choices
+            value=Signal::stored(String::new())
+            pick=Callback::new(choose)
+            empty=t!("Elige un lote")
+        />
     }
     .into_any()
 }

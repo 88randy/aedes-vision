@@ -9,6 +9,7 @@ use leptos_router::components::A;
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
@@ -216,7 +217,7 @@ pub fn Assign(
     let sending = Sending::new(work.state);
     let people: Remote<Vec<FieldPerson>> =
         remote(work.state, move || work.center().map(|id| format!("/api/centers/{id}/field-people")));
-    let person = RwSignal::new(None::<Uuid>);
+    let person = RwSignal::new(String::new());
     let today = dates::today();
     let date = RwSignal::new(start.get_untracked().max(today).to_string());
     let weeks = RwSignal::new(1_u8);
@@ -227,7 +228,7 @@ pub fn Assign(
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let (Some(center_id), Some(person_id), Some(due_on)) =
-            (work.center(), person.get_untracked(), dates::parse(&date.get_untracked()))
+            (work.center(), person.get_untracked().parse::<Uuid>().ok(), dates::parse(&date.get_untracked()))
         else {
             return;
         };
@@ -259,23 +260,25 @@ pub fn Assign(
         });
     };
     let nobody = move || people.value().is_some_and(|list| list.is_empty());
+    let choices = Signal::derive(move || {
+        let people = people.value().unwrap_or_default().into_iter();
+        people.map(|p| Choice::new(p.id, p.display_name)).collect::<Vec<_>>()
+    });
     let repeat = (2..=MAX_WEEKS)
         .map(|n| view! { <option value=n.to_string()>{t!("Cada semana, {n} semanas")}</option> })
         .collect_view();
     view! {
         <form class="assign" on:submit=submit>
             <strong aria-live="polite">{move || count(selected.get().len(), t!("punto elegido"), t!("puntos elegidos"))}</strong>
-            <select aria-label=t!("Persona") required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
-                <option value="">{t!("Elige a la persona")}</option>
-                {move || {
-                    people
-                        .value()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|p| view! { <option value=p.id.to_string()>{p.display_name}</option> })
-                        .collect_view()
-                }}
-            </select>
+            <Picker
+                label=t!("Persona")
+                choices
+                value=person
+                pick=Callback::new(move |id| person.set(id))
+                empty=t!("Elige a la persona")
+                required=true
+                bare=true
+            />
             <input type="date" aria-label=t!("Fecha") required min=today.to_string() bind:value=date />
             <select aria-label=t!("Repetir") on:change=move |e| weeks.set(event_target_value(&e).parse().unwrap_or(1))>
                 <option value="1">{t!("Solo ese día")}</option>

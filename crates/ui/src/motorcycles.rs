@@ -13,6 +13,7 @@ use time::{Date, Duration};
 use uuid::Uuid;
 
 use crate::document::{Document, PrintButton};
+use crate::picker::{Choice, Picker};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -588,12 +589,12 @@ fn Change(motorcycle: Motorcycle, path: String, done: Callback<()>, close: Callb
 #[component]
 fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let person = RwSignal::new(None::<Uuid>);
+    let person = RwSignal::new(String::new());
     let odometer = written(Some(road_written(motorcycle.odometer)));
     let note = RwSignal::new(String::new());
     let navigate = use_navigate();
     let submit = move || {
-        let Some(person_id) = person.get_untracked() else { return };
+        let Ok(person_id) = person.get_untracked().parse::<Uuid>() else { return };
         let body = Lend { person_id, odometer: required_road(odometer), note: note.get_untracked() };
         let (path, navigate) = (format!("{path}/loan"), navigate.clone());
         // Straight to the paper, which is what comes next.
@@ -602,18 +603,18 @@ fn LendForm(motorcycle: Motorcycle, people: Vec<(Uuid, String)>, path: String, c
             tell(t!("Moto entregada"));
         });
     };
-    let options =
-        people.into_iter().map(|(id, name)| view! { <option value=id.to_string()>{name}</option> }).collect_view();
+    let choices: Vec<_> = people.into_iter().map(|(id, name)| Choice::new(id, name)).collect();
     view! {
         <Panel title=t!("Entregar moto") close>
             <Form sending action=t!("Entregar moto") submit>
-                <div class="field">
-                    <label for="rider">{t!("A quién")}</label>
-                    <select id="rider" required on:change=move |e| person.set(event_target_value(&e).parse().ok())>
-                        <option value="">{t!("Elige a la persona")}</option>
-                        {options}
-                    </select>
-                </div>
+                <Picker
+                    label=t!("A quién")
+                    choices
+                    value=person
+                    pick=Callback::new(move |id| person.set(id))
+                    empty=t!("Elige a la persona")
+                    required=true
+                />
                 <TextField label=odometer_label(false) value=odometer kind="number" />
                 <LongText label=t!("Cómo se entrega (opcional)") value=note optional=true />
             </Form>

@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, open, shot, picked } from "./browser";
 import { startServer } from "./server";
 import { streets } from "./streets";
 
@@ -60,9 +60,7 @@ test("the streets of a new center arrive by themselves, and a failure can be tri
   await panel
     .getByText("Al guardar se descargan las calles de aquí.")
     .waitFor();
-  expect(await panel.getByLabel("Zona horaria").inputValue()).toBe(
-    "America/Bogota",
-  );
+  expect(await picked(panel, "Zona horaria").textContent()).toContain("Bogot");
   await shot(page, "streets-place");
   await panel.getByRole("button", { name: "Guardar cambios" }).click();
 

@@ -165,12 +165,26 @@ export async function print(page: Page, name: string) {
 }
 
 /** Chooses in a list that can be searched, by writing part of its name. */
-export async function choose(page: Page, label: string, text: string) {
-  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
-  const list = page.locator(".picker:popover-open");
+export async function choose(
+  within: Page | Locator,
+  label: string,
+  text: string,
+) {
+  await picked(within, label).click();
+  const list = within.locator(".picker:popover-open");
   await list.getByRole("combobox").fill(text);
   await list.getByRole("option", { name: text }).first().click();
   await list.waitFor({ state: "hidden" });
+}
+
+/** The button that says what is chosen. */
+export function picked(within: Page | Locator, label: string) {
+  const page = "page" in within ? within.page() : within;
+  return within
+    .locator(".field", {
+      has: page.getByText(label, { exact: true }),
+    })
+    .locator("button.picked");
 }
 
 /** Waits for something that the page has no text for. */

@@ -13,6 +13,7 @@ use super::{
     warehouses::WarehouseChoice,
 };
 use crate::parts::Nothing;
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
@@ -340,6 +341,8 @@ fn Entry(stock: Remote<Stock>, supplies: Vec<Supply>, saved: Callback<()>, close
     let maker = RwSignal::new(String::new());
     let expires_on = RwSignal::new(String::new());
     let created = RwSignal::new(None::<(Lot, i32)>);
+    let choices: Vec<_> = supplies.iter().map(|s| Choice::new(s.id, s.name.clone())).collect();
+    let choices = Signal::stored(choices);
     let list = StoredValue::new(supplies);
     let current = move || list.with_value(|list| list.iter().find(|s| Some(s.id) == chosen.get()).cloned());
     let submit = move || {
@@ -381,19 +384,16 @@ fn Entry(stock: Remote<Stock>, supplies: Vec<Supply>, saved: Callback<()>, close
                     }
                     .into_any();
                 }
-                let options = list
-                    .get_value()
-                    .into_iter()
-                    .map(|s| view! { <option value=s.id.to_string() selected=Some(s.id) == chosen.get_untracked()>{s.name}</option> })
-                    .collect_view();
+                let value = Signal::derive(move || chosen.get().map(|id| id.to_string()).unwrap_or_default());
                 view! {
                     <Form sending action=t!("Registrar entrada") submit>
-                        <div class="field">
-                            <label for="entry-supply">{t!("Insumo")}</label>
-                            <select id="entry-supply" required on:change=move |e| chosen.set(event_target_value(&e).parse().ok())>
-                                {options}
-                            </select>
-                        </div>
+                        <Picker
+                            label=t!("Insumo")
+                            choices
+                            value
+                            pick=Callback::new(move |id: String| chosen.set(id.parse().ok()))
+                            required=true
+                        />
                         <TextField label=t!("Cantidad") value=quantity kind="number" />
                         <p class="hint">{move || current().map(|s| t!("En {}.", unit_name(s.unit, true)))}</p>
                         <Show when=move || current().is_some_and(|s| s.expires)>
