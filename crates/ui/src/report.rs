@@ -9,12 +9,10 @@ use time::{Date, Duration};
 
 use crate::words::t;
 use crate::{
-    State,
-    brand::Brand,
     dates,
+    document::{Document, PrintButton},
     inventory::amount,
     measures::{count, degrees, degrees_unit, fuel, money, rain_unit, rain_written, short, whole},
-    organization::Logo,
     parts::{CenterChoice, Nothing, Remote, Shape, Stepper, remote, work},
     region,
 };
@@ -63,11 +61,8 @@ pub fn ReportPage() -> impl IntoView {
         let (by, first) = (by.get_untracked(), region::week_start());
         on.update(|on| *on = if is_next { by.after(*on, first).0 } else { by.before(*on, first).0 });
     };
-    let print = move |_| {
-        let _ = window().print();
-    };
     view! {
-        <header class="title">
+        <header class="title no-print">
             <h1>{t!("Reporte")}</h1>
             <div class="actions">
                 <CenterChoice />
@@ -76,9 +71,7 @@ pub fn ReportPage() -> impl IntoView {
                     {span(Span::Month, t!("Mensual"))}
                 </div>
                 <Stepper labels=(t!("Periodo anterior"), t!("Periodo siguiente")) text=Signal::derive(period) step />
-                <button class="primary" disabled=move || report.value().is_none() on:click=print>
-                    {t!("Imprimir o guardar PDF")}
-                </button>
+                {move || report.value().map(|_| view! { <PrintButton text=t!("Imprimir o guardar PDF") class="primary" /> })}
             </div>
         </header>
         {move || {
@@ -89,11 +82,6 @@ pub fn ReportPage() -> impl IntoView {
 
 #[component]
 fn Sheet(report: Report, by: Span) -> impl IntoView {
-    let work = work();
-    let organization = work.state.with_untracked(|state| match state {
-        State::In(me) => me.organizations.iter().find(|o| Some(o.id) == me.active_organization).map(|o| o.name.clone()),
-        _ => None,
-    });
     let (title, period) = match by {
         Span::Week => (t!("Reporte semanal"), dates::week(report.from)),
         Span::Month => (t!("Reporte mensual"), t!("{} al {}", dates::full(report.from), dates::full(report.to))),
@@ -103,32 +91,18 @@ fn Sheet(report: Report, by: Span) -> impl IntoView {
     let has_quadrants = report.quadrants.iter().any(|line| line.code.is_some());
     let is_empty = report.quadrants.is_empty() && report.people.is_empty() && report.supplies.is_empty();
     view! {
-        <article class="voucher report">
-            <header>
-                <div>
-                    <Logo />
-                        <p class="soft">{organization}</p>
-                    <h1>{title}</h1>
-                </div>
-                <dl>
-                    <div><dt>{t!("Centro")}</dt><dd>{report.center_name}</dd></div>
-                    <div><dt>{t!("Periodo")}</dt><dd>{period}</dd></div>
-                    <div><dt>{t!("Consultado")}</dt><dd>{dates::moment(dates::now())}</dd></div>
-                </dl>
-            </header>
+        <Document
+            title
+            facts=vec![(t!("Centro"), report.center_name), (t!("Periodo"), period), (t!("Consultado"), dates::moment(dates::now()))]
+            note=t!("Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte.")
+        >
             {(!report.is_over).then(|| view! { <p class="notice">{t!("Este periodo no ha terminado. Las cifras pueden cambiar.")}</p> })}
             <dl class="figures">{figures}</dl>
             {has_quadrants.then(|| view! { <Quadrants lines=report.quadrants /> })}
             {(!report.people.is_empty()).then(|| view! { <People lines=report.people /> })}
             {(!report.supplies.is_empty()).then(|| view! { <Supplies lines=report.supplies /> })}
             {is_empty.then(|| view! { <Nothing text=t!("No hay trabajo registrado en este periodo.") /> })}
-            <footer>
-            <p class="soft">
-                {t!("Cada ovitrampa cuenta una vez por semana. Lo que se anuló no cuenta. Un conteo o un resultado que llega después cambia el reporte.")}
-            </p>
-                <Brand wide=true />
-            </footer>
-        </article>
+        </Document>
     }
 }
 

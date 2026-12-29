@@ -139,3 +139,27 @@ export async function draw(page: Page) {
 /** A link of the menu or of the pages of a section. The trail above them has the same names. */
 export const menu = (page: Page, name: string) =>
   page.locator("#sections, .pages").getByRole("link", { name });
+
+/** The page as the printer gets it, with the margins that the browser uses. */
+export async function print(page: Page, name: string) {
+  const size = page.viewportSize();
+  // A sheet is narrower than a screen. What is for small screens stays out of it.
+  await page.setViewportSize({ width: 720, height: 960 });
+  await page.emulateMedia({ media: "print" });
+  const { wide, stacked } = await page.evaluate(() => ({
+    wide: document.documentElement.scrollWidth > innerWidth,
+    stacked: [...document.querySelectorAll("main table thead")].some(
+      (head) => !head.checkVisibility(),
+    ),
+  }));
+  if (process.env.SCREENSHOTS)
+    await page.pdf({
+      path: `${process.env.SCREENSHOTS}/${name}.pdf`,
+      preferCSSPageSize: true,
+      format: "Letter",
+    });
+  await page.emulateMedia({ media: "screen" });
+  if (size) await page.setViewportSize(size);
+  if (wide || stacked)
+    throw new Error(`${name} does not fit on paper: ${wide}, ${stacked}`);
+}

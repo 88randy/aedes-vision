@@ -8,8 +8,8 @@ use super::{amount, folio, holder_name, kind_name};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
-    State, dates,
-    organization::Logo,
+    dates,
+    document::{Document, PrintButton},
     parts::{Remote, Shape, remote, work},
     signatures::Signers,
 };
@@ -22,17 +22,6 @@ pub fn VoucherPage() -> impl IntoView {
         let folio: i32 = params.with(|p| p.get("folio"))?.parse().ok()?;
         Some(format!("/api/inventory/vouchers/{folio}"))
     });
-    let organization = move || {
-        work.state.with(|state| match state {
-            State::In(me) => {
-                me.organizations.iter().find(|o| Some(o.id) == me.active_organization).map(|o| o.name.clone())
-            }
-            _ => None,
-        })
-    };
-    let print = move |_| {
-        let _ = window().print();
-    };
     view! {
         {lines
             .show_after(Shape::Text, move |lines| {
@@ -59,19 +48,12 @@ pub fn VoucherPage() -> impl IntoView {
                     .collect_view();
                 Some(
                     view! {
-                        <article class="voucher">
-                            <header>
-                                <div>
-                                    <Logo />
-                        <p class="soft">{organization}</p>
-                                    <h1>{title}</h1>
-                                </div>
-                                <dl>
-                                    <div><dt>{t!("Folio")}</dt><dd class="code">{folio(first.folio)}</dd></div>
-                                    <div><dt>{t!("Fecha")}</dt><dd>{dates::moment(first.at)}</dd></div>
-                                    <div><dt>{t!("Registró")}</dt><dd>{first.made_by}</dd></div>
-                                </dl>
-                            </header>
+                        <div class="print-bar no-print"><PrintButton text=t!("Imprimir vale") /></div>
+                        <Document
+                            title
+                            folio=folio(first.folio)
+                            facts=vec![(t!("Fecha"), dates::moment(first.at)), (t!("Registró"), first.made_by)]
+                        >
                             <table class="ledger">
                                 <thead>
                                     <tr>
@@ -87,8 +69,7 @@ pub fn VoucherPage() -> impl IntoView {
                             </table>
                             {reason.map(|reason| view! { <p>{t!("Motivo: {reason}")}</p> })}
                             <Signers paper=Paper::Voucher folio=first.folio />
-                        </article>
-                        <div class="no-print"><button class="secondary" on:click=print>{t!("Imprimir vale")}</button></div>
+                        </Document>
                     },
                 )
             })}

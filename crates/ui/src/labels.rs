@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use crate::words::t;
 use crate::{
     api,
+    document::PrintButton,
     parts::{CenterChoice, Form, Sending, TextField, matches, work},
     points::{self, More, SHOWN},
     qr::Qr,
@@ -31,7 +32,7 @@ pub fn Labels() -> impl IntoView {
         }
     };
     view! {
-        <header class="title">
+        <header class="title no-print">
             <h1>{t!("Etiquetas")}</h1>
             <div class="actions no-print"><Show when=move || made.get().is_none()><CenterChoice /></Show></div>
         </header>
@@ -115,9 +116,6 @@ pub fn Sheet(labels: Vec<Label>) -> impl IntoView {
     if labels.is_empty() {
         return ().into_any();
     }
-    let print = move |_| {
-        let _ = window().print();
-    };
     let labels = labels
         .into_iter()
         .map(|Label { code, name, detail }| {
@@ -130,7 +128,7 @@ pub fn Sheet(labels: Vec<Label>) -> impl IntoView {
         })
         .collect_view();
     view! {
-        <div class="no-print"><button class="primary" on:click=print>{t!("Imprimir")}</button></div>
+        <div class="print-bar no-print"><PrintButton text=t!("Imprimir") class="primary" /></div>
         <ul class="labels">{labels}</ul>
     }
     .into_any()

@@ -12,14 +12,14 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::document::{Document, PrintButton};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
-    State, api, dates,
+    api, dates,
     feedback::tell,
     incidents::LongText,
     measures::{count, economy, fuel, fuel_amount, fuel_read, fuel_unit, money, road, road_read, road_written},
-    organization::Logo,
     parts::{
         CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, Stepper, TextField, WithReason, matches,
         remote, work,
@@ -830,17 +830,6 @@ pub fn LoanPaper() -> impl IntoView {
         let folio: i32 = params.with(|p| p.get("folio"))?.parse().ok()?;
         Some(format!("/api/motorcycle-loans/{folio}"))
     });
-    let organization = move || {
-        work.state.with(|state| match state {
-            State::In(me) => {
-                me.organizations.iter().find(|o| Some(o.id) == me.active_organization).map(|o| o.name.clone())
-            }
-            _ => None,
-        })
-    };
-    let print = move |_| {
-        let _ = window().print();
-    };
     loan.show_after(Shape::Text, move |loan| {
         let day = dates::moment;
         name_page(folio(loan.folio));
@@ -856,31 +845,24 @@ pub fn LoanPaper() -> impl IntoView {
             }
         });
         view! {
-            <article class="voucher">
-                <header>
-                    <div>
-                        <Logo />
-                        <p class="soft">{organization}</p>
-                        <h1>{t!("Carta responsiva de moto")}</h1>
-                    </div>
-                    <dl>
-                        <div><dt>{t!("Folio")}</dt><dd class="code">{folio(loan.folio)}</dd></div>
-                        <div><dt>{t!("Fecha")}</dt><dd>{day(loan.given_at)}</dd></div>
-                        <div><dt>{t!("Entregó")}</dt><dd>{loan.given_by.clone()}</dd></div>
-                    </dl>
-                </header>
-                <dl>
-                    <div><dt>{t!("Moto")}</dt><dd>{loan.motorcycle_name}</dd></div>
-                    <div><dt>{t!("Placa")}</dt><dd class="code">{loan.plate}</dd></div>
-                    <div><dt>{odometer_label(false)}</dt><dd>{road(loan.given_odometer)}</dd></div>
-                    <div><dt>{t!("Responsable")}</dt><dd>{loan.person_name.clone()}</dd></div>
-                </dl>
+            <div class="print-bar no-print"><PrintButton text=t!("Imprimir carta") /></div>
+            <Document
+                title=t!("Carta responsiva de moto")
+                folio=folio(loan.folio)
+                facts=vec![
+                    (t!("Fecha"), day(loan.given_at)),
+                    (t!("Moto"), loan.motorcycle_name),
+                    (t!("Placa"), loan.plate),
+                    (odometer_label(false), road(loan.given_odometer)),
+                    (t!("Entregó"), loan.given_by),
+                    (t!("Responsable"), loan.person_name),
+                ]
+            >
                 {loan.given_note.map(|note| view! { <p class="said">{t!("Cómo se entregó: {note}")}</p> })}
                 <p class="terms">{loan.terms}</p>
                 <Signers paper=Paper::Loan folio=loan.folio />
                 {returned}
-            </article>
-            <div class="no-print"><button class="secondary" on:click=print>{t!("Imprimir carta")}</button></div>
+            </Document>
         }
     })
 }

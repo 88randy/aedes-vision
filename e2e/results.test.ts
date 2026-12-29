@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Route } from "playwright";
-import { enterAsAdmin, open, shot, menu } from "./browser";
+import { enterAsAdmin, open, shot, menu, print } from "./browser";
 import { collect } from "./seed";
 import { startServer } from "./server";
 import { streets } from "./streets";
@@ -145,6 +145,9 @@ test("a week is read, reviewed and traced", async () => {
   ).toBe(true);
   await shot(page, "o3-report-narrow", { fullPage: true });
   if (size) await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await print(page, "p4-report");
+  await page.emulateMedia({ colorScheme: "light" });
   await page.getByRole("button", { name: "Mensual" }).click();
   await page.getByRole("heading", { name: "Reporte mensual" }).waitFor();
   await page.getByRole("button", { name: "Periodo siguiente" }).click();
@@ -154,12 +157,6 @@ test("a week is read, reviewed and traced", async () => {
   expect(await page.getByRole("button", { name: "Mensual" }).isVisible()).toBe(
     false,
   );
-  if (process.env.SCREENSHOTS)
-    await page.pdf({
-      path: `${process.env.SCREENSHOTS}/o2-report.pdf`,
-      format: "Letter",
-      margin: { top: "1cm", bottom: "1cm", left: "1cm", right: "1cm" },
-    });
   await page.emulateMedia({ media: "screen" });
 
   // A button with only an icon says its name, and Escape takes it away.
