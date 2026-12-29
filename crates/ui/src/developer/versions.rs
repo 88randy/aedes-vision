@@ -9,6 +9,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
 use super::{VERSIONS, state};
+use crate::picker::{Choice, Picker};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -372,7 +373,7 @@ fn Send(path: String, phones: Vec<AppPhone>, detail: Remote<AppVersionDetail>, c
     })
     .collect_view();
     let which = move || {
-        let (label, first, options): (_, _, Vec<(Uuid, String)>) = match to.get() {
+        let (label, empty, choices): (_, _, Vec<Choice>) = match to.get() {
             To::Everyone => return None,
             To::Phone => (
                 t!("Teléfono"),
@@ -380,26 +381,18 @@ fn Send(path: String, phones: Vec<AppPhone>, detail: Remote<AppVersionDetail>, c
                 phones.with_value(|all| {
                     all.iter()
                         .filter(|p| !p.is_sent)
-                        .map(|p| (p.id, format!("{}, {}", p.name, p.client_name)))
+                        .map(|p| Choice { detail: p.client_name.clone(), ..Choice::new(p.id, p.name.clone()) })
                         .collect()
                 }),
             ),
             To::Client => (
                 t!("Empresa"),
                 t!("Elige la empresa"),
-                clients.value().unwrap_or_default().into_iter().map(|c| (c.id, c.name)).collect(),
+                clients.value().unwrap_or_default().into_iter().map(|c| Choice::new(c.id, c.name)).collect(),
             ),
         };
-        let options =
-            options.into_iter().map(|(id, name)| view! { <option value=id.to_string()>{name}</option> }).collect_view();
         Some(view! {
-            <div class="field">
-                <label for="which">{label}</label>
-                <select id="which" required on:change=move |e| chosen.set(event_target_value(&e))>
-                    <option value="">{first}</option>
-                    {options}
-                </select>
-            </div>
+            <Picker label choices value=chosen pick=Callback::new(move |id| chosen.set(id)) empty required=true />
         })
     };
     view! {

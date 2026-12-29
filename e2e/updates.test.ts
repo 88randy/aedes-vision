@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot, menu } from "./browser";
+import { enterAsAdmin, open, shot, menu, choose, picked } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -59,9 +59,12 @@ test("a version reaches a phone without getting in the way of the work", async (
   await page.getByRole("heading", { name: "Versión 1.0.0" }).waitFor();
   await page.getByText("Todavía no llega a ninguno").waitFor();
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await picked(panel, "Teléfono").click();
   await panel
-    .getByLabel("Teléfono", { exact: true })
-    .selectOption({ index: 1 });
+    .locator(".picker:popover-open")
+    .getByRole("option")
+    .first()
+    .click();
   await shot(page, "app-send");
   await panel.getByRole("button", { name: "Enviar versión" }).click();
   await page.getByText("Pendiente. Última conexión").waitFor();
@@ -123,7 +126,7 @@ test("a version reaches a phone without getting in the way of the work", async (
   // Now a new phone can install it.
   await ana.reload();
   await ana.getByRole("button", { name: "Conectar teléfono" }).click();
-  await ana.getByLabel("Quién lo usa").selectOption("Leo Paz");
+  await choose(ana, "Quién lo usa", "Leo Paz");
   await ana.getByLabel("Nombre del teléfono").fill("Moto 2");
   await ana.getByRole("button", { name: "Crear código" }).click();
   await ana

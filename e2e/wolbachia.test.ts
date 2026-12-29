@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot } from "./browser";
+import { api, enterAsAdmin, open, shot, choose } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -55,7 +55,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   const panel = page.getByRole("dialog");
   const add = async (quadrant: string, quantity: string) => {
     await page.getByRole("button", { name: "Agregar muestra" }).click();
-    await panel.getByLabel("Cuadrante", { exact: true }).selectOption(quadrant);
+    await choose(panel, "Cuadrante", quadrant);
     await panel.getByLabel("Cuántos mosquitos").fill(quantity);
     if (quadrant === "C-1") await shot(page, "m9-new");
     await panel.getByRole("button", { name: "Agregar muestra" }).click();
@@ -71,7 +71,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   });
   await add("C-1", "40");
   await page.getByRole("button", { name: "Agregar muestra" }).click();
-  await panel.getByLabel("Cuadrante", { exact: true }).selectOption("C-2");
+  await choose(panel, "Cuadrante", "C-2");
   await panel.getByLabel("Cuántos mosquitos").fill("30");
   arrive();
   await page.getByText("W-000001").waitFor();

@@ -8,6 +8,7 @@ use aedes_domain::wolbachia::{
 use leptos::prelude::*;
 use uuid::Uuid;
 
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
@@ -267,7 +268,7 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
     let sending = Sending::new(work.state);
     let from_bag = RwSignal::new(false);
     let bag = RwSignal::new(String::new());
-    let quadrant = RwSignal::new(None::<Uuid>);
+    let quadrant = RwSignal::new(String::new());
     let stage = RwSignal::new(Stage::Adult);
     let quantity = RwSignal::new(String::new());
     let collected = RwSignal::new(dates::today().to_string());
@@ -275,7 +276,7 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
         let source = if from_bag.get_untracked() {
             Some(Source::Bag(bag.get_untracked()))
         } else {
-            quadrant.get_untracked().map(Source::Quadrant)
+            quadrant.get_untracked().parse().ok().map(Source::Quadrant)
         };
         let (Some(center_id), Some(collected_on), Some(source)) =
             (work.center(), dates::parse(&collected.get_untracked()), source)
@@ -295,7 +296,8 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
             tell(t!("Muestra agregada"));
         });
     };
-    let options = StoredValue::new(quadrants);
+    let choices: Vec<_> = quadrants.into_iter().map(|(id, code)| Choice::new(id, code)).collect();
+    let choices = Signal::stored(choices);
     view! {
         <Panel title=t!("Agregar muestra") close>
             <Form sending action=t!("Agregar muestra") submit>
@@ -310,23 +312,15 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
                     if from_bag.get() {
                         return view! { <TextField label=t!("Código de la bolsa") value=bag /> }.into_any();
                     }
-                    let options = options
-                        .get_value()
-                        .into_iter()
-                        .map(|(id, code)| view! { <option value=id.to_string()>{code}</option> })
-                        .collect_view();
                     view! {
-                        <div class="field">
-                            <label for="quadrant">{t!("Cuadrante")}</label>
-                            <select
-                                id="quadrant"
-                                required
-                                on:change=move |e| quadrant.set(event_target_value(&e).parse().ok())
-                            >
-                                <option value="">{t!("Elige el cuadrante")}</option>
-                                {options}
-                            </select>
-                        </div>
+                        <Picker
+                            label=t!("Cuadrante")
+                            choices
+                            value=quadrant
+                            pick=Callback::new(move |id| quadrant.set(id))
+                            empty=t!("Elige el cuadrante")
+                            required=true
+                        />
                     }
                         .into_any()
                 }}

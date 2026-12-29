@@ -1,6 +1,7 @@
 //! What is being changed, beside the map.
 
 use crate::measures::{distance, surface};
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use aedes_domain::{
     shapes::Shape,
@@ -57,34 +58,25 @@ pub fn Side() -> impl IntoView {
 #[component]
 fn Pick() -> impl IntoView {
     let editor = editor();
-    let choose = move |event: web_sys::Event| {
-        if let Ok(id) = event_target_value(&event).parse() {
+    let choose = move |id: String| {
+        if let Ok(id) = id.parse() {
             editor.load(id);
             request_animation_frame(move || {
                 order("fit", Some(id));
             });
         }
     };
-    let options = move || {
+    let choices = Signal::derive(move || {
         editor.saved.with(|saved| {
             let quadrants = saved.areas.iter().filter(|area| area.kind == Kind::Quadrant && area.is_active);
-            quadrants
-                .map(|area| {
-                    let id = area.id;
-                    let is_chosen = move || editor.selected.get() == Some(id);
-                    view! { <option value=id.to_string() selected=is_chosen>{area.code.clone()}</option> }
-                })
-                .collect_view()
+            quadrants.map(|area| Choice::new(area.id, area.code.clone())).collect::<Vec<_>>()
         })
-    };
+    });
+    let value = Signal::derive(move || editor.selected.get().map(|id| id.to_string()).unwrap_or_default());
     let label = if editor.work.is_admin() { t!("Cuadrante a corregir") } else { t!("Cuadrante") };
     view! {
-        <div class="card field">
-            <label for="pick">{label}</label>
-            <select id="pick" on:change=choose>
-                <option value="" disabled selected>{t!("Elige un cuadrante")}</option>
-                {options}
-            </select>
+        <div class="card">
+            <Picker label choices value pick=Callback::new(choose) empty=t!("Elige un cuadrante") />
         </div>
     }
 }

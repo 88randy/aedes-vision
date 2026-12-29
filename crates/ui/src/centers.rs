@@ -8,12 +8,13 @@ use leptos_router::{
     hooks::{use_navigate, use_query_map},
 };
 
+use crate::picker::Picker;
 use crate::words::t;
 use crate::{
     api,
     feedback::tell,
     map::HomeMap,
-    organization::{ZoneOptions, zones_of},
+    organization::{zone_choices, zones_of},
     parts::{Check, DaysChoice, Form, Nothing, Panel, Sending, TextField, work},
     region::zone_name,
     streets::StreetsNotice,
@@ -129,21 +130,20 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                 <details class="more" open=has_more>
                     <summary>{t!("Lo propio de este centro")}</summary>
                     <div class="stack">
-                        <div class="field">
-                            <label for="center-zone">{t!("Zona horaria")}</label>
-                            <select id="center-zone" on:change=move |e| zone.set(event_target_value(&e))>
-                                <option value="" selected=move || zone.with(String::is_empty)>
-                                    {move || {
-                                        let own = region.get().map(|r| format!(": {}", zone_name(&r.time_zone)));
-                                        t!("La de la organización{}", own.unwrap_or_default())
-                                    }}
-                                </option>
-                                <ZoneOptions
-                                    country=Signal::derive(move || region.get().map(|r| r.country).unwrap_or_default())
+                        {move || {
+                            let own = region.get().map(|r| format!(": {}", zone_name(&r.time_zone)));
+                            let country = region.get().map(|r| r.country).unwrap_or_default();
+                            view! {
+                                <Picker
+                                    label=t!("Zona horaria")
+                                    choices=zone_choices(&country, zone.get_untracked())
                                     value=zone
+                                    pick=Callback::new(move |value| zone.set(value))
+                                    empty=t!("La de la organización{}", own.unwrap_or_default())
+                                    clears=true
                                 />
-                            </select>
-                        </div>
+                            }
+                        }}
                         <Check
                             label=t!("Trabaja otros días que la organización")
                             checked=has_own_days

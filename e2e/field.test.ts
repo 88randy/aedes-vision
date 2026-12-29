@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot } from "./browser";
+import { api, enterAsAdmin, open, shot, choose } from "./browser";
 import { startPhone } from "./phone";
 import { PASSWORD, startServer } from "./server";
 import { streets } from "./streets";
@@ -86,7 +86,7 @@ test("a workday without signal reaches the server once", async () => {
   await page.getByRole("link", { name: "Teléfonos" }).click();
   await page.getByRole("button", { name: "Conectar teléfono" }).click();
   const panel = page.getByRole("dialog");
-  await panel.getByLabel("Quién lo usa").selectOption("Leo Paz");
+  await choose(panel, "Quién lo usa", "Leo Paz");
   await panel.getByLabel("Nombre del teléfono").fill("Moto 1");
   await panel.getByLabel("Todo el recorrido").check();
   await shot(page, "m3-connect");

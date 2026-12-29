@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { openAccount, enterAsAdmin, open, shot, signIn } from "./browser";
+import {
+  openAccount,
+  enterAsAdmin,
+  open,
+  shot,
+  signIn,
+  choose,
+} from "./browser";
 import { PASSWORD, startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -96,7 +103,13 @@ test("an admin prepares a center, invites field staff and plans the week", async
   await page.getByRole("checkbox", { name: "Mercado" }).check();
   await page.getByRole("checkbox", { name: "Parque" }).check();
   await page.getByText("2 puntos elegidos").waitFor();
-  await page.getByLabel("Persona").selectOption("Luz Mora");
+  // Without a person nothing is sent, and writing opens the list.
+  await page.getByRole("button", { name: "Asignar visitas" }).click();
+  await page.keyboard.type("L");
+  await page.locator(".picker:popover-open").waitFor();
+  await shot(page, "m2-picker");
+  await page.keyboard.press("Escape");
+  await choose(page, "Persona", "Luz Mora");
   await page.getByLabel("Repetir").selectOption("Cada semana, 2 semanas");
   await shot(page, "m2-visits-selecting");
   await page.getByRole("button", { name: "Asignar visitas" }).click();

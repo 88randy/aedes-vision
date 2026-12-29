@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use uuid::Uuid;
 
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
@@ -121,17 +122,17 @@ fn Connect(phones: Remote<Vec<Device>>, close: Callback<()>) -> impl IntoView {
                 return view! { <p>{t!("Primero invita a una persona de campo. ")} <A href="/personas">{t!("Ir a Personas")}</A></p> }
                     .into_any();
             }
-            let options =
-                people.into_iter().map(|p| view! { <option value=p.id.to_string()>{p.display_name}</option> }).collect_view();
+            let choices: Vec<_> = people.into_iter().map(|p| Choice::new(p.id, p.display_name)).collect();
             view! {
                 <Form sending action=t!("Crear código") submit>
-                    <div class="field">
-                        <label for="person">{t!("Quién lo usa")}</label>
-                        <select id="person" required on:change=move |e| person.set(event_target_value(&e))>
-                            <option value="">{t!("Elige a la persona")}</option>
-                            {options}
-                        </select>
-                    </div>
+                    <Picker
+                        label=t!("Quién lo usa")
+                        choices
+                        value=person
+                        pick=Callback::new(move |id| person.set(id))
+                        empty=t!("Elige a la persona")
+                        required=true
+                    />
                     <TextField label=t!("Nombre del teléfono") value=name />
                     <Mode mode />
                 </Form>

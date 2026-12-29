@@ -9,6 +9,8 @@ import {
   setUpSecondFactor,
   shot,
   zoomToCity,
+  choose,
+  picked,
 } from "./browser";
 import { PASSWORD, startServer } from "./server";
 
@@ -41,11 +43,9 @@ test("each organization works with what its country uses", async () => {
   await page.getByRole("link", { name: "Organización", exact: true }).click();
   await page.getByRole("link", { name: "Datos generales" }).click();
   await page.getByLabel("Nombre").fill("Programa Andino");
-  await page.getByLabel("País").selectOption({ label: "Colombia" });
-  expect(await page.getByLabel("Moneda").inputValue()).toBe("COP");
-  expect(await page.getByLabel("Zona horaria").inputValue()).toBe(
-    "America/Bogota",
-  );
+  await choose(page, "País", "Colombia");
+  expect(await picked(page, "Moneda").textContent()).toContain("COP");
+  expect(await picked(page, "Zona horaria").textContent()).toContain("Bogot");
   await page.getByLabel("La semana empieza en").selectOption("1");
   await shot(page, "region-organization");
   await page.getByRole("button", { name: "Guardar datos" }).click();
@@ -87,7 +87,7 @@ test("each organization works with what its country uses", async () => {
   await panel.getByLabel("Nombre").fill("Leticia");
   await panel.getByLabel("Clave").fill("L-1");
   await panel.getByText("Lo propio de este centro").click();
-  await panel.getByLabel("Zona horaria").selectOption("Pacific/Kiritimati");
+  await choose(panel, "Zona horaria", "Kiritimati");
   await panel.getByLabel("Trabaja otros días que la organización").check();
   expect(await panel.locator(".chips .chip").allTextContents()).toEqual(
     "lun mar mié jue vie sáb dom".split(" "),
@@ -128,11 +128,9 @@ test("each organization works with what its country uses", async () => {
   await dev.getByRole("button", { name: "Crear empresa" }).click();
   const form = dev.getByRole("dialog");
   await form.getByLabel("Nombre", { exact: true }).fill("Condado Sur");
-  await form.getByLabel("País").selectOption({ label: "Estados Unidos" });
+  await choose(form, "País", "Estados Unidos");
   expect(await form.getByLabel("Medidas").inputValue()).toBe("imperial");
-  expect(await form.getByLabel("Zona horaria").inputValue()).toBe(
-    "America/New_York",
-  );
+  expect(await picked(form, "Zona horaria").textContent()).toContain("York");
   expect(await form.getByLabel("Idioma").inputValue()).toBe("en");
   await form.getByLabel("Nombre de la persona").fill("Kim");
   await form.getByLabel("Correo").fill("kim@example.test");

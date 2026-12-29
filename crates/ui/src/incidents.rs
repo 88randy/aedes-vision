@@ -8,6 +8,7 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
 
 use crate::parts::Nothing;
+use crate::picker::{Choice, Picker};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -32,11 +33,8 @@ pub fn kind_name(kind: IncidentKind) -> &'static str {
     }
 }
 
-fn people_options(people: &[(Uuid, String)], current: Option<Uuid>) -> impl IntoView + use<> {
-    people
-        .iter()
-        .map(|(id, name)| view! { <option value=id.to_string() selected=Some(*id) == current>{name.clone()}</option> })
-        .collect_view()
+fn choices(people: Vec<(Uuid, String)>) -> Vec<Choice> {
+    people.into_iter().map(|(id, name)| Choice::new(id, name)).collect()
 }
 
 #[component]
@@ -171,7 +169,7 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
     let kind = RwSignal::new(IncidentKind::Ovitrap);
     let description = RwSignal::new(String::new());
     let is_urgent = RwSignal::new(false);
-    let assignee = RwSignal::new(None::<Uuid>);
+    let assignee = RwSignal::new(String::new());
     let navigate = use_navigate();
     let submit = move || {
         let Some(center_id) = work.center() else { return };
@@ -180,7 +178,7 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
             kind: kind.get_untracked(),
             description: description.get_untracked(),
             is_urgent: is_urgent.get_untracked(),
-            assignee_id: assignee.get_untracked(),
+            assignee_id: assignee.get_untracked().parse().ok(),
         };
         let navigate = navigate.clone();
         sending.run(async move { api::post::<String>("/api/incidents", &body).await }, move |code| {
@@ -206,13 +204,14 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
                     </select>
                 </div>
                 <LongText label=t!("Qué pasó") value=description />
-                <div class="field">
-                    <label for="incident-person">{t!("Responsable (opcional)")}</label>
-                    <select id="incident-person" on:change=move |e| assignee.set(event_target_value(&e).parse().ok())>
-                        <option value="">{t!("Sin asignar")}</option>
-                        {people_options(&people, None)}
-                    </select>
-                </div>
+                <Picker
+                    label=t!("Responsable (opcional)")
+                    choices=choices(people)
+                    value=assignee
+                    pick=Callback::new(move |id| assignee.set(id))
+                    empty=t!("Sin asignar")
+                    clears=true
+                />
                 <Check label=t!("Es urgente") checked=is_urgent change=Callback::new(move |v| is_urgent.set(v)) />
             </Form>
         </Panel>
@@ -290,6 +289,7 @@ fn Detail(
     let current = incident.assignee.as_ref().map(|(id, _)| *id);
     // Someone who left the center can still be the one in charge.
     let gone = incident.assignee.clone().filter(|(id, _)| people.iter().all(|(other, _)| other != id));
+    let in_charge = gone.map_or(t!("Sin asignar").to_owned(), |(_, name)| name);
     let marks: Vec<Mark> = incident
         .location
         .map(|place| Mark {
@@ -339,22 +339,18 @@ fn Detail(
         <div class="incident">
             <section class="stack">
                 <p class="said">{incident.description}</p>
-                <div class="field">
-                    <label for="solver">{t!("Responsable")}</label>
-                    <select
-                        id="solver"
-                        disabled=move || is_closed || sending.busy.get()
-                        on:change=move |e| {
-                            if let Ok(person) = event_target_value(&e).parse() {
-                                send(IncidentStep::Assign(person));
-                            }
+                <Picker
+                    label=t!("Responsable")
+                    choices=choices(people)
+                    value=Signal::stored(current.map(|id| id.to_string()).unwrap_or_default())
+                    pick=Callback::new(move |id: String| {
+                        if let Ok(person) = id.parse() {
+                            send(IncidentStep::Assign(person));
                         }
-                    >
-                        {current.is_none().then(|| view! { <option value="" selected>{t!("Sin asignar")}</option> })}
-                        {gone.map(|(_, name)| view! { <option value="" selected>{name}</option> })}
-                        {people_options(&people, current)}
-                    </select>
-                </div>
+                    })
+                    empty=in_charge
+                    disabled=Signal::derive(move || is_closed || sending.busy.get())
+                />
                 <p class="message" role="alert">{sending.message}</p>
                 {if has_place {
                     view! { <PointMap marks pick=Callback::new(|_| ()) /> }.into_any()

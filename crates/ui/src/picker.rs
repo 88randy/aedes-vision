@@ -37,15 +37,23 @@ pub fn Picker(
     #[prop(into)] value: Signal<String>,
     pick: Callback<String>,
     /// What it says while nothing is chosen.
-    #[prop(default = t!("Elige"))]
-    empty: &'static str,
+    #[prop(default = t!("Elige").to_owned(), into)]
+    empty: String,
     /// Whether it can go back to nothing.
     #[prop(optional)]
     clears: bool,
+    /// Whether the form waits for it.
+    #[prop(optional)]
+    required: bool,
+    #[prop(optional, into)] disabled: Signal<bool>,
+    /// The label is only heard.
+    #[prop(optional)]
+    bare: bool,
 ) -> impl IntoView {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let id = StoredValue::new(format!("picker-{}", COUNT.fetch_add(1, Ordering::Relaxed)));
     let part = move |name: &str| id.with_value(|id| format!("{id}-{name}"));
+    let empty = StoredValue::new(empty);
     let button = NodeRef::<html::Button>::new();
     let list = NodeRef::<html::Div>::new();
     let is_open = RwSignal::new(false);
@@ -56,7 +64,7 @@ pub fn Picker(
             return Vec::new();
         }
         let search = search.get();
-        let none = (clears && search.is_empty()).then(|| Choice::new("", empty));
+        let none = (clears && search.is_empty()).then(|| Choice::new("", empty.get_value()));
         let choices = choices.get();
         none.into_iter().chain(choices.into_iter().filter(|c| matches(&search, &c.text, &c.detail))).collect::<Vec<_>>()
     });
@@ -79,10 +87,12 @@ pub fn Picker(
             let _ = list.hide_popover();
         }
     };
+    let owner = StoredValue::new(Owner::current().unwrap_or_default());
     let choose = move |n: usize| {
         if let Some(choice) = found.with_untracked(|found| found.get(n).cloned()) {
             close();
-            pick.run(choice.value);
+            // What it creates outlives the row that was pressed.
+            owner.with_value(|owner| owner.with(|| pick.run(choice.value)));
         }
     };
     let press = move |event: ev::KeyboardEvent| {
@@ -148,19 +158,37 @@ pub fn Picker(
     };
     view! {
         <div class="field">
-            <label for=part("button") id=part("label")>{label}</label>
+            <label for=part("button") id=part("label") class:hidden=bare>{label}</label>
+            {required
+                .then(|| {
+                    view! {
+                        // A button is never missing for the browser, so this says that something was not chosen.
+                        <input
+                            class="needed"
+                            required
+                            tabindex="-1"
+                            aria-label=label
+                            prop:value=value
+                            on:input=move |event| {
+                                event_target::<web_sys::HtmlInputElement>(&event).set_value(&value.get_untracked());
+                                open();
+                            }
+                        />
+                    }
+                })}
             <button
                 type="button"
                 node_ref=button
                 id=part("button")
                 class="picked"
+                disabled=disabled
                 class:empty=move || chosen.get().is_none()
                 aria-haspopup="listbox"
                 aria-expanded=move || is_open.get().to_string()
                 aria-labelledby=format!("{} {}", part("label"), part("button"))
                 on:click=move |_| open()
             >
-                {move || chosen.get().unwrap_or_else(|| empty.to_owned())}
+                {move || chosen.get().unwrap_or_else(|| empty.get_value())}
             </button>
             <div
                 node_ref=list

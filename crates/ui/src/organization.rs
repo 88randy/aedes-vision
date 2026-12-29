@@ -10,6 +10,7 @@ use leptos_router::components::A;
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::{Blob, File, HtmlInputElement};
 
+use crate::picker::{Choice, Picker};
 use crate::words::{languages, t};
 use crate::{
     State, api,
@@ -90,7 +91,7 @@ pub fn zones_of(country: &str) -> Vec<String> {
 }
 
 #[component]
-fn Choice(
+fn Short(
     id: &'static str,
     label: &'static str,
     options: Vec<(String, String)>,
@@ -113,37 +114,25 @@ fn Choice(
 }
 
 /// The ones of the country first, and then the rest of the world.
-#[component]
-pub fn ZoneOptions(
-    #[prop(into)] country: Signal<String>,
-    /// Empty when none is chosen.
-    #[prop(into)]
-    value: Signal<String>,
-) -> impl IntoView {
-    move || {
-        let chosen = value.get_untracked();
-        let near = zones_of(&country.get());
-        let mut far: Vec<String> = region::zones().iter().map(|zone| time_zone(zone).to_owned()).collect();
-        // The one that is saved is always there, even if this browser does not know it.
-        if !chosen.is_empty() && !near.contains(&chosen) && !far.contains(&chosen) {
-            far.push(chosen);
-        }
-        far.retain(|zone| !near.contains(zone));
-        let list = |mut zones: Vec<String>| {
-            zones.sort_by_key(|zone| zone_name(zone));
-            zones
-                .into_iter()
-                .map(|zone| {
-                    let (own, name) = (zone.clone(), zone_name(&zone));
-                    view! { <option value=zone selected=move || value.with(|v| *v == own)>{name}</option> }
-                })
-                .collect_view()
-        };
-        view! {
-            {(!near.is_empty()).then(|| view! { <optgroup label=t!("De este país")>{list(near)}</optgroup> })}
-            <optgroup label=t!("Todas")>{list(far)}</optgroup>
-        }
+pub fn zone_choices(country: &str, chosen: String) -> Vec<Choice> {
+    let near = zones_of(country);
+    let mut far: Vec<String> = region::zones().iter().map(|zone| time_zone(zone).to_owned()).collect();
+    // The one that is saved is always there, even if this browser does not know it.
+    if !chosen.is_empty() && !near.contains(&chosen) && !far.contains(&chosen) {
+        far.push(chosen);
     }
+    far.retain(|zone| !near.contains(zone));
+    let named = |zones: Vec<String>, detail: &str| {
+        let mut list: Vec<_> = zones
+            .into_iter()
+            .map(|zone| Choice { text: zone_name(&zone), value: zone, detail: detail.to_owned() })
+            .collect();
+        list.sort_by(|a, b| a.text.cmp(&b.text));
+        list
+    };
+    let mut all = named(near, t!("De este país"));
+    all.extend(named(far, ""));
+    all
 }
 
 #[component]
@@ -160,35 +149,38 @@ pub fn RegionFields(
     let starts = [("0", t!("Domingo")), ("1", t!("Lunes"))];
     let named = |options: [(&str, &str); 2]| options.map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
     let country = read(|r| r.country.clone());
+    let zones = Memo::new(move |_| zone_choices(&country.get(), chosen.with(|r| r.time_zone.clone())));
+    let list = |options: Vec<(String, String)>| -> Vec<_> {
+        options.into_iter().map(|(code, name)| Choice::new(code, name)).collect()
+    };
     let rest = view! {
-        <div class="field">
-            <label for="zone">{t!("Zona horaria")}</label>
-            <select id="zone" on:change=move |e| chosen.update(|r| r.time_zone = event_target_value(&e))>
-                <ZoneOptions country=Signal::derive(move || country.get()) value=read(|r| r.time_zone.clone()) />
-            </select>
-        </div>
-        <Choice
+        <Picker
+            label=t!("Zona horaria")
+            choices=zones
+            value=read(|r| r.time_zone.clone())
+            pick=set(|r, value| r.time_zone = value)
+        />
+        <Short
             id="language"
             label=t!("Idioma")
             options=languages()
             value=read(|r| r.language.as_str().to_owned())
             change=set(|r, value| r.language = Language::parse(&value).unwrap_or(r.language))
         />
-        <Choice
-            id="currency"
+        <Picker
             label=t!("Moneda")
-            options=region::currencies()
+            choices=list(region::currencies())
             value=read(|r| r.currency.clone())
-            change=set(|r, value| r.currency = value)
+            pick=set(|r, value| r.currency = value)
         />
-        <Choice
+        <Short
             id="units"
             label=t!("Medidas")
             options=named(units)
             value=read(|r| r.units.as_str().to_owned())
             change=set(|r, value| r.units = Units::parse(&value).unwrap_or(r.units))
         />
-        <Choice
+        <Short
             id="week-start"
             label=t!("La semana empieza en")
             options=named(starts)
@@ -198,12 +190,11 @@ pub fn RegionFields(
     };
     view! {
         <TextField label=t!("Nombre") value=name />
-        <Choice
-            id="country"
+        <Picker
             label=t!("País")
-            options=region::countries()
+            choices=list(region::countries())
             value=country
-            change=Callback::new(move |code: String| fields.move_to(&code))
+            pick=Callback::new(move |code: String| fields.move_to(&code))
         />
         {if is_brief {
             view! { <details class="more"><summary>{t!("Hora, idioma y medidas")}</summary><div class="stack">{rest}</div></details> }
