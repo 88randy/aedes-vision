@@ -97,7 +97,7 @@ pub fn MovementTable(
                         <th scope="col">{t!("De y para")}</th>
                         <th scope="col" class="figures">{t!("Cantidad")}</th>
                         {shelf.then(|| view! { <th scope="col" class="figures">{place}</th> })}
-                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
+                        <th scope="col"><span class="hidden">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 {days}

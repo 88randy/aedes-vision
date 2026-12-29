@@ -19,7 +19,7 @@ use time::Date;
 use crate::words::t;
 use crate::{
     dates,
-    measures::number,
+    measures::whole,
     parts::{Remote, remote, work},
 };
 
@@ -54,7 +54,7 @@ fn unit_name(unit: Unit, many: bool) -> &'static str {
 
 /// `20 piezas`
 pub fn amount(quantity: i64, unit: Unit) -> String {
-    format!("{} {}", number(usize::try_from(quantity).unwrap_or(0)), unit_name(unit, quantity != 1))
+    format!("{} {}", whole(quantity), unit_name(unit, quantity != 1))
 }
 
 /// `+20 piezas`, with a real minus sign when it leaves.

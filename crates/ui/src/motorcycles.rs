@@ -20,7 +20,8 @@ use crate::{
     measures::{count, economy, fuel, fuel_amount, fuel_read, fuel_unit, money, road, road_read, road_written},
     organization::Logo,
     parts::{
-        CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work,
+        CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, Stepper, TextField, WithReason, matches,
+        remote, work,
     },
     region::is_imperial,
     results::Bars,
@@ -93,7 +94,7 @@ pub fn Motorcycles() -> impl IntoView {
                                 <th scope="col">{t!("Moto")}</th>
                                 <th scope="col">{t!("La tiene")}</th>
                                 <th scope="col">{t!("Próximo servicio")}</th>
-                                <th scope="col" class="figures">{t!("Kilometraje")}</th>
+                                <th scope="col" class="figures">{odometer_label(false)}</th>
                                 <th scope="col" class="figures">{t!("Rendimiento")}</th>
                             </tr>
                         </thead>
@@ -403,9 +404,9 @@ fn Services(services: Vec<Service>, open: RwSignal<Option<Open>>) -> impl IntoVi
                         <th scope="col">{t!("Día")}</th>
                         <th scope="col">{t!("Servicio")}</th>
                         <th scope="col">{t!("Registró")}</th>
-                        <th scope="col" class="figures">{t!("Kilometraje")}</th>
+                        <th scope="col" class="figures">{odometer_label(false)}</th>
                         <th scope="col" class="figures">{t!("Costo")}</th>
-                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
+                        <th scope="col"><span class="hidden">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -482,11 +483,11 @@ fn FuelTable(loads: Vec<FuelLoad>, open: RwSignal<Option<Open>>, with_plate: boo
                         <th scope="col">{t!("Día")}</th>
                         {with_plate.then(|| view! { <th scope="col">{t!("Moto")}</th> })}
                         <th scope="col">{t!("Registró")}</th>
-                        <th scope="col" class="figures">{t!("Kilometraje")}</th>
-                        <th scope="col" class="figures">{t!("Litros")}</th>
+                        <th scope="col" class="figures">{odometer_label(false)}</th>
+                        <th scope="col" class="figures">{fuel_unit()}</th>
                         <th scope="col" class="figures">{t!("Importe")}</th>
                         <th scope="col" class="figures">{t!("Rendimiento")}</th>
-                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
+                        <th scope="col"><span class="hidden">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -758,21 +759,17 @@ pub fn FuelReport() -> impl IntoView {
     let month: Remote<FuelMonth> =
         remote(work.state, move || work.center().map(|id| format!("/api/fuel?center_id={id}&on={}", start.get())));
     let open = RwSignal::new(None::<Open>);
-    let shift = move |days| move |_| start.update(|date| *date = first_of_month(*date + Duration::days(days)));
+    let shift = move |days| start.update(|date| *date = first_of_month(*date + Duration::days(days)));
     view! {
         <header class="title">
             <h1>{t!("Gasolina")}</h1>
             <div class="actions">
                 <CenterChoice />
-                <div class="week">
-                    <button class="quiet" aria-label=t!("Mes anterior") on:click=shift(-1)>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
-                    </button>
-                    <span aria-live="polite">{move || dates::whole_month(start.get())}</span>
-                    <button class="quiet" aria-label=t!("Mes siguiente") on:click=shift(31)>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
-                    </button>
-                </div>
+                <Stepper
+                    labels=(t!("Mes anterior"), t!("Mes siguiente"))
+                    text=Signal::derive(move || dates::whole_month(start.get()))
+                    step=move |is_next| shift(if is_next { 31 } else { -1 })
+                />
             </div>
         </header>
         {month.show_after(Shape::Figures, move |month| view! { <Month month start open /> })}

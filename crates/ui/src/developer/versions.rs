@@ -215,7 +215,7 @@ pub fn Version() -> impl IntoView {
                         </span>
                     </header>
                     {stopped}
-                    {(!version.notes.is_empty()).then(|| view! { <p class="notes">{version.notes.clone()}</p> })}
+                    {(!version.notes.is_empty()).then(|| view! { <p class="said">{version.notes.clone()}</p> })}
                     <dl class="figures">
                         <div class="figure"><dt class="soft">{t!("Teléfonos al día")}</dt><dd><strong>{number(version.updated)}</strong></dd></div>
                         <div class="figure"><dt class="soft">{t!("Pendientes")}</dt><dd><strong>{number(waiting)}</strong></dd></div>
@@ -228,8 +228,10 @@ pub fn Version() -> impl IntoView {
                 }
             })}
         {move || {
-            let AppVersionDetail { version, phones } = detail.value()?;
-            Some(match open.get()? {
+            let shown = open.get()?;
+            // News that arrive meanwhile do not erase what is being written.
+            let AppVersionDetail { version, phones } = untrack(|| detail.value())?;
+            Some(match shown {
                 Open::Send => view! { <Send path=path.get_untracked() phones detail close /> }.into_any(),
                 Open::Edit => view! { <Edit version sending change=Callback::new(move |new| change(new, t!("Cambios guardados"))) close /> }.into_any(),
                 Open::Stop => {

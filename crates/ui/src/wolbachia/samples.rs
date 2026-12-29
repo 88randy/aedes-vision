@@ -12,7 +12,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    measures::{count, number, short},
+    measures::{count, number, short, whole},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, TextField, WithReason, matches, remote, work},
     points::SHOWN,
 };
@@ -22,10 +22,6 @@ fn stage_name(stage: Stage) -> &'static str {
         Stage::Adult => t!("Adultos"),
         Stage::Larva => t!("Larvas"),
     }
-}
-
-fn whole(value: i64) -> String {
-    number(usize::try_from(value).unwrap_or(0))
 }
 
 /// `80 %, 8 de 10`
@@ -258,7 +254,7 @@ fn Row(sample: Sample, selected: RwSignal<HashSet<Uuid>>, open: RwSignal<Option<
             <td data-label=t!("Cuadrante") class="code">{sample.quadrant_code.clone()}</td>
             <td data-label=t!("Recolectada")>{dates::full(sample.collected_on)}</td>
             <td data-label=t!("Estado")><span class=tone>{text}</span></td>
-            <td data-label=t!("Mosquitos") class="figures">{whole(sample.quantity.into())}</td>
+            <td data-label=t!("Mosquitos") class="figures">{whole(sample.quantity)}</td>
             <td data-label=t!("Con Wolbachia") class="figures">{result(sample.tested).unwrap_or_else(|| "–".to_owned())}</td>
             <td><button class="quiet" on:click=move |_| open.set(Some(Open::Void(id)))>{t!("Anular")}</button></td>
         </tr>
@@ -386,7 +382,7 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, saved: Callback<()>, close
         <Panel title=t!("Enviar a laboratorio") close>
             <Form sending action=t!("Registrar envío") submit>
                 <p>
-                    {t!("{}, {} mosquitos", count(list.len(), t!("muestra"), t!("muestras")), whole(mosquitoes.into()))}
+                    {t!("{}, {} mosquitos", count(list.len(), t!("muestra"), t!("muestras")), whole(mosquitoes))}
                 </p>
                 <div class="field">
                     <label for="laboratory">{t!("Laboratorio")}</label>
@@ -422,11 +418,10 @@ fn Results(list: Vec<Sample>, saved: Callback<()>, close: Callback<()>) -> impl 
                 let sample = sample.clone();
                 move || {
                     if positive.get().is_empty() || negative.get().is_empty() {
-                        return view! { <span class="soft">{t!("De {}", whole(pending.into()))}</span> }.into_any();
+                        return view! { <span class="soft">{t!("De {}", whole(pending))}</span> }.into_any();
                     }
                     match read(&sample, positive, negative) {
-                        None => view! { <span class="problem">{t!("Son más de {}", whole(pending.into()))}</span> }
-                            .into_any(),
+                        None => view! { <span class="problem">{t!("Son más de {}", whole(pending))}</span> }.into_any(),
                         Some(test) => {
                             let invalid = usize::try_from(test.invalid).unwrap_or(0);
                             view! { <span class="soft">{count(invalid, t!("inválido"), t!("inválidos"))}</span> }

@@ -229,13 +229,26 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   await shot(page, "i15-warehouses");
   await page.getByRole("link", { name: "Existencias" }).click();
   await page.getByRole("link", { name: "Registrar salida" }).click();
+  // Who receives stays when the shelf changes.
+  await page.getByText("Entregar a una persona").click();
+  await page.getByLabel("¿A quién?").selectOption({ label: "Luis Mora" });
+  const from = page.getByLabel("¿De qué almacén sale?");
+  await from.selectOption({ label: "Cuarto frío" });
+  await from.selectOption({ label: "Principal" });
+  await page
+    .getByLabel("O elígelo de la lista")
+    .selectOption({ label: "Larvicida, L-000003 (100 piezas)" });
+  await page.getByLabel("Cantidad de Larvicida L-000003").fill("1");
+  await page.getByRole("button", { name: "Entregar: 1 lote" }).click();
+  await page.waitForURL(/movimientos\/\d/);
+  await page.goBack();
   await page.getByText("Trasladar a otro almacén o centro").click();
   await page
     .getByLabel("¿De qué almacén sale?")
     .selectOption({ label: "Principal" });
   await page
     .getByLabel("O elígelo de la lista")
-    .selectOption({ label: "Larvicida, L-000003 (100 piezas)" });
+    .selectOption({ label: "Larvicida, L-000003 (99 piezas)" });
   await page.getByLabel("Cantidad de Larvicida L-000003").fill("30");
   await page.getByLabel("¿A dónde?").selectOption({ label: "Cuarto frío" });
   await shot(page, "i16-transfer");

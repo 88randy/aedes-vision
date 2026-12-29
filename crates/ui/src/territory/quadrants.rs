@@ -1,16 +1,19 @@
 //! The quadrants as a list, and the history of each one.
 
+use std::collections::HashMap;
+
 use aedes_domain::territory::{Area, AreaHistory, Kind, SpotEvent, StateChange, Territory};
 use leptos::prelude::*;
 use uuid::Uuid;
 
-use super::{load, panel::surface};
+use super::load;
 use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    measures::count,
-    parts::{CenterChoice, Form, Panel, Remote, Sending, remote, work},
+    measures::{count, surface},
+    parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, remote, work},
+    points::{Cut, SHOWN},
 };
 
 #[component]
@@ -34,23 +37,24 @@ pub fn Quadrants() -> impl IntoView {
         <input type="search" aria-label=t!("Buscar cuadrante") placeholder=t!("Buscar por nombre") bind:value=search />
         {territory
             .show(move |territory| {
+                let contents = Contents::of(&territory);
                 let list = move || {
                     let wanted = search.get().trim().to_uppercase();
                     let center = work.center();
                     let quadrants = territory.areas.iter().filter(|area| {
                         area.kind == Kind::Quadrant && Some(area.center_id) == center && area.code.contains(&wanted)
                     });
-                    let rows: Vec<_> = quadrants.map(|area| row(&territory, area, open)).collect();
-                    if rows.is_empty() {
-                        let text = if wanted.is_empty() {
-                            t!("Todavía no hay cuadrantes en este centro.")
+                    let found: Vec<_> = quadrants.collect();
+                    let total = found.len();
+                    if total == 0 {
+                        return if wanted.is_empty() {
+                            view! { <Nothing text=t!("Todavía no hay cuadrantes en este centro.") /> }.into_any()
                         } else {
-                            t!("Ningún cuadrante coincide.")
+                            view! { <p>{t!("Ningún cuadrante coincide.")}</p> }.into_any()
                         };
-                        view! { <p>{text}</p> }.into_any()
-                    } else {
-                        view! { <ul class="rows">{rows}</ul> }.into_any()
                     }
+                    let rows: Vec<_> = found.into_iter().take(SHOWN).map(|area| row(&contents, area, open)).collect();
+                    view! { <ul class="rows">{rows}</ul><Cut total /> }.into_any()
                 };
                 view! { <div>{list}</div> }
             })}
@@ -64,27 +68,42 @@ pub fn Quadrants() -> impl IntoView {
     }
 }
 
-/// Blocks, sampling points and release points in use.
-fn contents(territory: &Territory, area: &Area) -> String {
-    let inside = |id: Option<Uuid>| id == Some(area.id) || id.is_some_and(|id| is_block_of(territory, id, area.id));
-    let blocks = territory.areas.iter().filter(|a| a.is_active && a.quadrant_id == Some(area.id)).count();
-    let spots = |kind| territory.spots.iter().filter(|s| s.is_active && s.kind == kind && inside(s.area_id)).count();
-    let mut parts = vec![];
-    if area.kind == Kind::Quadrant {
-        parts.push(count(blocks, t!("manzana"), t!("manzanas")));
+/// How many blocks, sampling points and release points in use each area has.
+struct Contents(HashMap<Uuid, [usize; 3]>);
+
+impl Contents {
+    fn of(territory: &Territory) -> Self {
+        let mut all = HashMap::<Uuid, [usize; 3]>::new();
+        let quadrants: HashMap<Uuid, Uuid> =
+            territory.areas.iter().filter_map(|area| Some((area.id, area.quadrant_id?))).collect();
+        for area in territory.areas.iter().filter(|area| area.is_active) {
+            if let Some(quadrant) = area.quadrant_id {
+                all.entry(quadrant).or_default()[0] += 1;
+            }
+        }
+        for spot in territory.spots.iter().filter(|spot| spot.is_active) {
+            let Some(area) = spot.area_id else { continue };
+            let place = if spot.kind == Kind::Sampling { 1 } else { 2 };
+            // What a block has, its quadrant has too.
+            for area in [Some(area), quadrants.get(&area).copied()].into_iter().flatten() {
+                all.entry(area).or_default()[place] += 1;
+            }
+        }
+        Self(all)
     }
-    parts.push(count(spots(Kind::Sampling), t!("punto de muestreo"), t!("puntos de muestreo")));
-    if area.kind == Kind::Quadrant {
-        parts.push(count(spots(Kind::Release), t!("de liberación"), t!("de liberación")));
+
+    fn text(&self, area: &Area) -> String {
+        let [blocks, sampling, release] = self.0.get(&area.id).copied().unwrap_or_default();
+        let sampling = count(sampling, t!("punto de muestreo"), t!("puntos de muestreo"));
+        if area.kind != Kind::Quadrant {
+            return sampling;
+        }
+        let blocks = count(blocks, t!("manzana"), t!("manzanas"));
+        [blocks, sampling, count(release, t!("de liberación"), t!("de liberación"))].join(" · ")
     }
-    parts.join(" · ")
 }
 
-fn is_block_of(territory: &Territory, block: Uuid, quadrant: Uuid) -> bool {
-    territory.area(block).is_some_and(|block| block.quadrant_id == Some(quadrant))
-}
-
-fn row(territory: &Territory, area: &Area, open: RwSignal<Option<Uuid>>) -> impl IntoView + use<> {
+fn row(contents: &Contents, area: &Area, open: RwSignal<Option<Uuid>>) -> impl IntoView + use<> {
     let id = area.id;
     view! {
         <li>
@@ -92,7 +111,7 @@ fn row(territory: &Territory, area: &Area, open: RwSignal<Option<Uuid>>) -> impl
                 <span>
                     <strong class="code">{area.code.clone()}</strong>
                     <br />
-                    <span class="soft">{contents(territory, area)}</span>
+                    <span class="soft">{contents.text(area)}</span>
                 </span>
                 <span class="end">
                     {(!area.is_active).then(|| view! { <span class="badge">{t!("Retirado")}</span> })}
@@ -172,7 +191,7 @@ pub fn Record(id: Uuid, saved: Memo<Territory>, done: Callback<()>, close: Callb
                 view! { <a class="button" href=href on:click=move |_| close.run(())>{t!("Ver en el mapa")}</a> }
             });
             let kind = if is_quadrant { t!("Cuadrante") } else { t!("Manzana") };
-            let inside = contents(saved, area);
+            let inside = Contents::of(saved).text(area);
             let (title, size) = (format!("{kind} {}", area.code), surface(area.shape.size().area_m2));
             let is_active = area.is_active;
             view! {

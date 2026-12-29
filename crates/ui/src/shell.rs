@@ -11,6 +11,7 @@ use leptos_router::{
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
+use crate::feedback::tell;
 use crate::words::t;
 use crate::{
     State, api,
@@ -85,8 +86,9 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
 pub fn leave(state: RwSignal<State>) {
     spawn_local(async move {
         // Staying signed in after pressing the button would be worse than an extra try.
-        if api::post::<()>("/api/auth/logout", &()).await.is_ok() {
-            state.set(State::Out);
+        match api::post::<()>("/api/auth/logout", &()).await {
+            Err(failure) if !failure.is("unauthenticated") => tell(failure.text()),
+            _ => state.set(State::Out),
         }
     });
 }

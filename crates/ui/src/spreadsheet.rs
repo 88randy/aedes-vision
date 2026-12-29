@@ -5,6 +5,8 @@ use std::io::Cursor;
 use aedes_domain::points::RawPoint;
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
 
+use crate::parts::plain;
+
 /// A point and its row in the file, as the person sees it.
 pub type Row = (usize, RawPoint);
 
@@ -70,22 +72,6 @@ fn points(cells: Cells) -> Result<Vec<Row>, &'static str> {
         })
         .collect();
     if rows.is_empty() { Err("empty_file") } else { Ok(rows) }
-}
-
-/// Lowercase and without accents, to compare headers.
-fn plain(text: &str) -> String {
-    text.trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' => 'a',
-            'é' => 'e',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' => 'u',
-            other => other,
-        })
-        .collect()
 }
 
 #[cfg(test)]

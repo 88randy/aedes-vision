@@ -365,7 +365,7 @@ pub fn MapEditor() -> impl IntoView {
 
     // Links from other pages open the editor with something selected or ready to draw.
     let query = use_query_map().get_untracked();
-    let wanted = StoredValue::new(query.get(t!("cuadrante")));
+    let wanted = StoredValue::new(query.get("cuadrante"));
     if query.get("dibujar").is_some() && work.is_admin() {
         editor.tool.set(Tool::Draw(Kind::Quadrant));
     }

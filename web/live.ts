@@ -7,6 +7,7 @@ import type {
   Marker,
 } from "maplibre-gl";
 import { boundsOf, EMPTY, type Library, open } from "./base";
+import { say } from "./words";
 
 type Place = [lat: number, lon: number];
 type Person = {
@@ -148,12 +149,13 @@ class LiveMap extends HTMLElement {
     });
     if (!opened) return;
     const { map, library } = opened;
+    // Leaving before it finishes loading has to take it away too.
+    this.#map = map;
     map.on("resize", () => {
       this.#framed = "";
       this.#draw();
     });
     map.on("load", () => {
-      this.#map = map;
       this.#library = library;
       this.#draw();
       this.dataset.ready = "";
@@ -169,7 +171,7 @@ class LiveMap extends HTMLElement {
 
   #draw() {
     const [map, scene] = [this.#map, this.#scene];
-    if (!map || !scene) return;
+    if (!map || !scene || !this.#library) return;
     map.getSource<GeoJSONSource>("ways")?.setData({
       type: "FeatureCollection",
       features: [
@@ -217,7 +219,10 @@ class LiveMap extends HTMLElement {
       element.className = `${element.className.replace(/\b(rider|fresh|stale|ended)\b/g, "").trim()} rider ${person.look}`;
       element.textContent = person.initials;
       element.title = person.name;
-      element.setAttribute("aria-label", `Ver a ${person.name}`);
+      element.setAttribute(
+        "aria-label",
+        say(`Ver a ${person.name}`, `See ${person.name}`),
+      );
       shown.stop();
       shown.stop = glide(shown.marker, to, is_replay);
     }

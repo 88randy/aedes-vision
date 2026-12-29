@@ -92,7 +92,10 @@ pub fn Move() -> impl IntoView {
         let chosen = warehouse.get();
         if previous.is_some_and(|previous| previous.is_some() && previous != chosen) {
             lines.set(Vec::new());
-            target.set(None);
+            // The person who receives is still the same. The place could be the warehouse just chosen.
+            if what.get_untracked() == What::Transfer {
+                target.set(None);
+            }
         }
         chosen
     });
@@ -191,7 +194,7 @@ pub fn Move() -> impl IntoView {
         let name = uses().iter().find(|(value, ..)| *value == what.get()).map_or("", |(.., name)| *name);
         match lines.with(Vec::len) {
             0 => name.to_owned(),
-            total => format!("{name}: {}", count(total, "lote", t!("lotes"))),
+            total => format!("{name}: {}", count(total, t!("lote"), t!("lotes"))),
         }
     });
     let destination = move || {

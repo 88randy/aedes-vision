@@ -248,6 +248,7 @@ pub fn Assign(
             saved.run(());
             if result.skipped == 0 {
                 selected.set(HashSet::new());
+                tell(t!("Se asignaron {}.", count(result.created, one, many)));
             } else {
                 notice.set(t!(
                     "Se asignaron {}. {} ya tenían {one} ese día y quedaron igual.",

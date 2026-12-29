@@ -1,6 +1,6 @@
 //! What is being changed, beside the map.
 
-use crate::measures::number;
+use crate::measures::{distance, surface};
 use crate::words::t;
 use aedes_domain::{
     shapes::Shape,
@@ -15,17 +15,6 @@ use super::{
     toolbar::{LOCATE, REMOVE, UNDO, kind_icon},
 };
 use crate::parts::Icon;
-
-/// `850 m²`, `12.24 ha`
-pub fn surface(m2: f64) -> String {
-    if m2 < 10_000.0 {
-        // An area of the ground is never negative nor that large.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let whole = m2.round() as usize;
-        return format!("{} m²", number(whole));
-    }
-    format!("{} ha", (m2 / 100.0).round() / 100.0)
-}
 
 /// What is wrong with something drawn, and how to fix it.
 fn explain(issue: &Issue, kind: Kind) -> String {
@@ -46,7 +35,7 @@ fn explain(issue: &Issue, kind: Kind) -> String {
         "other_center" => t!("El punto no puede pasar a otro centro. Déjalo en un cuadrante del suyo.").to_owned(),
         "changed_meanwhile" => t!("Alguien más lo cambió. Deshaz tu cambio para ver cómo quedó.").to_owned(),
         "overlap" => t!("Se encima con el cuadrante {other}."),
-        "too_close" => t!("Está muy cerca de {other}. Lo recomendable son 50 m o más."),
+        "too_close" => t!("Está muy cerca de {other}. Lo recomendable son {} o más.", distance(50.0)),
         _ => t!("Revisa este elemento.").to_owned(),
     }
 }

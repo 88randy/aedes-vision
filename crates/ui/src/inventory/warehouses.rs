@@ -69,7 +69,7 @@ pub fn Warehouses() -> impl IntoView {
                 .map(|warehouse| {
                     let edit = warehouse.clone();
                     let lots = stock.lots.iter().filter(|l| l.at(Some(warehouse.id)) > 0).count();
-                    let inside = if lots == 0 { t!("Vacío").to_owned() } else { count(lots, "lote", t!("lotes")) };
+                    let inside = if lots == 0 { t!("Vacío").to_owned() } else { count(lots, t!("lote"), t!("lotes")) };
                     view! {
                         <li>
                             <button class="row" on:click=move |_| open.set(Some(Some(edit.clone())))>

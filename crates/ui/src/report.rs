@@ -11,15 +11,11 @@ use crate::words::t;
 use crate::{
     State, dates,
     inventory::amount,
-    measures::{count, degrees, degrees_unit, fuel, money, number, rain_unit, rain_written, short},
+    measures::{count, degrees, degrees_unit, fuel, money, rain_unit, rain_written, short, whole},
     organization::Logo,
-    parts::{CenterChoice, Nothing, Remote, Shape, remote, work},
+    parts::{CenterChoice, Nothing, Remote, Shape, Stepper, remote, work},
     region,
 };
-
-fn whole(value: i64) -> String {
-    number(usize::try_from(value).unwrap_or(0))
-}
 
 fn percent(value: Option<f64>) -> Option<String> {
     value.map(|v| format!("{} %", short(v)))
@@ -61,6 +57,10 @@ pub fn ReportPage() -> impl IntoView {
         Span::Week => dates::week(on.get()),
         Span::Month => dates::whole_month(on.get()),
     };
+    let step = move |is_next| {
+        let (by, first) = (by.get_untracked(), region::week_start());
+        on.update(|on| *on = if is_next { by.after(*on, first).0 } else { by.before(*on, first).0 });
+    };
     let print = move |_| {
         let _ = window().print();
     };
@@ -73,23 +73,7 @@ pub fn ReportPage() -> impl IntoView {
                     {span(Span::Week, t!("Semanal"))}
                     {span(Span::Month, t!("Mensual"))}
                 </div>
-                <div class="week">
-                    <button
-                        class="quiet"
-                        aria-label=t!("Periodo anterior")
-                        on:click=move |_| on.update(|on| *on = by.get_untracked().before(*on, region::week_start()).0)
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
-                    </button>
-                    <span aria-live="polite">{period}</span>
-                    <button
-                        class="quiet"
-                        aria-label=t!("Periodo siguiente")
-                        on:click=move |_| on.update(|on| *on = by.get_untracked().after(*on, region::week_start()).0)
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
-                    </button>
-                </div>
+                <Stepper labels=(t!("Periodo anterior"), t!("Periodo siguiente")) text=Signal::derive(period) step />
                 <button class="primary" disabled=move || report.value().is_none() on:click=print>
                     {t!("Imprimir o guardar PDF")}
                 </button>
@@ -232,7 +216,7 @@ fn Quadrants(lines: Vec<QuadrantLine>) -> impl IntoView {
         .into_iter()
         .map(|line| {
             let name = line.code.map_or_else(
-                || view! { t!("Sin cuadrante") }.into_any(),
+                || t!("Sin cuadrante").into_any(),
                 |code| view! { <strong class="code">{code}</strong> }.into_any(),
             );
             view! {

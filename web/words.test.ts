@@ -69,3 +69,13 @@ test("every text on screen can be translated", async () => {
   );
   expect(loose).toEqual([]);
 });
+
+test("no screen shows the code of a text", async () => {
+  // Inside `view!`, only what is between braces runs.
+  const shown = (await screens()).flatMap(([path, text]) =>
+    [...text.matchAll(/(?:view! \{|(?<![=-])>)\s*t!\(\s*"[^"]*"/g)].map(
+      (m) => `${path}: ${m[0]}`,
+    ),
+  );
+  expect(shown).toEqual([]);
+});

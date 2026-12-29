@@ -49,8 +49,14 @@ test("a problem is reported without signal, solved and answered", async () => {
 
   await page.goto("/incidencias");
   await page.getByRole("link", { name: "I-000001" }).waitFor();
-  await page.getByRole("button", { name: "Reportar incidencia" }).click();
+  const report = page.getByRole("button", { name: "Reportar incidencia" });
   const panel = page.getByRole("dialog");
+  // Whoever uses the keyboard goes on from where they were.
+  await report.click();
+  await panel.getByRole("button", { name: "Cerrar" }).click();
+  await panel.waitFor({ state: "detached" });
+  expect(await report.evaluate((b) => b === document.activeElement)).toBe(true);
+  await report.click();
   await panel.getByLabel("De qué se trata").selectOption("Falta material");
   await panel.getByLabel("Qué pasó").fill("Se acabaron las bolsas");
   await shot(page, "m10-new");
@@ -62,9 +68,13 @@ test("a problem is reported without signal, solved and answered", async () => {
   await shot(page, "m10-list");
 
   await page.getByRole("link", { name: "I-000001" }).click();
+  await page.getByLabel("Comentario").fill("Ya hablé con la dueña");
   await page.getByLabel("Responsable").selectOption({ index: 1 });
   await page.getByText(/^Quedó a cargo de/).waitFor();
-  await page.getByLabel("Comentario").fill("Ya hablé con la dueña");
+  // Nothing of what was being written is lost.
+  expect(await page.getByLabel("Comentario").inputValue()).toBe(
+    "Ya hablé con la dueña",
+  );
   await page.getByRole("button", { name: "Agregar comentario" }).click();
   await page.getByText("Ya hablé con la dueña").waitFor();
   await page.locator("point-map[data-ready]").waitFor();
@@ -74,8 +84,23 @@ test("a problem is reported without signal, solved and answered", async () => {
   await panel
     .getByLabel("Qué se hizo")
     .fill("La dueña los amarra por la mañana");
+  // The answer of the server is never missed, even if someone tries to leave.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/steps", async (route) => {
+    await held;
+    await route.continue();
+  });
   await panel.getByRole("button", { name: "Resolver incidencia" }).click();
+  await page.keyboard.press("Escape");
+  expect(await panel.getByRole("button", { name: "Cerrar" }).isDisabled()).toBe(
+    true,
+  );
+  answer();
   await page.getByText("Resuelta", { exact: true }).waitFor();
+  await panel.waitFor({ state: "detached" });
   await page.setViewportSize({ width: 390, height: 800 });
   await shot(page, "m10-small-detail", { fullPage: true });
   await page.goto("/incidencias");

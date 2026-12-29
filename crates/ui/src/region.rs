@@ -10,6 +10,7 @@ use aedes_domain::{
 use time::{OffsetDateTime, UtcOffset};
 use wasm_bindgen::prelude::wasm_bindgen;
 
+use crate::parts::plain;
 use crate::words;
 
 #[wasm_bindgen(module = "/src/region.js")]
@@ -133,19 +134,6 @@ fn named(kind: &str, codes: Vec<String>) -> Vec<(String, String)> {
     let mut named: Vec<_> = codes.into_iter().zip(known).collect();
     named.sort_by_key(|(_, name)| plain(name));
     named
-}
-
-/// Without accents, so É goes with E.
-fn plain(text: &str) -> String {
-    let letter = |c| match c {
-        'á' | 'â' | 'ã' | 'à' => 'a',
-        'é' | 'ê' | 'è' => 'e',
-        'í' | 'î' => 'i',
-        'ó' | 'ô' => 'o',
-        'ú' | 'ü' => 'u',
-        c => c,
-    };
-    text.to_lowercase().chars().map(letter).collect()
 }
 
 pub fn countries() -> Vec<(String, String)> {

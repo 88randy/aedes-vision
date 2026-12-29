@@ -12,16 +12,13 @@ use crate::{
     api, dates,
     feedback::tell,
     inventory::amount,
-    measures::{count, number, short},
+    measures::{count, number, short, whole},
     parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, remote, work},
+    points::{Cut, SHOWN},
 };
 
 /// Bars that fit without becoming lines.
 const BARS: usize = 24;
-
-fn whole(value: i64) -> String {
-    number(usize::try_from(value).unwrap_or(0))
-}
 
 fn end_name(end: End) -> &'static str {
     match end {
@@ -82,8 +79,8 @@ pub fn TrapsPage() -> impl IntoView {
                     rows.iter().filter(finds).cloned().collect::<Vec<_>>()
                 };
                 match filter.get() {
-                    Filter::There => view! { <TrapTable rows=of(&there) /> }.into_any(),
-                    Filter::Gone => view! { <TrapTable rows=of(&gone) /> }.into_any(),
+                    Filter::There => view! { <TrapTable rows=of(&there) is_gone=false /> }.into_any(),
+                    Filter::Gone => view! { <TrapTable rows=of(&gone) is_gone=true /> }.into_any(),
                     Filter::Empty => {
                         let rows = empty.iter().filter(|p| matches(&search, &p.code, &p.name)).cloned().collect();
                         view! { <EmptyTable rows placing /> }.into_any()
@@ -113,13 +110,16 @@ pub fn TrapsPage() -> impl IntoView {
 }
 
 #[component]
-fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
+fn TrapTable(rows: Vec<TrapRow>, is_gone: bool) -> impl IntoView {
     if rows.is_empty() {
         return view! { <p class="soft">{t!("Ninguna ovitrampa.")}</p> }.into_any();
     }
     let none = || "–".to_owned();
+    let when = if is_gone { t!("Hasta") } else { t!("Desde") };
+    let total = rows.len();
     let rows = rows
         .into_iter()
+        .take(SHOWN)
         .map(|TrapRow { stay, found }| {
             let state = stay.ended_by.map(|end| view! { <span class="badge warn">{end_name(end)}</span> });
             view! {
@@ -128,10 +128,10 @@ fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
                     <td>
                         <span class="two"><span>{stay.point_name}</span><span class="code soft">{stay.point_code}</span></span>
                     </td>
-                    <td>{dates::full(dates::day_of(stay.until.unwrap_or(stay.since)))} " " {state}</td>
-                    <td class="figures">{whole(found.visits)}</td>
-                    <td class="figures">{found.positivity().map_or_else(none, |v| format!("{} %", short(v)))}</td>
-                    <td class="figures">{found.average().map_or_else(none, short)}</td>
+                    <td data-label=when>{dates::full(dates::day_of(stay.until.unwrap_or(stay.since)))} " " {state}</td>
+                    <td data-label=t!("Visitas") class="figures">{whole(found.visits)}</td>
+                    <td data-label=t!("Con huevos") class="figures">{found.positivity().map_or_else(none, |v| format!("{} %", short(v)))}</td>
+                    <td data-label=t!("Huevos por papeleta") class="figures">{found.average().map_or_else(none, short)}</td>
                 </tr>
             }
         })
@@ -143,7 +143,7 @@ fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
                     <tr>
                         <th scope="col">{t!("Ovitrampa")}</th>
                         <th scope="col">{t!("Punto")}</th>
-                        <th scope="col">{t!("Desde")}</th>
+                        <th scope="col">{when}</th>
                         <th scope="col" class="figures">{t!("Visitas")}</th>
                         <th scope="col" class="figures">{t!("Con huevos")}</th>
                         <th scope="col" class="figures">{t!("Huevos por papeleta")}</th>
@@ -152,6 +152,7 @@ fn TrapTable(rows: Vec<TrapRow>) -> impl IntoView {
                 <tbody>{rows}</tbody>
             </table>
         </div>
+        <Cut total />
     }
     .into_any()
 }
@@ -161,15 +162,17 @@ fn EmptyTable(rows: Vec<EmptyPoint>, placing: RwSignal<Option<EmptyPoint>>) -> i
     if rows.is_empty() {
         return view! { <p class="soft">{t!("Todos los puntos tienen su ovitrampa registrada.")}</p> }.into_any();
     }
+    let total = rows.len();
     let rows = rows
         .into_iter()
+        .take(SHOWN)
         .map(|point| {
             let chosen = point.clone();
             view! {
                 <tr>
                     <td><a class="code" href=history(&point.code)>{point.code.clone()}</a></td>
                     <td>{point.name}</td>
-                    <td>{point.last_visit.map_or(t!("Sin visitas").to_owned(), dates::full)}</td>
+                    <td data-label=t!("Última visita")>{point.last_visit.map_or(t!("Sin visitas").to_owned(), dates::full)}</td>
                     <td class="act">
                         <button class="quiet" on:click=move |_| placing.set(Some(chosen.clone()))>{t!("Registrar ovitrampa")}</button>
                     </td>
@@ -186,12 +189,13 @@ fn EmptyTable(rows: Vec<EmptyPoint>, placing: RwSignal<Option<EmptyPoint>>) -> i
                         <th scope="col">{t!("Punto")}</th>
                         <th scope="col">{t!("Nombre")}</th>
                         <th scope="col">{t!("Última visita")}</th>
-                        <th scope="col"><span class="unseen">{t!("Acciones")}</span></th>
+                        <th scope="col"><span class="hidden">{t!("Acciones")}</span></th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
             </table>
         </div>
+        <Cut total />
     }
     .into_any()
 }
@@ -326,8 +330,10 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
     let now = OffsetDateTime::from_unix_timestamp((js_sys::Date::now() / 1000.0) as i64)
         .unwrap_or(OffsetDateTime::UNIX_EPOCH);
     let day = |at| dates::full(dates::day_of(at));
+    let total = rows.len();
     let rows = rows
         .into_iter()
+        .take(SHOWN)
         .map(|row| {
             let days = row.days(now);
             let state = match (row.until, row.ended_by) {
@@ -340,7 +346,7 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
             };
             let name = row.code.clone().unwrap_or_else(|| t!("Sin código").to_owned());
             let link = history(row.code.as_ref().unwrap_or(&row.point_code));
-            let eggs = row.eggs.map_or("–".to_owned(), |n| whole(n.into()));
+            let eggs = row.eggs.map_or("–".to_owned(), whole);
             view! {
                 <tr>
                     <td><a class="open code" href=link>{name}</a></td>
@@ -355,11 +361,11 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
                             </span>
                         </span>
                     </td>
-                    <td><span class="two"><span>{day(row.since)}</span><span class="soft">{row.person_name}</span></span></td>
-                    <td>{state}</td>
-                    <td class="figures">{whole(days)}</td>
-                    <td class="code">{row.bag_code.unwrap_or_else(|| "–".to_owned())}</td>
-                    <td class="figures">{eggs}</td>
+                    <td data-label=t!("Puesta")><span class="two"><span>{day(row.since)}</span><span class="soft">{row.person_name}</span></span></td>
+                    <td data-label=t!("Recogida")>{state}</td>
+                    <td data-label=t!("Días") class="figures">{whole(days)}</td>
+                    <td data-label=t!("Bolsa") class="code">{row.bag_code.unwrap_or_else(|| "–".to_owned())}</td>
+                    <td data-label=t!("Huevos") class="figures">{eggs}</td>
                 </tr>
             }
         })
@@ -381,6 +387,7 @@ fn PaddleTable(rows: Vec<PaddleRow>) -> impl IntoView {
                 <tbody>{rows}</tbody>
             </table>
         </div>
+        <Cut total />
     }
     .into_any()
 }
@@ -476,7 +483,7 @@ pub fn Card(trace: Trace, changed: Callback<()>) -> impl IntoView {
                         .map(|c| {
                             let day = dates::full(c.on);
                             let height = f64::from(c.eggs) * 100.0 / f64::from(top);
-                            let eggs = whole(c.eggs.into());
+                            let eggs = whole(c.eggs);
                             view! {
                                 <div class="bar-slot" role="listitem" aria-label=format!("{day}: {}", count(c.eggs.unsigned_abs() as usize, t!("huevo"), t!("huevos"))) title=day>
                                     <span class="value">{eggs}</span>
