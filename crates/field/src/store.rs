@@ -9,6 +9,7 @@ use aedes_domain::{
         WorkdayRecord,
     },
     incidents::IncidentRecord,
+    messages::SeenRecord,
     motorcycles::FuelRecord,
     signatures::SignatureRecord,
 };
@@ -77,8 +78,10 @@ const INCIDENTS: u32 = 50;
 const FUEL: u32 = 50;
 /// The heaviest ones.
 const SIGNATURES: u32 = 20;
-const TRACK: u32 = 130;
-const _: () = assert!((WORKDAYS + VISITS + RELEASES + INCIDENTS + FUEL + SIGNATURES + TRACK) as usize <= MAX_BATCH);
+const SEEN: u32 = 30;
+const TRACK: u32 = 100;
+const _: () =
+    assert!((WORKDAYS + VISITS + RELEASES + INCIDENTS + FUEL + SIGNATURES + SEEN + TRACK) as usize <= MAX_BATCH);
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -296,6 +299,14 @@ impl Store {
         self.of_kind(owner, "signature")
     }
 
+    pub fn save_seen(&self, owner: Uuid, day: &str, seen: &SeenRecord) -> Result<()> {
+        self.save(owner, seen.id, "seen", day, &serde_json::to_string(seen)?, None)
+    }
+
+    pub fn seen(&self, owner: Uuid) -> Result<Vec<(SeenRecord, bool, Option<String>)>> {
+        self.of_kind(owner, "seen")
+    }
+
     pub fn incidents(&self, owner: Uuid) -> Result<Vec<(IncidentRecord, bool, Option<String>)>> {
         self.of_kind(owner, "incident")
     }
@@ -426,12 +437,13 @@ impl Store {
         let incidents = parse(take("incident", INCIDENTS)?)?;
         let fuel = parse(take("fuel", FUEL)?)?;
         let signatures = parse(take("signature", SIGNATURES)?)?;
+        let seen = parse(take("seen", SEEN)?)?;
         let mut statement =
             self.db.prepare_cached("select body from track where owner = ?1 order by recorded_at limit ?2")?;
         let track =
             statement.query_map(params![owner, TRACK], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
         let batch =
-            Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents, fuel, signatures };
+            Batch { sent_at: now, workdays, visits, track: parse(track)?, releases, incidents, fuel, signatures, seen };
         Ok(Outgoing { batch, versions })
     }
 

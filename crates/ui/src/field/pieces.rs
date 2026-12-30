@@ -36,6 +36,7 @@ pub const BIKE: &str =
 pub const PHONE: &str = "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2";
 pub const BOX: &str = "M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10";
 pub const END: &str = "M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9";
+pub const CHAT: &str = "M4 5h16v11H9l-5 4V5ZM8 9h8M8 12.5h5";
 pub const MORE: &str = "M6 12v.1M12 12v.1M18 12v.1";
 
 /// What was already saved, instead of a form.

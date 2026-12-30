@@ -204,6 +204,33 @@ progress::-webkit-progress-value {
   min-height: 48px;
 }
 
+/* What the office writes. */
+.letter {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+}
+
+.letter.unread {
+  background: var(--tint);
+  border-color: var(--action);
+}
+
+.letter > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.letter > header .soft {
+  font-size: var(--small);
+}
+
 .part {
   display: grid;
   gap: 10px;

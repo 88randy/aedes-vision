@@ -49,6 +49,8 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_center" => t!("Ese centro ya no existe. Actualiza la página."),
         "invalid_name" => t!("Falta el nombre, o es muy largo."),
         "invalid_email" => t!("El correo no está completo."),
+        "invalid_message" => t!("Escribe el mensaje, con al menos 3 letras."),
+        "no_recipients" => t!("No hay personal de campo que lo reciba. Elige a otra persona o centro."),
         "invalid_note" => t!("Escribe qué pasó, con al menos 3 letras."),
         "invalid_code_format" => t!("El código solo puede tener letras, números y guiones, hasta 20."),
         "code_taken" => t!("Ese código ya existe."),

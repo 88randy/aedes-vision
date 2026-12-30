@@ -26,7 +26,7 @@ use crate::{
     db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
-    incidents, motorcycles,
+    incidents, messages, motorcycles,
     organizations::RegionRow,
     releases, signatures,
 };
@@ -95,6 +95,7 @@ async fn plan(app: &App, device: &FieldDevice) -> Result<Snapshot> {
     let lots = releases::lots_for(&mut tx, device.membership).await?;
     let lent = motorcycles::lent_to(&mut tx, device.membership).await?;
     let papers = signatures::awaited_from(&mut tx, device.membership).await?;
+    let messages = messages::sent_to(&mut tx, device.membership).await?;
     let supplies: Vec<(Uuid, String, String, String, i64)> = sqlx::query_as(
         "select l.id, s.name, l.code, s.unit::text, (sum(n.quantity) - sum(coalesce(r.quantity, 0)))::bigint
          from stock_now n join supply_lot l on l.id = n.lot_id join supply s on s.id = l.supply_id
@@ -126,6 +127,7 @@ async fn plan(app: &App, device: &FieldDevice) -> Result<Snapshot> {
         incidents: reported,
         motorcycles: lent,
         papers,
+        messages,
         supplies: supplies
             .into_iter()
             .map(|(lot_id, name, lot_code, unit, left)| {
@@ -227,6 +229,11 @@ async fn sync(State(app): State<App>, device: FieldDevice, Json(batch): Json<Bat
         };
         if let Some(code) = attempt(&mut tx, save).await? {
             rejected.push(Rejected { id, code: code.to_owned() });
+        }
+    }
+    for seen in &batch.seen {
+        if let Some(code) = attempt(&mut tx, async |conn| messages::receive(conn, &device, seen, offset).await).await? {
+            rejected.push(Rejected { id: seen.id, code: code.to_owned() });
         }
     }
     if device.location_mode == LocationMode::Full {

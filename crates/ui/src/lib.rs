@@ -21,6 +21,7 @@ mod link;
 mod live;
 mod map;
 mod measures;
+mod messages;
 mod motorcycles;
 mod organization;
 mod palette;

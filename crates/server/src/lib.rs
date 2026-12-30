@@ -22,6 +22,7 @@ mod inventory;
 mod lab;
 mod labels;
 mod links;
+mod messages;
 mod motorcycles;
 mod organizations;
 mod people;
@@ -122,6 +123,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(results::routes())
         .merge(report::routes())
         .merge(incidents::routes())
+        .merge(messages::routes())
         .merge(motorcycles::routes())
         .merge(signatures::routes())
         .merge(wolbachia::routes())

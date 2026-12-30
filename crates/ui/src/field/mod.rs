@@ -3,6 +3,7 @@
 mod bridge;
 mod fuel;
 mod home;
+mod messages;
 mod pieces;
 mod release;
 mod report;
@@ -14,6 +15,7 @@ use std::time::Duration;
 
 use aedes_domain::{
     field::{FieldLot, Location},
+    messages::FieldMessage,
     phone::{Phone, ReleaseStop, Stop, Today},
     region::Region,
     signatures::FieldPaper,
@@ -26,6 +28,7 @@ use crate::{dates, feedback::quiet, measures::count, parts::Icon, region};
 use bridge::{call, explain};
 use fuel::Refuel;
 use home::Home;
+use messages::Messages;
 use pieces::{CODE, RECENT_MS};
 use release::Release;
 use report::Report;
@@ -40,6 +43,7 @@ enum Screen {
     Release(ReleaseStop, Vec<FieldLot>),
     Report,
     Fuel,
+    Messages,
     Sign(FieldPaper),
     EndWorkday,
 }
@@ -56,6 +60,7 @@ enum View {
     Release { stop: ReleaseStop, lots: Vec<FieldLot>, working: bool },
     Report,
     Fuel,
+    Messages(Vec<FieldMessage>),
     Sign(FieldPaper),
     EndWorkday { left: usize },
 }
@@ -210,6 +215,7 @@ pub fn Field() -> impl IntoView {
         }
         (Some(Phone::Ready(_)), Screen::Report) => View::Report,
         (Some(Phone::Ready(_)), Screen::Fuel) => View::Fuel,
+        (Some(Phone::Ready(today)), Screen::Messages) => View::Messages(today.messages),
         (Some(Phone::Ready(_)), Screen::Sign(paper)) => View::Sign(paper),
         (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
             left: today.stops.iter().filter(|s| s.done.is_none()).count()
@@ -239,6 +245,7 @@ pub fn Field() -> impl IntoView {
         View::Release { stop, lots, working } => view! { <Release stop lots working /> }.into_any(),
         View::Report => view! { <Report /> }.into_any(),
         View::Fuel => view! { <Refuel /> }.into_any(),
+        View::Messages(messages) => view! { <Messages messages /> }.into_any(),
         View::Sign(paper) => view! { <Sign paper /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }

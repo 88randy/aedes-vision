@@ -7,6 +7,7 @@ pub mod filters;
 pub mod incidents;
 pub mod inventory;
 pub mod lab;
+pub mod messages;
 pub mod motorcycles;
 pub mod people;
 pub mod phone;
