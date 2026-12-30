@@ -186,9 +186,8 @@ pub struct Done {
     pub id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
-    pub person: String,
-    /// Someone of the development team, who is not a member.
-    pub is_outside: bool,
+    /// Nothing for the development team, who are not members.
+    pub person: Option<String>,
     pub deed: Deed,
     /// The code or the name of what it was done to, as it was then.
     pub about: Option<String>,

@@ -53,7 +53,7 @@ async fn an_admin_reads_who_did_what(pool: PgPool) {
     assert_eq!(told(&mut north, &format!("person={}", Uuid::now_v7())).await, []);
     let first: Page<Done> = north.get("/api/deeds").await.read();
     assert_eq!(told(&mut north, &format!("after={}", first.rows[1].id)).await, all[2..]);
-    assert_eq!((first.rows[0].person.as_str(), first.rows[0].is_outside), ("Admin", false));
+    assert_eq!(first.rows[0].person.as_deref(), Some("Admin"));
     assert_eq!(north.get("/api/deeds/people").await.read::<Vec<(Uuid, String)>>().len(), 2);
 
     // The other organization does not see it, and the supervisor neither.
@@ -68,5 +68,7 @@ async fn an_admin_reads_who_did_what(pool: PgPool) {
     dev.post(&format!("/api/developer/organizations/{north_id}/suspend"), json!({})).await.read::<()>();
     dev.post(&format!("/api/developer/organizations/{north_id}/resume"), json!({})).await.read::<()>();
     let page: Page<Done> = north.get("/api/deeds").await.read();
-    assert_eq!((page.rows[0].deed, page.rows[0].is_outside), (Deed::OrganizationResumed, true));
+    assert_eq!((page.rows[0].deed, page.rows[0].person.as_ref()), (Deed::OrganizationResumed, None));
+    let theirs = [(Deed::OrganizationResumed, None), (Deed::OrganizationSuspended, None)];
+    assert_eq!(told(&mut north, "person=none").await, theirs);
 }

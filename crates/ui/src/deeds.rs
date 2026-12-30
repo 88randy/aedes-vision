@@ -1,6 +1,9 @@
 //! Who did what, for the admins of the organization.
 
-use aedes_domain::deeds::{Area, Deed, Done};
+use aedes_domain::{
+    deeds::{Area, Deed, Done},
+    filters::NONE,
+};
 use leptos::prelude::*;
 use uuid::Uuid;
 
@@ -134,7 +137,8 @@ pub fn Deeds() -> impl IntoView {
     let people: Remote<Vec<(Uuid, String)>> = remote(work.state, || Some("/api/deeds/people".to_owned()));
     let choices = Signal::derive(move || {
         let people = people.value().unwrap_or_default();
-        people.into_iter().map(|(id, name)| Choice::new(id, name)).collect::<Vec<_>>()
+        let outside = Choice::new(NONE, t!("Equipo de desarrollo"));
+        people.into_iter().map(|(id, name)| Choice::new(id, name)).chain([outside]).collect::<Vec<_>>()
     });
     let areas = Area::ALL.map(|area| (area.as_str(), area_name(area)));
     view! {
@@ -147,7 +151,7 @@ pub fn Deeds() -> impl IntoView {
             </div>
         </header>
         <FilterBar filters>
-            <Search filter=text label=t!("Buscar en la actividad") placeholder=t!("Buscar por persona, código o nombre") />
+            <Search filter=text label=t!("Buscar en la actividad") placeholder=t!("Buscar persona o código") />
             <Period from to />
             <Few label=t!("De qué se trata") filter=area options=areas />
             <Picker label=t!("Persona") choices value=person.value() pick=Callback::new(move |id: String| person.set(id)) empty=t!("Todas") clears=true />
@@ -166,7 +170,7 @@ pub fn Deeds() -> impl IntoView {
                                     <th>{t!("Cuándo")}</th>
                                     <th>{t!("Quién")}</th>
                                     <th>{t!("Qué hizo")}</th>
-                                    <th>{t!("Con qué")}</th>
+                                    <th>{t!("Detalle")}</th>
                                 </tr>
                             </thead>
                             <tbody>{rows}</tbody>
@@ -180,7 +184,7 @@ pub fn Deeds() -> impl IntoView {
 
 #[component]
 fn Row(done: Done) -> impl IntoView {
-    let Done { at, person, is_outside, deed, about, .. } = done;
+    let Done { at, person, deed, about, .. } = done;
     let about = about.map(|about| match place(deed, &about) {
         Some(href) => view! { <a href=href>{about}</a> }.into_any(),
         None => about.into_any(),
@@ -188,12 +192,7 @@ fn Row(done: Done) -> impl IntoView {
     view! {
         <tr>
             <td class="soft">{dates::moment(at)}</td>
-            <td>
-                <span class="two">
-                    <span>{person}</span>
-                    {is_outside.then(|| view! { <span class="soft">{t!("Equipo de desarrollo")}</span> })}
-                </span>
-            </td>
+            <td>{person.unwrap_or_else(|| t!("Equipo de desarrollo").to_owned())}</td>
             <td>{says(deed)}</td>
             <td>{about}</td>
         </tr>

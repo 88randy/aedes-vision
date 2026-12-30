@@ -463,7 +463,7 @@ const ADMINS: &[Role] = &[Role::Admin];
 
 /// Everything else belongs to a center, and has nothing to show until there is one.
 const WITHOUT_CENTER: &[&str] =
-    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes"];
+    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes", "/actividad"];
 
 /// Sends people without the role to their first screen. The server checks it as well.
 #[component]
