@@ -58,6 +58,20 @@ pub enum End {
 }
 
 impl End {
+    /// Those of an ovitrap. A paddle that was collected leaves it there.
+    pub const OF_TRAPS: [Self; 5] = [Self::Damaged, Self::Lost, Self::Removed, Self::Replaced, Self::Moved];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Collected => "collected",
+            Self::Damaged => "damaged",
+            Self::Lost => "lost",
+            Self::Removed => "removed",
+            Self::Replaced => "replaced",
+            Self::Moved => "moved",
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "collected" => Self::Collected,
@@ -112,6 +126,8 @@ pub struct TrapRow {
     pub stay: Stay,
     /// Everywhere it has been.
     pub found: Yield,
+    /// Of that place.
+    pub quadrant_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -145,6 +161,7 @@ pub struct EmptyPoint {
     pub code: String,
     pub name: String,
     pub last_visit: Option<Date>,
+    pub quadrant_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

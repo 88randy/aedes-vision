@@ -46,54 +46,80 @@ pub fn TrapsPage() -> impl IntoView {
     let work = work();
     let traps: Remote<Traps> = remote(work.state, move || work.center().map(|id| format!("/api/traps?center_id={id}")));
     let filter = RwSignal::new(Shown::There);
-    let search = RwSignal::new(String::new());
+    let [text, quadrant, eggs, end] = ["text", "quadrant", "eggs", "end"].map(Filter::new);
+    let filters = Filters::new([text, quadrant, eggs, end]);
+    let of = InCenter::new(&[quadrant]);
     let placing = RwSignal::new(None::<EmptyPoint>);
     view! {
         <header class="title">
             <h1>{t!("Ovitrampas")}</h1>
             <div class="actions"><CenterChoice /><a class="button" href="/etiquetas">{t!("Imprimir etiquetas")}</a></div>
         </header>
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar ovitrampa") placeholder=t!("Ovitrampa o punto") />
+            <QuadrantFilter of filter=quadrant />
+            <Show when=move || filter.get() != Shown::Empty>
+                <Few label=t!("Huevos") filter=eggs any=t!("Cualquiera") options=[("some", t!("Con huevos")), ("none", t!("Sin huevos")), ("unknown", t!("Sin conteo"))] />
+            </Show>
+            <Show when=move || filter.get() == Shown::Gone>
+                <Few label=t!("Motivo") filter=end options=End::OF_TRAPS.map(|end| (end.as_str(), end_name(end))) />
+            </Show>
+        </FilterBar>
         {traps.show_after(Shape::Figures, move |Traps { traps, empty }| {
-            let (there, gone): (Vec<_>, Vec<_>) = traps.into_iter().partition(|t| t.stay.until.is_none());
-            let tile = |value: Shown, total: usize, text: &'static str| {
-                let tone = if value == Shown::Empty && total > 0 { "tile warn" } else { "tile" };
+            let search = move |code: &str, point: &str, name: &str| {
+                let text = text.get();
+                matches(&text, code, "") || matches(&text, point, name)
+            };
+            // The numbers are of what is looked for too.
+            let found = Memo::new(move |_| {
+                let takes = |t: &&TrapRow| {
+                    let eggs = match eggs.get().as_str() {
+                        "some" => t.found.positive > 0,
+                        "none" => t.found.counted > 0 && t.found.positive == 0,
+                        "unknown" => t.found.counted == 0,
+                        _ => true,
+                    };
+                    eggs && quadrant.takes(t.quadrant_id) && search(&t.stay.trap_code, &t.stay.point_code, &t.stay.point_name)
+                };
+                let (there, gone): (Vec<_>, Vec<_>) =
+                    traps.iter().filter(takes).cloned().partition(|t| t.stay.until.is_none());
+                let empty: Vec<_> =
+                    empty.iter().filter(|p| quadrant.takes(p.quadrant_id) && search("", &p.code, &p.name)).cloned().collect();
+                (there, empty, gone)
+            });
+            let tile = |value: Shown, text: &'static str| {
+                let total = move || found.with(|(there, empty, gone)| match value {
+                    Shown::There => there.len(),
+                    Shown::Empty => empty.len(),
+                    Shown::Gone => gone.len(),
+                });
                 view! {
-                    <button class=tone aria-pressed=move || (filter.get() == value).to_string() on:click=move |_| filter.set(value)>
-                        <strong>{number(total)}</strong>
+                    <button class="tile" class:warn=move || { value == Shown::Empty && total() > 0 } aria-pressed=move || (filter.get() == value).to_string() on:click=move |_| filter.set(value)>
+                        <strong>{move || number(total())}</strong>
                         <span>{text}</span>
                     </button>
                 }
             };
             let tiles = view! {
-                {tile(Shown::There, there.len(), t!("En su punto"))}
-                {tile(Shown::Empty, empty.len(), t!("Puntos sin ovitrampa registrada"))}
-                {tile(Shown::Gone, gone.len(), t!("Fuera de uso"))}
+                {tile(Shown::There, t!("En su punto"))}
+                {tile(Shown::Empty, t!("Puntos sin ovitrampa registrada"))}
+                {tile(Shown::Gone, t!("Fuera de uso"))}
             };
             let list = move || {
-                let search = search.get();
-                let of = |rows: &[TrapRow]| {
-                    let finds = |t: &&TrapRow| {
-                        matches(&search, &t.stay.trap_code, "") || matches(&search, &t.stay.point_code, &t.stay.point_name)
-                    };
-                    rows.iter().filter(finds).cloned().collect::<Vec<_>>()
-                };
+                let (there, empty, mut gone) = found.get();
                 match filter.get() {
-                    Shown::There => view! { <TrapTable rows=of(&there) is_gone=false /> }.into_any(),
-                    Shown::Gone => view! { <TrapTable rows=of(&gone) is_gone=true /> }.into_any(),
-                    Shown::Empty => {
-                        let rows = empty.iter().filter(|p| matches(&search, &p.code, &p.name)).cloned().collect();
-                        view! { <EmptyTable rows placing /> }.into_any()
+                    Shown::There => view! { <TrapTable rows=there is_gone=false /> }.into_any(),
+                    Shown::Gone => {
+                        let end = end.get();
+                        gone.retain(|t| end.is_empty() || t.stay.ended_by.is_some_and(|by| by.as_str() == end));
+                        view! { <TrapTable rows=gone is_gone=true /> }.into_any()
                     }
+                    Shown::Empty if empty.is_empty() && filters.any() => view! { <Nothing text=t!("Ningún punto coincide.") /> }.into_any(),
+                    Shown::Empty => view! { <EmptyTable rows=empty placing /> }.into_any(),
                 }
             };
             view! {
                 <div class="tiles" role="group" aria-label=t!("Mostrar")>{tiles}</div>
-                <div class="finders">
-                    <div class="field">
-                        <label for="trap-search">{t!("Buscar")}</label>
-                        <input id="trap-search" type="search" placeholder=t!("Ovitrampa o punto") bind:value=search />
-                    </div>
-                </div>
                 {list}
             }
         })}
@@ -119,7 +145,7 @@ fn TrapTable(rows: Vec<TrapRow>, is_gone: bool) -> impl IntoView {
     let rows = rows
         .into_iter()
         .take(SHOWN)
-        .map(|TrapRow { stay, found }| {
+        .map(|TrapRow { stay, found, .. }| {
             let state = stay.ended_by.map(|end| view! { <span class="badge warn">{end_name(end)}</span> });
             view! {
                 <tr>

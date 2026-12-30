@@ -117,7 +117,9 @@ test("an admin prepares a center, invites field staff and plans the week", async
     .getByText(/^Luz Mora, /)
     .nth(1)
     .waitFor();
-  expect(await page.getByText("Sin visita", { exact: true }).count()).toBe(2);
+  expect(
+    await page.locator(".row").getByText("Sin visita", { exact: true }).count(),
+  ).toBe(2);
   await page.getByRole("button", { name: "Semana siguiente" }).click();
   await page
     .getByText(/^Luz Mora, /)
@@ -127,8 +129,12 @@ test("an admin prepares a center, invites field staff and plans the week", async
     .getByRole("button", { name: /^Quitar visita de Luz Mora/ })
     .first()
     .click();
-  await page.getByText("Sin visita", { exact: true }).nth(2).waitFor();
-  await page.getByLabel("Solo sin visita").check();
+  await page
+    .locator(".row")
+    .getByText("Sin visita", { exact: true })
+    .nth(2)
+    .waitFor();
+  await page.getByLabel("Estado").selectOption({ label: "Sin visita" });
   await page.getByText("3 puntos", { exact: true }).waitFor();
   // A point is a row to choose, not something that looks like a button.
   expect(
@@ -156,7 +162,9 @@ test("an admin prepares a center, invites field staff and plans the week", async
   );
   await page.getByRole("button", { name: "Semana siguiente" }).click();
   await page.getByText("Algo falló en el servidor").waitFor();
-  expect(await page.getByText("Sin visita", { exact: true }).count()).toBe(0);
+  expect(
+    await page.locator(".row").getByText("Sin visita", { exact: true }).count(),
+  ).toBe(0);
 }, 60_000);
 
 test("someone with an account signs in to accept, and a used link says so", async () => {

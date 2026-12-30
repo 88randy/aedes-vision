@@ -55,12 +55,15 @@ struct InWeek {
     center_id: Uuid,
     /// Any day of the week.
     on: Date,
+    quadrant: Option<Uuid>,
+    person: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
 struct Row {
     id: Uuid,
     point_id: Uuid,
+    person_id: Uuid,
     person_name: String,
     day: Date,
     at: Option<OffsetDateTime>,
@@ -85,6 +88,7 @@ impl Row {
         ReleaseRow {
             id: self.id,
             point_id: self.point_id,
+            person_id: self.person_id,
             person_name: self.person_name,
             on: self.day,
             at: self.at,
@@ -99,7 +103,7 @@ impl Row {
 async fn one_week(
     State(app): State<App>,
     member: Member,
-    Query(InWeek { center_id, on }): Query<InWeek>,
+    Query(InWeek { center_id, on, quadrant, person }): Query<InWeek>,
 ) -> Result<Json<ReleaseWeek>> {
     member.require(PLANNERS)?;
     if !(2000..2200).contains(&on.year()) {
@@ -108,7 +112,7 @@ async fn one_week(
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
     let start = db::week_start(&mut tx).await?.of(on);
-    let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
+    let rows = read(&mut tx, center_id, start, start + Duration::days(6), quadrant, person).await?;
     // Retired points are needed while the week still shows them.
     let mut named: Vec<Uuid> = rows.iter().map(|row| row.point_id).collect();
     named.sort_unstable();
@@ -116,10 +120,13 @@ async fn one_week(
     let places: Vec<(Uuid, String, String, f64, f64)> = sqlx::query_as(
         "select p.id, p.code, a.code, p.latitude, p.longitude
          from release_point p join area a on a.id = p.quadrant_id
-         where p.center_id = $1 and (p.is_active or p.id = any($2)) order by a.code, p.code",
+         where p.center_id = $1 and (p.is_active or p.id = any($2))
+           and ($3::uuid is null or p.quadrant_id = $3)
+         order by a.code, p.code",
     )
     .bind(center_id)
     .bind(named)
+    .bind(quadrant)
     .fetch_all(&mut *tx)
     .await?;
     let first = start - Duration::weeks(TREND_WEEKS - 1);
@@ -130,12 +137,16 @@ async fn one_week(
          left join release r on r.center_id = $1 and r.voided_at is null
           and r.happened_at >= w.first::timestamp at time zone o.time_zone
           and r.happened_at < (w.first + 7)::timestamp at time zone o.time_zone
+          and ($4::uuid is null or exists (select 1 from release_point p where p.id = r.point_id and p.quadrant_id = $4))
+          and ($5::uuid is null or r.membership_id = $5)
          where o.center_id = $1
          group by 1 order by 1",
     )
     .bind(center_id)
     .bind(first)
     .bind(TREND_WEEKS as i32)
+    .bind(quadrant)
+    .bind(person)
     .fetch_all(&mut *tx)
     .await?;
     let max_distance_m = sqlx::query_scalar("select max_distance_m from organization where organization_id = $1")
@@ -478,9 +489,16 @@ pub async fn lots_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Field
 }
 
 /// Each release belongs to the day it was made, and the plan of one that nobody made to the day it was due.
-pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ReleaseRow>> {
+pub(crate) async fn read(
+    conn: &mut PgConnection,
+    center: Uuid,
+    from: Date,
+    to: Date,
+    quadrant: Option<Uuid>,
+    person: Option<Uuid>,
+) -> Result<Vec<ReleaseRow>> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select r.id, r.point_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day, r.happened_at as at,
+        "select r.id, r.point_id, person.id as person_id, person.name as person_name, (r.happened_at at time zone o.time_zone)::date as day, r.happened_at as at,
                 p.quantity as planned, false as is_late, r.quantity, l.code as lot_code,
                 r.quantity::bigint * l.eggs_per_capsule as eggs, r.skipped::text as skipped,
                 r.distance_m as meters, r.void_reason
@@ -491,17 +509,22 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
          join person on person.id = r.membership_id
          left join release_plan p on p.id = r.plan_id
          left join capsule_lot l on l.id = r.lot_id
-         where o.center_id = $1
+         where o.center_id = $1 and ($5::uuid is null or r.membership_id = $5)
+           and ($4::uuid is null or exists (select 1 from release_point q where q.id = r.point_id and q.quadrant_id = $4))
          union all
-         select p.id, p.point_id, person.name, p.due_on, null, p.quantity, p.due_on < app_today($1), null, null, null, null, null, null
+         select p.id, p.point_id, person.id, person.name, p.due_on, null, p.quantity, p.due_on < app_today($1), null, null, null, null, null, null
          from release_plan p join person on person.id = p.membership_id
          where p.center_id = $1 and p.due_on between $2 and $3 and p.cancelled_at is null
+           and ($5::uuid is null or p.membership_id = $5)
+           and ($4::uuid is null or exists (select 1 from release_point q where q.id = p.point_id and q.quadrant_id = $4))
            and not exists (select 1 from release r where r.plan_id = p.id and r.voided_at is null)
          order by day, person_name, id",
     )
     .bind(center)
     .bind(from)
     .bind(to)
+    .bind(quadrant)
+    .bind(person)
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(Row::into_release).collect())

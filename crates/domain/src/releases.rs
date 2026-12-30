@@ -139,6 +139,7 @@ pub struct ReleaseRow {
     /// Of the release, or of the plan while there is no release.
     pub id: Uuid,
     pub point_id: Uuid,
+    pub person_id: Uuid,
     pub person_name: String,
     pub on: Date,
     /// Nothing while it is only a plan.
@@ -203,6 +204,7 @@ mod tests {
         let row = |state, void: bool| ReleaseRow {
             id: Uuid::nil(),
             point_id: Uuid::nil(),
+            person_id: Uuid::nil(),
             person_name: String::new(),
             on: date!(2027 - 01 - 05),
             at: None,

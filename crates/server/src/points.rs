@@ -40,24 +40,37 @@ struct InCenter {
     center_id: Uuid,
 }
 
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    code: String,
+    name: String,
+    latitude: f64,
+    longitude: f64,
+    is_active: bool,
+    quadrant_id: Option<Uuid>,
+}
+
 async fn list(State(app): State<App>, member: Member, Query(query): Query<InCenter>) -> Result<Json<Vec<Point>>> {
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, query.center_id).await?;
-    let rows: Vec<(Uuid, String, String, f64, f64, bool)> = sqlx::query_as(
-        "select id, code, name, latitude, longitude, is_active from sampling_point where center_id = $1 order by code",
+    let rows: Vec<Row> = sqlx::query_as(
+        "select p.id, p.code, p.name, p.latitude, p.longitude, p.is_active, b.quadrant_id
+         from sampling_point p left join area b on b.id = p.block_id where p.center_id = $1 order by p.code",
     )
     .bind(query.center_id)
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(id, code, name, latitude, longitude, is_active)| Point {
-                id,
-                code,
-                name,
-                latitude,
-                longitude,
-                is_active,
+            .map(|row| Point {
+                id: row.id,
+                code: row.code,
+                name: row.name,
+                latitude: row.latitude,
+                longitude: row.longitude,
+                is_active: row.is_active,
+                quadrant_id: row.quadrant_id,
             })
             .collect(),
     ))

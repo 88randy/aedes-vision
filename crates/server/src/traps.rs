@@ -91,6 +91,16 @@ struct ListRow {
     stay: StayRow,
     #[sqlx(flatten)]
     found: YieldRow,
+    quadrant_id: Option<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+struct EmptyRow {
+    id: Uuid,
+    code: String,
+    name: String,
+    last_visit: Option<Date>,
+    quadrant_id: Option<Uuid>,
 }
 
 async fn list(
@@ -108,8 +118,8 @@ async fn list(
                   where trap_code in (select trap_code from trap_change where center_id = $1)),
               latest as (select distinct on (trap_code) * from stay order by trap_code, since desc, id desc)
          select l.trap_code, p.code as point_code, p.name as point_name, l.since, l.until, l.ended_by,
-                f.visits, f.counted, f.positive, f.eggs, f.days
-         from latest l join sampling_point p on p.id = l.point_id
+                f.visits, f.counted, f.positive, f.eggs, f.days, b.quadrant_id
+         from latest l join sampling_point p on p.id = l.point_id left join area b on b.id = p.block_id
          cross join lateral (
              select count(v.id) as visits, count(c.id) as counted, count(*) filter (where c.eggs > 0) as positive,
                     coalesce(sum(c.eggs), 0)::bigint as eggs,
@@ -126,11 +136,12 @@ async fn list(
     .bind(center_id)
     .fetch_all(&mut *tx)
     .await?;
-    let empty: Vec<(Uuid, String, String, Option<Date>)> = sqlx::query_as(
+    let empty: Vec<EmptyRow> = sqlx::query_as(
         "select p.id, p.code, p.name,
                 (select (max(v.happened_at) at time zone o.time_zone)::date from visit v
-                 where v.point_id = p.id and v.voided_at is null)
+                 where v.point_id = p.id and v.voided_at is null) as last_visit, b.quadrant_id
          from sampling_point p join center_calendar o on o.center_id = p.center_id join point_now n on n.point_id = p.id
+         left join area b on b.id = p.block_id
          where p.center_id = $1 and p.is_active and n.trap_code is null
          order by p.code",
     )
@@ -138,10 +149,19 @@ async fn list(
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(Traps {
-        traps: traps.into_iter().map(|row| TrapRow { stay: row.stay.into(), found: row.found.into() }).collect(),
+        traps: traps
+            .into_iter()
+            .map(|row| TrapRow { stay: row.stay.into(), found: row.found.into(), quadrant_id: row.quadrant_id })
+            .collect(),
         empty: empty
             .into_iter()
-            .map(|(id, code, name, last_visit)| EmptyPoint { id, code, name, last_visit })
+            .map(|row| EmptyPoint {
+                id: row.id,
+                code: row.code,
+                name: row.name,
+                last_visit: row.last_visit,
+                quadrant_id: row.quadrant_id,
+            })
             .collect(),
     }))
 }
