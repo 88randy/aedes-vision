@@ -61,9 +61,25 @@ test("a problem is reported without signal, solved and answered", async () => {
   await panel.getByRole("button", { name: "Cerrar" }).click();
   await panel.waitFor({ state: "detached" });
   expect(await report.evaluate((b) => b === document.activeElement)).toBe(true);
+  // The people who can solve it arrive late, and what was written stays.
+  const list = "**/api/incidents/open?*";
+  const late = Promise.withResolvers<void>();
+  await page.route(list, async (route) => {
+    await late.promise;
+    await route.continue();
+  });
+  await page.reload();
   await report.click();
   await panel.getByLabel("De qué se trata").selectOption("Falta material");
   await panel.getByLabel("Qué pasó").fill("Se acabaron las bolsas");
+  const arrived = page.waitForResponse(list);
+  late.resolve();
+  await (await arrived).finished();
+  await page.waitForTimeout(300);
+  expect(await panel.getByLabel("Qué pasó").inputValue()).toBe(
+    "Se acabaron las bolsas",
+  );
+  await page.unroute(list);
   await shot(page, "m10-new");
   await panel.getByRole("button", { name: "Reportar incidencia" }).click();
   await page.getByRole("heading", { name: "Falta material" }).waitFor();
