@@ -51,3 +51,12 @@ export function linkOf(letter: string): string {
   if (!link) throw new Error("the letter has no link");
   return link;
 }
+
+/** The letter as people see it. */
+export function pageOf(letter: string): string {
+  const html = /<!doctype html>[^]*<\/html>/.exec(letter)?.[0] ?? "";
+  const bytes = html.replace(/=([0-9A-F]{2})/g, (_, hex) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  return Buffer.from(bytes, "latin1").toString("utf8");
+}

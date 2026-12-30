@@ -5,7 +5,7 @@ use aedes_domain::{
     people::{Account, PasswordChange, PersonPaper, PersonRecord, PersonVisit, RECORD_DAYS},
     signatures::{Paper, Side},
 };
-use leptos::prelude::*;
+use leptos::{prelude::*, task::spawn_local};
 use leptos_router::hooks::use_params_map;
 
 use crate::parts::Nothing;
@@ -293,8 +293,59 @@ pub fn AccountPage() -> impl IntoView {
                 <p class="message" role="alert">{sending.message}</p>
             </Show>
         </section>
+        <ByEmail />
         {record.show(|record| view! { <Record record /> })}
         {move || open.get().map(|_| view! { <ChangePassword account close /> })}
+    }
+}
+
+/// Nothing when the server does not write emails, or when the notices of this person arrive on the phone.
+#[component]
+fn ByEmail() -> impl IntoView {
+    let sending = Sending::new(work().state);
+    let wants = RwSignal::new(None::<bool>);
+    spawn_local(async move {
+        wants.set(api::get::<Option<bool>>("/api/notices/email").await.ok().flatten());
+    });
+    let change = move |on: bool| {
+        let request = async move { api::put::<()>("/api/notices/email", &on).await };
+        sending.run(request, move |()| {
+            wants.set(Some(on));
+            tell(if on { t!("Te escribiremos por correo") } else { t!("Ya no te escribiremos por correo") });
+        });
+    };
+    let action = move || if wants.get() == Some(true) { t!("Apagar") } else { t!("Activar") };
+    view! {
+        <Show when=move || wants.get().is_some()>
+            <section class="stack">
+                <h2>{t!("Avisos")}</h2>
+                <ul class="rows">
+                    <li class="row">
+                        <span class="two">
+                            <span>{t!("Avisos por correo")}</span>
+                            <span class="soft">
+                                {move || if wants.get() == Some(true) {
+                                    t!("Te escribimos lo que no has visto aquí después de 10 minutos, y al momento lo urgente")
+                                } else {
+                                    t!("Apagados. Los avisos siguen en la campana")
+                                }}
+                            </span>
+                        </span>
+                        <button
+                            class="secondary"
+                            disabled=sending.busy
+                            aria-label=move || format!("{}: {}", t!("Avisos por correo"), action())
+                            on:click=move |_| change(wants.get_untracked() != Some(true))
+                        >
+                            {action}
+                        </button>
+                    </li>
+                </ul>
+                <Show when=move || !sending.message.get().is_empty()>
+                    <p class="message" role="alert">{sending.message}</p>
+                </Show>
+            </section>
+        </Show>
     }
 }
 

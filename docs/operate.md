@@ -110,7 +110,7 @@ Each phone registers the next time that its app opens with signal, and needs the
 
 ## Email
 
-With a mail service, people recover their password by themselves, invitations arrive by email, and each person hears when their password changes. Without it everything works, and admins copy the links and send them.
+With a mail service, people recover their password by themselves, invitations arrive by email, and each person hears when their password changes. The notices of the bell also go by email when nobody saw them in ten minutes, or at once when they are urgent, together in one letter. Each person can turn that off in Mi cuenta. Without it everything works, and admins copy the links and send them.
 
 Any service with SMTP works. In `server.env`:
 

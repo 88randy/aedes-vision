@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use aedes_domain::region::Language;
+use aedes_domain::{
+    notices::{IncidentNews, News},
+    region::Language,
+};
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{Mailbox, MultiPart},
@@ -46,12 +49,27 @@ pub enum About {
         token: String,
     },
     PasswordChanged,
+    /// What happened and nobody saw on the web yet.
+    News {
+        organization: String,
+        news: Vec<News>,
+    },
+}
+
+#[derive(PartialEq, Eq)]
+pub enum Outcome {
+    Sent,
+    /// It will never be sent, so trying again is useless.
+    Refused,
+    Later,
 }
 
 /// What a letter says, before giving it a form.
 struct Words {
     subject: String,
     text: String,
+    /// Title, what it says and where to see it.
+    items: Vec<(String, String, Option<String>)>,
     button: Option<(&'static str, String)>,
     note: &'static str,
 }
@@ -100,6 +118,7 @@ impl Mail {
                     "{} {organization}.",
                     say("En Aedes Vision ya puedes entrar a", "In Aedes Vision you can now join")
                 ),
+                items: Vec::new(),
                 button: Some((say("Aceptar invitación", "Accept invitation"), open(token))),
                 note: say(
                     "El enlace sirve una vez y vence en 7 días. Si no esperabas esta invitación, ignora este correo.",
@@ -114,6 +133,7 @@ impl Mail {
                     "You can now join the development team of Aedes Vision.",
                 )
                 .to_owned(),
+                items: Vec::new(),
                 button: Some((say("Aceptar invitación", "Accept invitation"), open(token))),
                 note: say(
                     "El enlace sirve una vez y vence en 7 días. Si no esperabas esta invitación, ignora este correo.",
@@ -127,6 +147,7 @@ impl Mail {
                     "The admin of your organization created this link so you can choose a new password.",
                 )
                 .to_owned(),
+                items: Vec::new(),
                 button: Some((say("Elegir contraseña", "Choose password"), open(token))),
                 note: say("El enlace sirve una vez y vence en 1 día.", "The link works once and expires in 1 day."),
             },
@@ -137,12 +158,29 @@ impl Mail {
                     "We received a request to change your password of Aedes Vision.",
                 )
                 .to_owned(),
+                items: Vec::new(),
                 button: Some((say("Elegir contraseña", "Choose password"), open(token))),
                 note: say(
                     "El enlace sirve una vez y vence en 30 minutos. Si no fuiste tú, ignora este correo: tu contraseña no cambia.",
                     "The link works once and expires in 30 minutes. If it was not you, ignore this email: your password does not change.",
                 ),
             },
+            About::News { organization, news } => {
+                let new = say(
+                    if news.len() == 1 { "aviso nuevo" } else { "avisos nuevos" },
+                    if news.len() == 1 { "new notice" } else { "new notices" },
+                );
+                Words {
+                    subject: format!("{organization}: {} {new}", news.len()),
+                    text: format!("{} {organization}:", say("Esto pasó en", "This happened in")),
+                    items: news.iter().map(|news| self.item(news, letter.language)).collect(),
+                    button: Some((say("Abrir Aedes Vision", "Open Aedes Vision"), format!("{}/", self.site))),
+                    note: say(
+                        "Solo escribimos lo que no has visto en la página. Puedes apagar estos correos en Mi cuenta.",
+                        "We only write what you have not seen on the page. You can turn these emails off in My account.",
+                    ),
+                }
+            }
             About::PasswordChanged => Words {
                 subject: say("Tu contraseña cambió", "Your password changed").to_owned(),
                 text: say(
@@ -150,6 +188,7 @@ impl Mail {
                     "The password of your Aedes Vision account has just changed.",
                 )
                 .to_owned(),
+                items: Vec::new(),
                 button: None,
                 note: say(
                     "Si no fuiste tú, avisa de inmediato a quien administra tu organización.",
@@ -158,12 +197,35 @@ impl Mail {
             },
         }
     }
+
+    fn item(&self, news: &News, language: Language) -> (String, String, Option<String>) {
+        match news {
+            News::Announced { body } => {
+                (language.pick("Equipo de desarrollo", "Development team").to_owned(), body.clone(), None)
+            }
+            News::Incident { code, person, text, step } => {
+                let did = match step {
+                    IncidentNews::Reported => language.pick("reportó la incidencia", "reported incident"),
+                    IncidentNews::Assigned => language.pick("te asignó la incidencia", "assigned you incident"),
+                    IncidentNews::Commented => language.pick("comentó en la incidencia", "commented on incident"),
+                    IncidentNews::Closed => language.pick("resolvió la incidencia", "solved incident"),
+                    IncidentNews::Reopened => language.pick("volvió a abrir la incidencia", "reopened incident"),
+                };
+                (format!("{person} {did} {code}"), text.clone(), Some(format!("{}/incidencias/{code}", self.site)))
+            }
+        }
+    }
 }
 
 impl Words {
     fn plain(&self, letter: &Letter) -> String {
         let link = self.button.as_ref().map(|(label, url)| format!("{label}:\n{url}\n\n")).unwrap_or_default();
-        format!("{} {}:\n\n{}\n\n{link}{}\n", hello(letter), letter.name, self.text, self.note)
+        let item = |(title, text, url): &(String, String, Option<String>)| {
+            let url = url.as_ref().map(|url| format!("{url}\n")).unwrap_or_default();
+            format!("{title}\n{text}\n{url}\n")
+        };
+        let items: String = self.items.iter().map(item).collect();
+        format!("{} {}:\n\n{}\n\n{items}{link}{}\n", hello(letter), letter.name, self.text, self.note)
     }
 
     fn html(&self, letter: &Letter) -> String {
@@ -175,13 +237,25 @@ impl Words {
                 escape(label)
             )
         });
+        let item = |(title, text, url): &(String, String, Option<String>)| {
+            let title = match url {
+                Some(url) => format!("<a href=\"{}\" style=\"color:#1d4ed8\">{}</a>", escape(url), escape(title)),
+                None => escape(title),
+            };
+            format!(
+                "<div style=\"padding:12px 0;border-top:1px solid #e2e8f0\"><strong>{title}</strong>\
+                 <div style=\"white-space:pre-line\">{}</div></div>",
+                escape(text)
+            )
+        };
+        let items: String = self.items.iter().map(item).collect();
         format!(
             "<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\">\
              <body style=\"margin:0;padding:32px 16px;background:#f8fafc;color:#0b1324;\
              font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif\">\
              <div style=\"max-width:480px;margin:0 auto;padding:32px;background:#ffffff;border:1px solid #e2e8f0;\
              border-radius:12px\"><p style=\"margin:0 0 24px;font-weight:700\">Aedes Vision</p>\
-             <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3\">{}</h1><p>{} {}:</p><p>{}</p>{}\
+             <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3\">{}</h1><p>{} {}:</p><p>{}</p>{items}{}\
              <p style=\"margin:0;font-size:14px;color:#475569\">{}</p></div></body></html>",
             letter.language.as_str(),
             escape(&self.subject),
@@ -210,19 +284,27 @@ impl App {
 
     /// Whether the mail service took it. After saving, because a letter cannot come back.
     pub(crate) async fn write_to(&self, letter: Letter) -> bool {
-        let Some(mail) = &self.mail else { return false };
-        let sent = async {
-            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(mail.transport.send(mail.write(letter)?).await?)
+        self.post(letter).await == Outcome::Sent
+    }
+
+    pub(crate) async fn post(&self, letter: Letter) -> Outcome {
+        let Some(mail) = &self.mail else { return Outcome::Later };
+        let written = match mail.write(letter) {
+            Ok(written) => written,
+            Err(error) => {
+                tracing::error!(%error, "a letter could not be written");
+                return Outcome::Refused;
+            }
         };
-        match tokio::time::timeout(PATIENCE, sent).await {
-            Ok(Ok(_)) => true,
+        match tokio::time::timeout(PATIENCE, mail.transport.send(written)).await {
+            Ok(Ok(_)) => Outcome::Sent,
             Ok(Err(error)) => {
                 tracing::error!(%error, "a letter was not sent");
-                false
+                if error.is_permanent() { Outcome::Refused } else { Outcome::Later }
             }
             Err(_) => {
                 tracing::error!("the mail service does not answer");
-                false
+                Outcome::Later
             }
         }
     }
