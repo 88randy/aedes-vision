@@ -196,7 +196,7 @@ pub fn MessageDetail() -> impl IntoView {
     let path = Signal::derive(move || format!("/api/messages/{}", params.read().get("id").unwrap_or_default()));
     let page: Remote<MessagePage> = remote(work.state, move || Some(path.get()));
     // Phones answer on their own.
-    if let Ok(timer) = set_interval_with_handle(move || page.reload(), Duration::from_secs(15)) {
+    if let Ok(timer) = set_interval_with_handle(move || page.refresh(), Duration::from_secs(15)) {
         on_cleanup(move || timer.clear());
     }
     let asking = RwSignal::new(false);

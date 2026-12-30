@@ -107,7 +107,9 @@ pub fn Visits() -> impl IntoView {
         !shown.is_empty() && shown.iter().all(|p| selected.contains(&p.id))
     });
     let toggle_all = Callback::new(move |on| {
-        selected.set(if on { shown.get_untracked().iter().map(|p| p.id).collect() } else { HashSet::new() });
+        // The ones chosen with another filter stay.
+        let ids: Vec<Uuid> = shown.with_untracked(|shown| shown.iter().map(|p| p.id).collect());
+        selected.update(|set| if on { set.extend(ids) } else { set.retain(|id| !ids.contains(id)) });
     });
 
     let plan = move || {
@@ -237,6 +239,13 @@ pub fn Assign(
     let person = RwSignal::new(String::new());
     let today = dates::today();
     let date = RwSignal::new(start.get_untracked().max(today).to_string());
+    // The day is always of the week on screen.
+    Effect::new(move |_| {
+        let start = start.get();
+        if dates::parse(&date.get_untracked()).is_none_or(|day| dates::week_of(day) != start) {
+            date.set(start.max(today).to_string());
+        }
+    });
     let weeks = RwSignal::new(1_u8);
     let quantity = RwSignal::new(String::new());
     let (one, many) = if releases { (t!("liberación"), t!("liberaciones")) } else { (t!("visita"), t!("visitas")) };

@@ -215,10 +215,16 @@ test("the week is handed out, moved, undone and repeated", async () => {
   // The week after starts like this one.
   await page.getByRole("button", { name: "Semana siguiente" }).click();
   await lane("Sin asignar").getByText("109 puntos").waitFor();
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/board/copy")) asked++;
+  });
   await page.getByRole("button", { name: "Repetir semana" }).click();
   await panel.getByLabel("Cuántas semanas").selectOption("3");
   await panel.getByText("Luz Mora").waitFor();
   await page.waitForTimeout(300);
+  // Once for each number of weeks, and not again.
+  expect(asked).toBeLessThanOrEqual(2);
   await shot(page, "m16-repeat");
   await panel.getByRole("button", { name: "Repetir", exact: true }).click();
   await page.getByText("La semana quedó repetida.").waitFor();

@@ -200,7 +200,7 @@ pub fn Shortcuts() -> impl IntoView {
         <Show when=move || editor.help.get()>
             <Panel title=t!("Cómo se usa el mapa") close=Callback::new(move |()| editor.help.set(false))>
                 <div class="stack">
-                    {editor.work.is_admin().then(|| help::list(help::steps("/mapa", editor.work.role)))}
+                    {help::list(help::steps("/mapa", editor.work.role))}
                     <h3>{t!("Atajos del teclado")}</h3>
                     <ul class="rows">{rows()}</ul>
                 </div>

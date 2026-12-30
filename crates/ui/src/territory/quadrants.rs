@@ -11,6 +11,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Filter, Search},
     measures::{count, surface},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, remote, work},
     points::{Cut, SHOWN},
@@ -21,7 +22,7 @@ pub fn Quadrants() -> impl IntoView {
     let work = work();
     let territory = load();
     let saved = Memo::new(move |_| territory.value().unwrap_or_default());
-    let search = RwSignal::new(String::new());
+    let search = Filter::new("text");
     let open = RwSignal::new(None::<Uuid>);
     let actions = work.is_admin().then(|| {
         view! {
@@ -34,7 +35,7 @@ pub fn Quadrants() -> impl IntoView {
             <h1>{t!("Cuadrantes")}</h1>
             <div class="actions"><CenterChoice />{actions}</div>
         </header>
-        <input type="search" aria-label=t!("Buscar cuadrante") placeholder=t!("Buscar por nombre") bind:value=search />
+        <div class="finders"><Search filter=search label=t!("Buscar cuadrante") placeholder=t!("Buscar por nombre") /></div>
         {territory
             .show(move |territory| {
                 let contents = Contents::of(&territory);

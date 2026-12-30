@@ -102,7 +102,7 @@ fn Short(
         .into_iter()
         .map(|(code, name)| {
             let own = code.clone();
-            view! { <option value=code selected=move || value.with(|v| *v == own)>{name}</option> }
+            view! { <option value=code prop:selected=move || value.with(|v| *v == own)>{name}</option> }
         })
         .collect_view();
     view! {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Page } from "playwright";
-import { enterAsAdmin, open, shot } from "./browser";
+import { enterAsAdmin, menu, open, shot } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -157,6 +157,11 @@ test("an admin draws a quadrant with everything inside and saves it once", async
   await ask.getByRole("button", { name: "Seguir aquí" }).click();
   await page.goBack();
   await ask.getByRole("button", { name: "Seguir aquí" }).click();
+  await side.getByText("Punto de liberación nuevo").waitFor();
+  // A link to this same page loses nothing, and the question does not stay open.
+  await menu(page, "Mapa").click();
+  await ask.getByRole("button", { name: "Salir sin guardar" }).click();
+  await ask.waitFor({ state: "detached" });
   await side.getByText("Punto de liberación nuevo").waitFor();
   await page.getByRole("link", { name: "Cuadrantes" }).click();
   await ask.getByRole("button", { name: "Salir sin guardar" }).click();

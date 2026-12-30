@@ -419,7 +419,9 @@ pub fn PlanReleases() -> impl IntoView {
         !shown.is_empty() && shown.iter().all(|p| selected.contains(&p.id))
     });
     let toggle_all = Callback::new(move |on| {
-        selected.set(if on { shown.get_untracked().iter().map(|p| p.id).collect() } else { HashSet::new() });
+        // The ones chosen with another filter stay.
+        let ids: Vec<Uuid> = shown.with_untracked(|shown| shown.iter().map(|p| p.id).collect());
+        selected.update(|set| if on { set.extend(ids) } else { set.retain(|id| !ids.contains(id)) });
     });
     let saved = Callback::new(move |()| week.reload());
     // The data changes after planning, and the page must not start again.

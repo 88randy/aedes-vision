@@ -66,9 +66,9 @@ pub fn Incidents() -> impl IntoView {
         }
     };
     let kinds = IncidentKind::ALL.map(|kind| (kind.as_str(), kind_name(kind)));
+    let people = Signal::derive(move || choices(work.incidents.value().map(|open| open.people).unwrap_or_default()));
     let solvers = Signal::derive(move || {
-        let people = work.incidents.value().map(|open| open.people).unwrap_or_default();
-        let mut choices = choices(people);
+        let mut choices = people.get();
         choices.push(Choice::new(NONE, t!("Sin asignar")));
         choices
     });
@@ -102,8 +102,8 @@ pub fn Incidents() -> impl IntoView {
                 view! { <Table shown /> }.into_any()
             })}
         {move || {
-            let people = work.incidents.value().filter(|_| adding.get())?.people;
-            Some(view! { <NewOne people close=Callback::new(move |()| adding.set(false)) /> })
+            // It does not wait for who can take care of it, which is optional, nor starts again when that arrives.
+            adding.get().then(|| view! { <NewOne people close=Callback::new(move |()| adding.set(false)) /> })
         }}
     }
 }
@@ -163,7 +163,7 @@ fn Row(incident: Incident) -> impl IntoView {
 }
 
 #[component]
-fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
+fn NewOne(people: Signal<Vec<Choice>>, close: Callback<()>) -> impl IntoView {
     let work = work();
     let sending = Sending::new(work.state);
     let kind = RwSignal::new(IncidentKind::Ovitrap);
@@ -206,7 +206,7 @@ fn NewOne(people: Vec<(Uuid, String)>, close: Callback<()>) -> impl IntoView {
                 <LongText label=t!("Qué pasó") value=description />
                 <Picker
                     label=t!("Responsable (opcional)")
-                    choices=choices(people)
+                    choices=people
                     value=assignee
                     pick=Callback::new(move |id| assignee.set(id))
                     empty=t!("Sin asignar")

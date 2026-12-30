@@ -3873,6 +3873,7 @@ main.page .opens .open {
   }
 
   .ledger td[data-label]::before {
+    font-family: "Geist", system-ui, sans-serif;
     color: var(--ink-soft);
     text-align: left;
     content: attr(data-label);
@@ -4302,10 +4303,6 @@ weather-map .maplibregl-ctrl-attrib {
 @media screen and (max-width: 760px) {
   .pages {
     margin-top: -24px;
-  }
-
-  .ledger td[data-label]::before {
-    font-family: "Geist", system-ui, sans-serif;
   }
 }
 
@@ -5085,8 +5082,7 @@ details.more > summary {
   .pages,
   .title .actions,
   .no-print,
-  [popover],
-  .skip {
+  [popover] {
     display: none !important;
   }
 

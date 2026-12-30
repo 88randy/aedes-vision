@@ -112,6 +112,8 @@ pub fn work() -> Work {
 pub struct Remote<T: Send + Sync + 'static> {
     data: RwSignal<Option<Result<T, &'static str>>>,
     asked: RwSignal<u32>,
+    /// Nobody asked for it, so a failure is not worth losing what is on screen.
+    is_quiet: StoredValue<bool>,
 }
 
 impl<T: Send + Sync> Clone for Remote<T> {
@@ -143,6 +145,13 @@ impl<T: Clone + Send + Sync> Remote<T> {
     }
 
     pub fn reload(self) {
+        self.is_quiet.set_value(false);
+        self.asked.update(|n| *n += 1);
+    }
+
+    /// For a page that looks for news by itself. After a failure it keeps what it had.
+    pub fn refresh(self) {
+        self.is_quiet.set_value(true);
         self.asked.update(|n| *n += 1);
     }
 
@@ -209,7 +218,7 @@ pub fn remote<T>(state: RwSignal<State>, path: impl Fn() -> Option<String> + Sen
 where
     T: DeserializeOwned + Send + Sync + 'static,
 {
-    let remote = Remote { data: RwSignal::new(None), asked: RwSignal::new(0) };
+    let remote = Remote { data: RwSignal::new(None), asked: RwSignal::new(0), is_quiet: StoredValue::new(false) };
     let latest = StoredValue::new(0_u32);
     let path = Memo::new(move |_| path());
     Effect::new(move |previous: Option<Option<String>>| {
@@ -217,6 +226,7 @@ where
         let path = path.get();
         if previous.is_some_and(|previous| previous != path) {
             remote.data.set(None);
+            remote.is_quiet.set_value(false);
         }
         let request = latest.get_value() + 1;
         latest.set_value(request);
@@ -229,6 +239,8 @@ where
                 }
                 match result {
                     Err(failure) if failure.is("unauthenticated") => state.set(State::Out),
+                    Err(_)
+                        if remote.is_quiet.get_value() && remote.data.with_untracked(|d| matches!(d, Some(Ok(_)))) => {}
                     result => remote.data.set(Some(result.map_err(|failure| failure.text()))),
                 }
             });

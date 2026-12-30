@@ -33,14 +33,14 @@ pub fn WarehouseChoice(
                 .into_iter()
                 .map(|w| {
                     let is_chosen = move || chosen.get() == Some(w.id);
-                    view! { <option value=w.id.to_string() selected=is_chosen>{w.name}</option> }
+                    view! { <option value=w.id.to_string() prop:selected=is_chosen>{w.name}</option> }
                 })
                 .collect_view();
             view! {
                 <div class="field">
                     <label for=id.clone()>{label}</label>
                     <select id=id.clone() required=!all on:change=move |e| chosen.set(event_target_value(&e).parse().ok())>
-                        <option value="" selected=move || chosen.get().is_none()>{if all { t!("Todos") } else { t!("Elige") }}</option>
+                        <option value="" prop:selected=move || chosen.get().is_none()>{if all { t!("Todos") } else { t!("Elige") }}</option>
                         {options}
                     </select>
                 </div>

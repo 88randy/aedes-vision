@@ -437,16 +437,19 @@ fn Repeat(desk: Desk, board: Board, close: Callback<()>) -> impl IntoView {
     };
     // The answer of another number of weeks is not worth showing.
     let asking = Sending::new(state);
-    Effect::new(move |_| {
-        weeks.track();
-        if !asking.busy.get() {
-            let asked = weeks.get_untracked();
-            asking.run(ask(false), move |(_, copied)| {
-                if weeks.get_untracked() == asked {
-                    found.set(Some(copied));
-                }
-            });
+    Effect::new(move |last: Option<u8>| {
+        let asked = weeks.get();
+        let is_busy = asking.busy.get();
+        // Once for each number, also when it fails.
+        if last == Some(asked) || is_busy {
+            return last.unwrap_or(0);
         }
+        asking.run(ask(false), move |(_, copied)| {
+            if weeks.get_untracked() == asked {
+                found.set(Some(copied));
+            }
+        });
+        asked
     });
     let submit = move || {
         sending.run(ask(true), move |(id, _)| {

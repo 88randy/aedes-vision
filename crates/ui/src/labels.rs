@@ -7,6 +7,7 @@ use crate::words::t;
 use crate::{
     api,
     document::PrintButton,
+    filters::{Filter, Search},
     parts::{CenterChoice, Form, Sending, TextField, matches, work},
     points::{self, More, SHOWN},
     qr::Qr,
@@ -49,7 +50,7 @@ pub fn Labels() -> impl IntoView {
 #[component]
 fn OfPoints() -> impl IntoView {
     let points = points::load();
-    let search = RwSignal::new(String::new());
+    let search = Filter::new("text");
     points.show(move |points| {
         let sheet = move || {
             let found: Vec<_> = points
@@ -65,13 +66,9 @@ fn OfPoints() -> impl IntoView {
         };
         view! {
             <div class="stack">
-                <input
-                    class="no-print"
-                    type="search"
-                    aria-label=t!("Buscar punto")
-                    placeholder=t!("Buscar por código o nombre")
-                    bind:value=search
-                />
+                <div class="finders no-print">
+                    <Search filter=search label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") />
+                </div>
                 {sheet}
             </div>
         }

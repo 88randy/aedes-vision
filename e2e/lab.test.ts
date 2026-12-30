@@ -141,6 +141,18 @@ test("a bag goes from the scanner to a corrected count", async () => {
   await page.getByRole("button", { name: "Deshacer" }).click();
   expect(await total.innerText()).toBe("3 huevos");
 
+  // While the pointer holds a mark, the keys do not take it away.
+  await page.keyboard.press("v");
+  await page.mouse.move(...(await at(EGGS[2])));
+  await page.mouse.down();
+  await page.mouse.move(...(await at([800, 500])), { steps: 3 });
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Control+z");
+  await page.mouse.up();
+  expect(await total.innerText()).toBe("3 huevos");
+  await page.keyboard.press("Control+z");
+  expect(await total.innerText()).toBe("3 huevos");
+
   // The chosen box moves, grows from a corner, and leaves with a key.
   await page.keyboard.press("v");
   await click([640, 330]);

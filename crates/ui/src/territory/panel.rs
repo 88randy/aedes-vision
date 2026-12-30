@@ -214,7 +214,7 @@ fn Row(id: Uuid) -> impl IntoView {
             .into_iter()
             .map(|center| {
                 let is_chosen = move || item.with(|item| item.as_ref().and_then(|i| i.center_id) == Some(center.id));
-                view! { <option value=center.id.to_string() selected=is_chosen>{center.name}</option> }
+                view! { <option value=center.id.to_string() prop:selected=is_chosen>{center.name}</option> }
             })
             .collect_view();
         view! {
