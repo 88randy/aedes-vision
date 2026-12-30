@@ -259,6 +259,36 @@ async fn an_ovitrap_counts_once_and_its_visit_fulfills_the_plan(pool: PgPool) {
         week.rows.iter().filter(|r| r.reading == Reading::Missed).map(|r| r.point_code.as_str()).collect();
     assert_eq!(missed, ["P-4"]);
     assert!(week.rows.iter().any(|r| r.point_code == "P-3" && r.on == date!(2026 - 01 - 10)));
+
+    // A quadrant, or a person, changes the rows, the totals and the weeks before in the same way.
+    let quadrant: Uuid = sqlx::query_scalar(
+        "with quadrant as (insert into area (id, organization_id, center_id, kind, code)
+                           values (gen_random_uuid(), $1, $2, 'quadrant', 'C-1') returning id),
+              block as (insert into area (id, organization_id, center_id, kind, code, quadrant_id)
+                        select gen_random_uuid(), $1, $2, 'block', 'M-1', id from quadrant returning id)
+         select id from quadrant",
+    )
+    .bind(organization)
+    .bind(center)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("update sampling_point set block_id = (select id from area where code = 'M-1') where code = 'P-4'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut read = async |filter: String| {
+        let path = format!("/api/results?center_id={center}&on=2026-01-07&{filter}");
+        let week: WeekResults = client.get(&path).await.read();
+        assert_eq!(week.trend[11].totals, Counted::of(&week.rows));
+        week.rows.len()
+    };
+    let all = week.rows.len();
+    let inside = week.rows.iter().filter(|r| r.point_code == "P-4").count();
+    assert!(inside > 0);
+    assert_eq!(read(format!("quadrant={quadrant}")).await, inside);
+    assert_eq!(read("quadrant=none".into()).await, all - inside);
+    assert_eq!(read(format!("person={}", Uuid::nil())).await, 0);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -19,6 +19,7 @@ pub struct Point {
     pub latitude: f64,
     pub longitude: f64,
     pub is_active: bool,
+    pub quadrant_id: Option<Uuid>,
 }
 
 /// A point as typed or as read from a spreadsheet.

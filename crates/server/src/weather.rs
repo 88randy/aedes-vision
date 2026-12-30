@@ -27,6 +27,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
+    filters::Part,
     results::counted,
 };
 
@@ -368,7 +369,7 @@ async fn report(
         .collect();
     let traps = traps(&mut tx, center_id, last).await?;
     let releases = releases(&mut tx, center_id, first, last).await?;
-    let counted = counted(&mut tx, center_id, first, last).await?;
+    let counted = counted(&mut tx, center_id, first, last, Part::default()).await?;
     let tested = tested(&mut tx, center_id, first_day, first, last).await?;
     let weeks = (0..WEEKS)
         .map(|n| first + Duration::weeks(n))

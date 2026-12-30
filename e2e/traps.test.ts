@@ -164,7 +164,7 @@ test("an ovitrap and its paddles are followed from the label to the figures", as
   await page.goto("/ovitrampas");
   await page.getByRole("link", { name: "T-000003" }).waitFor();
   await page.getByRole("button", { name: /Fuera de uso/ }).click();
-  await page.getByText("Perdida").waitFor();
+  await page.locator(".badge", { hasText: "Perdida" }).waitFor();
   await page.getByRole("button", { name: /sin ovitrampa registrada/ }).click();
   await shot(page, "t5-empty");
   await page.getByRole("button", { name: "Registrar ovitrampa" }).click();

@@ -14,6 +14,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, PersonFilter, QuadrantFilter, Search},
     map::{Mark, PointMap},
     measures::{count, distance, number},
     parts::{
@@ -22,7 +23,7 @@ use crate::{
     },
     points::{More, SHOWN},
     results::Bars,
-    visits::Assign,
+    visits::{Assign, fits},
 };
 
 pub fn skip_name(skip: Skip) -> &'static str {
@@ -34,9 +35,11 @@ pub fn skip_name(skip: Skip) -> &'static str {
     }
 }
 
-fn load(start: RwSignal<Date>) -> Remote<ReleaseWeek> {
+fn load(start: RwSignal<Date>, part: Filters) -> Remote<ReleaseWeek> {
     let work = work();
-    remote(work.state, move || work.center().map(|id| format!("/api/releases?center_id={id}&on={}", start.get())))
+    remote(work.state, move || {
+        work.center().map(|id| format!("/api/releases?center_id={id}&on={}{}", start.get(), part.query()))
+    })
 }
 
 /// What is missing before anything can be released.
@@ -48,17 +51,37 @@ fn missing(week: &ReleaseWeek) -> Option<impl IntoView + use<>> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Only {
-    All,
     Made,
     Waiting,
     Failed,
+    Void,
 }
 
 impl Only {
+    const ALL: [Self; 4] = [Self::Made, Self::Waiting, Self::Failed, Self::Void];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Made => "made",
+            Self::Waiting => "waiting",
+            Self::Failed => "failed",
+            Self::Void => "void",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Made => t!("Hechas"),
+            Self::Waiting => t!("Por hacer"),
+            Self::Failed => t!("No se hicieron"),
+            Self::Void => t!("Anuladas"),
+        }
+    }
+
     fn takes(self, row: &ReleaseRow) -> bool {
         let counts = row.void_reason.is_none();
         match (self, &row.state) {
-            (Self::All, _) => true,
+            (Self::Void, _) => !counts,
             (Self::Made, ReleaseState::Released { .. })
             | (Self::Waiting, ReleaseState::Planned)
             | (Self::Failed, ReleaseState::Missed | ReleaseState::Skipped { .. }) => counts,
@@ -70,7 +93,10 @@ impl Only {
 #[component]
 pub fn Releases() -> impl IntoView {
     let start = RwSignal::new(dates::this_week());
-    let releases = load(start);
+    let [quadrant, person, state, text] = ["quadrant", "person", "state", "text"].map(Filter::new);
+    let part = Filters::new([quadrant, person]);
+    let of = InCenter::new(&[quadrant, person]);
+    let releases = load(start, part);
     let voiding = RwSignal::new(None::<Uuid>);
     let reload = Callback::new(move |()| releases.reload());
     view! {
@@ -78,11 +104,15 @@ pub fn Releases() -> impl IntoView {
             <h1>{t!("Liberaciones")}</h1>
             <div class="actions"><CenterChoice /><WeekChoice start /></div>
         </header>
+        <FilterBar filters=part>
+            <QuadrantFilter of filter=quadrant always=true />
+            <PersonFilter of filter=person />
+        </FilterBar>
         {move || {
             releases
-                .show_after(Shape::Figures, move |week| match missing(&week) {
+                .show_after(Shape::Figures, move |week| match missing(&week).filter(|_| !part.any()) {
                     Some(text) => text.into_any(),
-                    None => view! { <OneWeek week start voiding /> }.into_any(),
+                    None => view! { <OneWeek week start voiding state text /> }.into_any(),
                 })
                 .into_any()
         }}
@@ -106,16 +136,20 @@ pub fn Releases() -> impl IntoView {
 }
 
 #[component]
-fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uuid>>) -> impl IntoView {
-    let only = RwSignal::new(Only::All);
-    let search = RwSignal::new(String::new());
+fn OneWeek(
+    week: ReleaseWeek,
+    start: RwSignal<Date>,
+    voiding: RwSignal<Option<Uuid>>,
+    state: Filter,
+    text: Filter,
+) -> impl IntoView {
     let totals = ReleaseTotals::of(&week.rows);
     let figure = move |which: Only, value: usize, label: &'static str, detail: String| {
         view! {
             <button
                 class="figure"
-                aria-pressed=move || (only.get() == which).to_string()
-                on:click=move |_| only.update(|now| *now = if *now == which { Only::All } else { which })
+                aria-pressed=move || (state.get() == which.as_str()).to_string()
+                on:click=move |_| state.toggle(which.as_str())
             >
                 <span>{label}</span>
                 <strong>{number(value)}</strong>
@@ -157,14 +191,15 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         let values = week.trend.iter().map(|(first, total)| (*first, Some(*total as f64))).collect();
         view! { <Bars title=t!("Cápsulas liberadas") unit="" top=None values start /> }
     });
-    let pick = Callback::new(move |code: String| search.set(code));
+    let pick = Callback::new(move |code: String| text.set(code));
     let table = move || {
-        let (only, search) = (only.get(), search.get());
+        let (state, search) = (state.get(), text.get());
+        let only = Only::ALL.into_iter().find(|only| only.as_str() == state);
         let shown: Vec<_> = rows.with_value(|rows| {
             rows.iter()
                 .filter_map(|row| Some((row.clone(), places.with_value(|p| p.get(&row.point_id).cloned())?)))
                 .filter(|(row, place)| {
-                    only.takes(row)
+                    only.is_none_or(|only| only.takes(row))
                         && (matches(&search, &place.code, &place.quadrant_code)
                             || matches(&search, "", &row.person_name))
                 })
@@ -210,14 +245,10 @@ fn OneWeek(week: ReleaseWeek, start: RwSignal<Date>, voiding: RwSignal<Option<Uu
         {if has_rows {
             view! {
                 <div class="charts">{trend} {quadrants}</div>
-                <div class="filters">
-                    <input
-                        type="search"
-                        aria-label=t!("Buscar liberación")
-                        placeholder=t!("Buscar por punto, cuadrante o persona")
-                        bind:value=search
-                    />
-                </div>
+                <FilterBar filters=Filters::new([text, state])>
+                    <Search filter=text label=t!("Buscar liberación") placeholder=t!("Buscar por punto, cuadrante o persona") />
+                    <Few label=t!("Estado") filter=state any=t!("Todas") options=Only::ALL.map(|only| (only.as_str(), only.name())) />
+                </FilterBar>
                 {table}
             }
                 .into_any()
@@ -335,18 +366,15 @@ fn Row(row: ReleaseRow, place: ReleasePlace, limit: f64, voiding: RwSignal<Optio
 pub fn PlanReleases() -> impl IntoView {
     let work = work();
     let start = RwSignal::new(dates::this_week());
-    let week = load(start);
+    let [text, quadrant, person, state] = ["text", "quadrant", "person", "state"].map(Filter::new);
+    let filters = Filters::new([text, quadrant, person, state]);
+    let of = InCenter::new(&[quadrant, person]);
+    // Whose it is and what is missing are told apart here: a point of someone else is not a free one.
+    let week = load(start, Filters::new([quadrant]));
     let selected = RwSignal::new(HashSet::<Uuid>::new());
     Effect::new(move |_| {
         work.center();
         selected.set(HashSet::new());
-    });
-    let search = RwSignal::new(String::new());
-    let shown = Memo::new(move |_| {
-        let search = search.get();
-        let mut places = week.value().map(|w| w.places).unwrap_or_default();
-        places.retain(|p| matches(&search, &p.code, &p.quadrant_code));
-        places
     });
     let plans = Memo::new(move |_| {
         let mut plans = HashMap::<Uuid, Vec<ReleaseRow>>::new();
@@ -355,6 +383,15 @@ pub fn PlanReleases() -> impl IntoView {
             plans.entry(row.point_id).or_default().push(row);
         }
         plans
+    });
+    let shown = Memo::new(move |_| {
+        let (search, plans) = (text.get(), plans.get());
+        let mut places = week.value().map(|w| w.places).unwrap_or_default();
+        places.retain(|p| {
+            let people: Vec<_> = plans.get(&p.id).into_iter().flatten().map(|row| row.person_id).collect();
+            matches(&search, &p.code, &p.quadrant_code) && fits(state, person, &people)
+        });
+        places
     });
     let toggle = Callback::new(move |id: Uuid| {
         selected.update(|set| {
@@ -386,7 +423,8 @@ pub fn PlanReleases() -> impl IntoView {
     });
     let saved = Callback::new(move |()| week.reload());
     // The data changes after planning, and the page must not start again.
-    let is_ready = Memo::new(move |_| week.value().is_some_and(|w| missing(&w).is_none()));
+    let is_ready =
+        Memo::new(move |_| week.value().is_some_and(|w| !quadrant.get().is_empty() || missing(&w).is_none()));
     view! {
         <header class="title">
             <h1>{t!("Plan de liberaciones")}</h1>
@@ -394,9 +432,12 @@ pub fn PlanReleases() -> impl IntoView {
         </header>
         <Show when=move || is_ready.get() fallback=move || week.show(|week| missing(&week))>
             <PointMap marks pick />
-            <div class="filters">
-                <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por punto o cuadrante") bind:value=search />
-            </div>
+            <FilterBar filters>
+                <Search filter=text label=t!("Buscar punto") placeholder=t!("Buscar por punto o cuadrante") />
+                <QuadrantFilter of filter=quadrant always=true />
+                <PersonFilter of filter=person label=t!("Asignado a") />
+                <Few label=t!("Estado") filter=state options=[("free", t!("Sin liberación")), ("planned", t!("Con liberación"))] />
+            </FilterBar>
             <div class="rows">
                 <div class="row"><Check label=t!("Elegir todos") checked=all change=toggle_all /></div>
                 <ul>

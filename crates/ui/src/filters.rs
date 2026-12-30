@@ -41,8 +41,22 @@ impl Filter {
         self.value.get()
     }
 
+    /// The one already chosen is taken away.
+    pub fn toggle(self, value: &str) {
+        self.set(if self.value.get_untracked() == value { "" } else { value });
+    }
+
     pub fn value(self) -> Signal<String> {
         self.value
+    }
+
+    /// Whether something of this quadrant, or of none, is what it looks for.
+    pub fn takes(self, quadrant: Option<Uuid>) -> bool {
+        match self.get().as_str() {
+            "" => true,
+            NONE => quadrant.is_none(),
+            wanted => quadrant.is_some_and(|id| id.to_string() == wanted),
+        }
     }
 
     pub fn set(self, value: impl Into<String>) {
@@ -186,11 +200,17 @@ impl InCenter {
 }
 
 #[component]
-pub fn QuadrantFilter(of: InCenter, filter: Filter) -> impl IntoView {
+pub fn QuadrantFilter(
+    of: InCenter,
+    filter: Filter,
+    /// Nothing in the list is out of a quadrant.
+    #[prop(optional)]
+    always: bool,
+) -> impl IntoView {
     let choices = Signal::derive(move || {
         let known = of.0.value().map(|choices| choices.quadrants).unwrap_or_default();
-        let none = Choice::new(NONE, t!("Sin cuadrante"));
-        known.into_iter().map(|(id, code)| Choice::new(id, code)).chain([none]).collect::<Vec<_>>()
+        let none = (!always).then(|| Choice::new(NONE, t!("Sin cuadrante")));
+        known.into_iter().map(|(id, code)| Choice::new(id, code)).chain(none).collect::<Vec<_>>()
     });
     let is_open = RwSignal::new(false);
     let map = center_map(work(), move || is_open.get());

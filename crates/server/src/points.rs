@@ -43,21 +43,23 @@ struct InCenter {
 async fn list(State(app): State<App>, member: Member, Query(query): Query<InCenter>) -> Result<Json<Vec<Point>>> {
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, query.center_id).await?;
-    let rows: Vec<(Uuid, String, String, f64, f64, bool)> = sqlx::query_as(
-        "select id, code, name, latitude, longitude, is_active from sampling_point where center_id = $1 order by code",
+    let rows: Vec<(Uuid, String, String, f64, f64, bool, Option<Uuid>)> = sqlx::query_as(
+        "select p.id, p.code, p.name, p.latitude, p.longitude, p.is_active, b.quadrant_id
+         from sampling_point p left join area b on b.id = p.block_id where p.center_id = $1 order by p.code",
     )
     .bind(query.center_id)
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(id, code, name, latitude, longitude, is_active)| Point {
+            .map(|(id, code, name, latitude, longitude, is_active, quadrant_id)| Point {
                 id,
                 code,
                 name,
                 latitude,
                 longitude,
                 is_active,
+                quadrant_id,
             })
             .collect(),
     ))

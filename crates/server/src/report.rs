@@ -26,6 +26,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
+    filters::Part,
     releases, results, weather,
 };
 
@@ -93,8 +94,8 @@ struct Facts {
 impl Facts {
     /// From the same rows that the pages show, so a report never says something else.
     async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Self> {
-        let rows = results::read(conn, center, from, to).await?;
-        let releases = releases::read(conn, center, from, to).await?;
+        let rows = results::read(conn, center, from, to, Part::default()).await?;
+        let releases = releases::read(conn, center, from, to, None, None).await?;
         let made = ReleaseTotals::of(&releases);
         let mut released = HashMap::new();
         for row in releases.iter().filter(|row| row.void_reason.is_none()) {

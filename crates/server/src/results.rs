@@ -23,6 +23,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
+    filters::{OrNone, Part},
     sheet::{plain, sheet},
 };
 
@@ -38,12 +39,14 @@ struct InWeek {
     center_id: Uuid,
     /// Any day of the week.
     on: Date,
+    quadrant: Option<OrNone>,
+    person: Option<Uuid>,
 }
 
 async fn week_results(
     State(app): State<App>,
     member: Member,
-    Query(InWeek { center_id, on }): Query<InWeek>,
+    Query(InWeek { center_id, on, quadrant, person }): Query<InWeek>,
 ) -> Result<Json<WeekResults>> {
     member.require(READERS)?;
     if !(2000..2200).contains(&on.year()) {
@@ -51,10 +54,11 @@ async fn week_results(
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
+    let part = Part { quadrant: quadrant.unwrap_or_default(), person };
     let start = db::week_start(&mut tx).await?.of(on);
-    let rows = read(&mut tx, center_id, start, start + Duration::days(6)).await?;
+    let rows = read(&mut tx, center_id, start, start + Duration::days(6), part).await?;
     let first = start - Duration::weeks(TREND_WEEKS - 1);
-    let past = counted(&mut tx, center_id, first, start).await?;
+    let past = counted(&mut tx, center_id, first, start, part).await?;
     let trend = (0..TREND_WEEKS)
         .map(|n| first + Duration::weeks(n))
         .map(|start| TrendWeek { start, totals: past.get(&start).copied().unwrap_or_default() })
@@ -69,6 +73,7 @@ pub(crate) async fn counted(
     center: Uuid,
     first: Date,
     last: Date,
+    part: Part,
 ) -> Result<HashMap<Date, Counted>> {
     let weeks: Vec<(Date, i64, i64, i64)> = sqlx::query_as(
         "select week, count(*), count(*) filter (where eggs > 0), sum(eggs)::bigint
@@ -79,13 +84,20 @@ pub(crate) async fn counted(
                       and v.happened_at >= $2::date::timestamp at time zone o.time_zone
                       and v.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
                      join egg_count c on c.visit_id = v.id and c.voided_at is null
-                     where o.center_id = $1 and v.voided_at is null) readings
+                     join sampling_point p on p.id = v.point_id
+                     left join area b on b.id = p.block_id
+                     where o.center_id = $1 and v.voided_at is null
+                       and ($4::uuid is null or b.quadrant_id = $4) and (not $5 or b.quadrant_id is null)
+                       and ($6::uuid is null or v.membership_id = $6)) readings
                group by 1, 2) ovitraps
          group by 1",
     )
     .bind(center)
     .bind(first)
     .bind(last)
+    .bind(part.quadrant.id)
+    .bind(part.quadrant.none)
+    .bind(part.person)
     .fetch_all(conn)
     .await?;
     Ok(weeks.into_iter().map(|(start, traps, positive, eggs)| (start, Counted { traps, positive, eggs })).collect())
@@ -93,7 +105,13 @@ pub(crate) async fn counted(
 
 /// Each visit belongs to the day it was made. The plan belongs to the day it was due, and is missing only
 /// when nobody reached the point that week, whoever went and whatever the plan said.
-pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: Date) -> Result<Vec<ResultRow>> {
+pub(crate) async fn read(
+    conn: &mut PgConnection,
+    center: Uuid,
+    from: Date,
+    to: Date,
+    part: Part,
+) -> Result<Vec<ResultRow>> {
     let rows: Vec<Row> = sqlx::query_as(
         "select p.id as point_id, p.code, p.name, p.latitude, p.longitude, u.display_name, v.day, v.at,
                 v.result, v.bag_code, v.eggs
@@ -119,11 +137,17 @@ pub(crate) async fn read(conn: &mut PgConnection, center: Uuid, from: Date, to: 
          join sampling_point p on p.id = v.point_id
          join membership m on m.id = v.membership_id
          join app_user u on u.id = m.user_id
+         left join area b on b.id = p.block_id
+         where ($4::uuid is null or b.quadrant_id = $4) and (not $5 or b.quadrant_id is null)
+           and ($6::uuid is null or v.membership_id = $6)
          order by v.day, p.code",
     )
     .bind(center)
     .bind(from)
     .bind(to)
+    .bind(part.quadrant.id)
+    .bind(part.quadrant.none)
+    .bind(part.person)
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(Row::into_result).collect())
@@ -177,6 +201,8 @@ struct Period {
     center_id: Uuid,
     from: Date,
     to: Date,
+    quadrant: Option<OrNone>,
+    person: Option<Uuid>,
     /// Of the words in the file.
     #[serde(default)]
     language: Language,
@@ -192,7 +218,8 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     }
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, period.center_id).await?;
-    let rows = read(&mut tx, period.center_id, period.from, period.to).await?;
+    let part = Part { quadrant: period.quadrant.unwrap_or_default(), person: period.person };
+    let rows = read(&mut tx, period.center_id, period.from, period.to, part).await?;
     let first_day = db::week_start(&mut tx).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "results_exported").await?;
     tx.commit().await?;

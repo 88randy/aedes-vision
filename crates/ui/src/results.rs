@@ -10,6 +10,7 @@ use time::Date;
 use crate::words::{language, t};
 use crate::{
     dates,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, PersonFilter, QuadrantFilter, Search},
     map::{Mark, PointMap},
     measures::{count, decimals, number, short},
     organization::FirstSteps,
@@ -19,21 +20,51 @@ use crate::{
     visits::NextStep,
 };
 
+/// What a visit ended in, as people look for it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Only {
-    All,
-    Missed,
     WithEggs,
+    WithoutEggs,
     Uncounted,
+    Failed,
+    Missed,
+    Planned,
 }
 
 impl Only {
+    const ALL: [Self; 6] =
+        [Self::WithEggs, Self::WithoutEggs, Self::Uncounted, Self::Failed, Self::Missed, Self::Planned];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::WithEggs => "eggs",
+            Self::WithoutEggs => "none",
+            Self::Uncounted => "uncounted",
+            Self::Failed => "failed",
+            Self::Missed => "missed",
+            Self::Planned => "planned",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::WithEggs => t!("Con huevos"),
+            Self::WithoutEggs => t!("Sin huevos"),
+            Self::Uncounted => t!("Sin contar"),
+            Self::Failed => t!("No se pudo"),
+            Self::Missed => t!("Sin visitar"),
+            Self::Planned => t!("Por visitar"),
+        }
+    }
+
     fn takes(self, reading: Reading) -> bool {
         match self {
-            Self::All => true,
-            Self::Missed => reading == Reading::Missed,
             Self::WithEggs => matches!(reading, Reading::Counted { eggs } if eggs > 0),
+            Self::WithoutEggs => reading == Reading::Counted { eggs: 0 },
             Self::Uncounted => reading == Reading::Uncounted,
+            Self::Failed => matches!(reading, Reading::Closed | Reading::Damaged | Reading::Lost),
+            Self::Missed => reading == Reading::Missed,
+            Self::Planned => reading == Reading::Planned,
         }
     }
 }
@@ -42,8 +73,12 @@ impl Only {
 pub fn Results() -> impl IntoView {
     let work = work();
     let start = RwSignal::new(dates::this_week());
-    let results: Remote<WeekResults> =
-        remote(work.state, move || work.center().map(|id| format!("/api/results?center_id={id}&on={}", start.get())));
+    let [quadrant, person, result, text] = ["quadrant", "person", "result", "text"].map(Filter::new);
+    let part = Filters::new([quadrant, person]);
+    let of = InCenter::new(&[quadrant, person]);
+    let results: Remote<WeekResults> = remote(work.state, move || {
+        work.center().map(|id| format!("/api/results?center_id={id}&on={}{}", start.get(), part.query()))
+    });
     let downloading = RwSignal::new(false);
     view! {
         <header class="title">
@@ -55,23 +90,27 @@ pub fn Results() -> impl IntoView {
             </div>
         </header>
         <FirstSteps />
+        <Show when=move || work.center().is_some()>
+            <FilterBar filters=part>
+                <QuadrantFilter of filter=quadrant />
+                <PersonFilter of filter=person />
+            </FilterBar>
+        </Show>
         {move || {
             if work.centers.value().is_some() && work.center().is_none() {
                 // For an admin, the first steps already say it.
                 return (!work.is_admin()).then(|| view! { <NextStep text=t!("Para empezar, agrega un centro.") href="/centros" link=t!("Ir a Centros") /> }).into_any();
             }
-            results.show_after(Shape::Board, move |week| view! { <OneWeek week start /> }).into_any()
+            results.show_after(Shape::Board, move |week| view! { <OneWeek week start result text /> }).into_any()
         }}
         <Show when=move || downloading.get()>
-            <Download close=Callback::new(move |()| downloading.set(false)) />
+            <Download part close=Callback::new(move |()| downloading.set(false)) />
         </Show>
     }
 }
 
 #[component]
-fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
-    let only = RwSignal::new(Only::All);
-    let search = RwSignal::new(String::new());
+fn OneWeek(week: WeekResults, start: RwSignal<Date>, result: Filter, text: Filter) -> impl IntoView {
     let totals = Counted::of(&week.rows);
     let of = |which: Only| week.rows.iter().filter(|r| which.takes(r.reading)).count();
     let (missed, uncounted) = (of(Only::Missed), of(Only::Uncounted));
@@ -94,8 +133,8 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
         view! {
             <button
                 class="figure"
-                aria-pressed=move || (only.get() == which).to_string()
-                on:click=move |_| only.update(|now| *now = if *now == which { Only::All } else { which })
+                aria-pressed=move || (result.get() == which.as_str()).to_string()
+                on:click=move |_| result.toggle(which.as_str())
             >
                 <span>{label}</span>
                 <strong>{value}{change}</strong>
@@ -136,10 +175,13 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
     let marks = marks(&week.rows);
     let rows = StoredValue::new(week.rows);
     let shown = Memo::new(move |_| {
-        let (only, search) = (only.get(), search.get());
+        let (result, search) = (result.get(), text.get());
+        let only = Only::ALL.into_iter().find(|only| only.as_str() == result);
         rows.with_value(|rows| {
             rows.iter()
-                .filter(|r| only.takes(r.reading) && matches(&search, &r.point_code, &r.point_name))
+                .filter(|r| {
+                    only.is_none_or(|only| only.takes(r.reading)) && matches(&search, &r.point_code, &r.point_name)
+                })
                 .cloned()
                 .collect::<Vec<_>>()
         })
@@ -168,17 +210,10 @@ fn OneWeek(week: WeekResults, start: RwSignal<Date>) -> impl IntoView {
         {(!is_empty)
             .then(|| {
                 view! {
-                    <div class="filters">
-                        <input
-                            type="search"
-                            aria-label=t!("Buscar punto")
-                            placeholder=t!("Buscar por código o nombre")
-                            bind:value=search
-                        />
-                        <Show when=move || only.get() != Only::All>
-                            <button class="quiet" on:click=move |_| only.set(Only::All)>{t!("Ver todas")}</button>
-                        </Show>
-                    </div>
+                    <FilterBar filters=Filters::new([text, result])>
+                        <Search filter=text label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") />
+                        <Few label=t!("Resultado") filter=result options=Only::ALL.map(|only| (only.as_str(), only.name())) />
+                    </FilterBar>
                     {move || {
                         let shown = shown.get();
                         let total = shown.len();
@@ -344,7 +379,7 @@ pub fn Bars(
 }
 
 #[component]
-fn Download(close: Callback<()>) -> impl IntoView {
+fn Download(part: Filters, close: Callback<()>) -> impl IntoView {
     let work = work();
     let today = dates::today();
     let from =
@@ -354,7 +389,11 @@ fn Download(close: Callback<()>) -> impl IntoView {
         let (first, last) = (dates::parse(&from.get())?, dates::parse(&to.get())?);
         let is_valid = first <= last && last - first <= time::Duration::days(366);
         let center = work.center().filter(|_| is_valid)?;
-        Some(format!("/api/results.csv?center_id={center}&from={first}&to={last}&language={}", language().as_str()))
+        Some(format!(
+            "/api/results.csv?center_id={center}&from={first}&to={last}{}&language={}",
+            part.query(),
+            language().as_str()
+        ))
     };
     view! {
         <Panel title=t!("Descargar resultados") close>

@@ -208,7 +208,24 @@ async fn plans_and_lots_are_checked_and_private(pool: PgPool) {
     let week = format!("/api/releases?center_id={}&on={}", s.center, s.today);
     lab.get(&week).await.fails(StatusCode::FORBIDDEN, "forbidden");
     s.boss.post(&cancel, json!({})).await.read::<()>();
-    assert_eq!(s.week().await.rows.len(), 1);
+    let all = s.week().await;
+    assert_eq!(all.rows.len(), 1);
+
+    let quadrant: Uuid = sqlx::query_scalar("select quadrant_id from release_point where id = $1")
+        .bind(all.rows[0].point_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let person = all.rows[0].person_id;
+    let nobody = Uuid::nil();
+    for (filter, rows, places) in [
+        (format!("quadrant={quadrant}&person={person}"), 1, all.places.len()),
+        (format!("quadrant={nobody}"), 0, 0),
+        (format!("person={nobody}"), 0, all.places.len()),
+    ] {
+        let found: ReleaseWeek = s.boss.get(&format!("{week}&{filter}")).await.read();
+        assert_eq!((found.rows.len(), found.places.len()), (rows, places), "{filter}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

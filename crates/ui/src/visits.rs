@@ -14,11 +14,23 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, PersonFilter, QuadrantFilter, Search},
     map::{Mark, PointMap},
     measures::count,
     parts::{CenterChoice, Check, Nothing, Remote, Sending, WeekChoice, matches, remote, work},
     points::{self, More, SHOWN},
 };
+
+/// Whether a point with these people this week is what the page looks for.
+pub fn fits(state: Filter, person: Filter, people: &[Uuid]) -> bool {
+    let is_wanted = match state.get().as_str() {
+        "free" => people.is_empty(),
+        "planned" => !people.is_empty(),
+        _ => true,
+    };
+    let person = person.get();
+    is_wanted && (person.is_empty() || people.iter().any(|id| id.to_string() == person))
+}
 
 #[component]
 pub fn Visits() -> impl IntoView {
@@ -48,17 +60,22 @@ pub fn Visits() -> impl IntoView {
         }
         map
     });
-    let search = RwSignal::new(String::new());
-    let only_free = RwSignal::new(false);
+    let [text, quadrant, person, state] = ["text", "quadrant", "person", "state"].map(Filter::new);
+    let filters = Filters::new([text, quadrant, person, state]);
+    let of = InCenter::new(&[quadrant, person]);
     let shown = Memo::new(move |_| {
-        let (search, by_point) = (search.get(), by_point.get());
-        let only_free = only_free.get() && visits.value().is_some();
+        let (search, by_point) = (text.get(), by_point.get());
+        // Nobody knows which are free until the visits are here.
+        let is_known = visits.value().is_some();
         points
             .value()
             .unwrap_or_default()
             .into_iter()
-            .filter(|p| p.is_active && matches(&search, &p.code, &p.name))
-            .filter(|p| !only_free || !by_point.contains_key(&p.id))
+            .filter(|p| p.is_active && matches(&search, &p.code, &p.name) && quadrant.takes(p.quadrant_id))
+            .filter(|p| {
+                let people: Vec<_> = by_point.get(&p.id).into_iter().flatten().map(|visit| visit.person_id).collect();
+                !is_known || fits(state, person, &people)
+            })
             .collect::<Vec<Point>>()
     });
     let marks = Memo::new(move |_| {
@@ -97,12 +114,12 @@ pub fn Visits() -> impl IntoView {
         view! {
             {move || visits.problem().map(|text| view! { <p class="message" role="alert">{text}</p> })}
             <PointMap marks pick />
-            <div class="filters">
-                <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") bind:value=search />
-                <Show when=move || visits.value().is_some()>
-                    <Check label=t!("Solo sin visita") checked=only_free change=Callback::new(move |v| only_free.set(v)) />
-                </Show>
-            </div>
+            <FilterBar filters>
+                <Search filter=text label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") />
+                <QuadrantFilter of filter=quadrant />
+                <PersonFilter of filter=person label=t!("Asignado a") />
+                <Few label=t!("Estado") filter=state options=[("free", t!("Sin visita")), ("planned", t!("Con visita"))] />
+            </FilterBar>
             <div class="rows">
                 <div class="row"><Check label=t!("Elegir todos") checked=all change=toggle_all /></div>
                 <ul>

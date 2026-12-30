@@ -41,6 +41,13 @@ impl<'de> Deserialize<'de> for OrNone {
     }
 }
 
+/// The part of a center that a week is read for. Nothing chosen reads all of it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Part {
+    pub quadrant: OrNone,
+    pub person: Option<Uuid>,
+}
+
 #[derive(Deserialize)]
 struct InCenter {
     center_id: Uuid,

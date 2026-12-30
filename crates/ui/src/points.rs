@@ -8,6 +8,7 @@ use crate::words::t;
 use crate::{
     api,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, QuadrantFilter, Search},
     map::{Mark, PointMap},
     measures::{count, number},
     parts::{CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, TextField, matches, remote, work},
@@ -33,7 +34,9 @@ enum Open {
 pub fn Points() -> impl IntoView {
     let work = work();
     let points = load();
-    let search = RwSignal::new(String::new());
+    let [text, quadrant, state] = ["text", "quadrant", "state"].map(Filter::new);
+    let filters = Filters::new([text, quadrant, state]);
+    let of = InCenter::new(&[quadrant]);
     let open = RwSignal::new(None::<Open>);
     let close = Callback::new(move |()| open.set(None));
     let actions = work.is_admin().then(|| {
@@ -48,7 +51,11 @@ pub fn Points() -> impl IntoView {
             <div class="actions"><CenterChoice />{actions}</div>
         </header>
         <StreetsNotice after=Signal::derive(move || drop(points.value())) />
-        <input type="search" aria-label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") bind:value=search />
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar punto") placeholder=t!("Buscar por código o nombre") />
+            <QuadrantFilter of filter=quadrant />
+            <Few label=t!("Estado") filter=state options=[("active", t!("Activos")), ("inactive", t!("Inactivos"))] />
+        </FilterBar>
         {points.show(move |points| {
             if points.is_empty() {
                 let text = if work.is_admin() {
@@ -59,8 +66,13 @@ pub fn Points() -> impl IntoView {
                 return view! { <Nothing text /> }.into_any();
             }
             let list = move || {
-                let found: Vec<Point> =
-                    points.iter().filter(|p| matches(&search.get(), &p.code, &p.name)).cloned().collect();
+                let (search, state) = (text.get(), state.get());
+                let takes = |p: &&Point| {
+                    matches(&search, &p.code, &p.name)
+                        && quadrant.takes(p.quadrant_id)
+                        && (state.is_empty() || p.is_active == (state == "active"))
+                };
+                let found: Vec<Point> = points.iter().filter(takes).cloned().collect();
                 let total = found.len();
                 let rows = found
                     .into_iter()
