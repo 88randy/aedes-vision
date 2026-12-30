@@ -104,6 +104,8 @@ test("the week is handed out, moved, undone and repeated", async () => {
     lane("Leo Paz").getByRole("heading", { name: "Leo Paz" }),
   );
   await day("Leo Paz", "lun ").locator("h3").getByText("18 puntos").waitFor();
+  // Until then, the button undoes the one before.
+  await page.getByText(/^C-02 quedó con Leo Paz, lun /).waitFor();
   await page.getByRole("button", { name: "Deshacer" }).click();
   await page.getByText("Todo quedó como estaba").waitFor();
   await lane("Sin asignar")
