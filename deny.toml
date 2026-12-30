@@ -14,6 +14,7 @@ unmaintained = "workspace"
 [licenses]
 # Permissive ones, and MPL-2.0, which only asks to share changes to its own files.
 allow = [
+  "0BSD",
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
   "BSD-3-Clause",
