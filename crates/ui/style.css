@@ -1393,6 +1393,97 @@ h1.code {
   font-size: var(--small);
 }
 
+/* The way to the page, and how it is used at the other end. */
+.where {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+  margin-top: -20px;
+}
+
+.where .trail {
+  margin-top: 0;
+}
+
+.how {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-left: auto;
+  padding: 0 6px;
+  color: var(--ink-soft);
+  font-size: var(--small);
+  font-weight: 500;
+  background: none;
+  border: 0;
+  border-radius: var(--control);
+}
+
+.how:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.how .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Beside a long way there is only room for the icon. */
+@media screen and (max-width: 640px) {
+  .how {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    margin-block: -8px;
+    margin-right: -8px;
+    padding: 0;
+  }
+
+  .how span {
+    display: none;
+  }
+
+  .how .icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.help {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.help .card {
+  gap: 0;
+}
+
+.help h2 {
+  margin-bottom: 8px;
+}
+
+.phone .help {
+  gap: 0;
+}
+
+.help summary {
+  padding-block: 12px;
+}
+
+.help details + details {
+  border-top: 1px solid var(--edge);
+}
+
+.help details[open] {
+  padding-bottom: 16px;
+}
+
 .trail ol {
   display: flex;
   flex-wrap: wrap;

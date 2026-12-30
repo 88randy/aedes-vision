@@ -21,6 +21,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 
 - Every page has the same width and the same left edge, maps and tables included. Align everything exactly. Only the photo count uses the whole window.
 - `Trail` says where a page is, in every page. It comes from `sections()`. The page of a record calls `name_page` with its name.
+- What a page cannot say with its own buttons goes in `help.rs`, in four short steps at most. They open with "¿Cómo se usa?", and Ayuda has all of them. A page without steps fails a test. The phone has its own in `field/help.rs`.
 - A form that is a page goes in `.form-page`, with its fields in columns. Any other form opens in a `Panel`. Both have one width.
 - What has a time shows it: `dates::moment` for what happened, with its year, and `dates::day` for a plan inside the week on screen.
 - Sections live in a side bar with an icon each: what is looked at every day first, then the week, then what the work needs. On a narrow screen they open from the menu.

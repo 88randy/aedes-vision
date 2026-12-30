@@ -34,6 +34,11 @@ test("a problem is reported without signal, solved and answered", async () => {
     .getByRole("heading", { name: "Hoy no tienes visitas" })
     .waitFor({ timeout: 15_000 });
   await server.pause();
+  await tap("Ayuda");
+  await mobile.getByText("Visitar un punto").click();
+  await mobile.getByText("Toca Guardar visita.").waitFor();
+  await shot(mobile, "help-phone");
+  await tap("Volver");
   await tap("Reportar un problema");
   await tap("Zona insegura");
   await mobile.getByLabel("Qué pasó").fill("Hay perros sueltos en la cuadra");

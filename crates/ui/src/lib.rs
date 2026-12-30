@@ -12,6 +12,7 @@ mod entry;
 mod feedback;
 mod field;
 mod filters;
+mod help;
 mod history;
 mod incidents;
 mod inventory;
