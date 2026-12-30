@@ -1,14 +1,18 @@
 //! Samples of mosquitoes, their PCR results, and the prevalence of Wolbachia.
 
+mod papers;
+mod shipments;
+
 use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
+    filters::Page,
     results::Reason,
     text,
     wolbachia::{
-        MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS, Prevalence, QuadrantPrevalence, Sample,
-        Samples, Source, Stage, Tested,
+        Answer, MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS, Prevalence, QuadrantPrevalence,
+        Sample, SampleChoices, SampleDetail, SampleMoment, SampleState, SampleStep, Source, Stage, Tested,
     },
 };
 use axum::{
@@ -18,7 +22,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::{Date, Duration};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -29,14 +33,25 @@ use crate::{
 };
 
 const TESTERS: &[Role] = &[Role::Lab, Role::Admin];
-const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
+const READERS: &[Role] = &[Role::Lab, Role::Supervisor, Role::Admin];
 const TREND_WEEKS: i32 = 12;
+
+pub use papers::upload_route;
 
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/pcr/samples", get(samples).post(add_sample))
+        .route("/pcr/choices", get(choices))
+        .route("/pcr/samples/{id}", get(sample))
         .route("/pcr/samples/{id}/void", post(void))
-        .route("/pcr/shipments", post(ship))
+        .route("/pcr/samples/{id}/undo", post(undo_result))
+        .route("/pcr/shipments", get(shipments::list).post(ship))
+        .route("/pcr/shipments/{id}", get(shipments::detail))
+        .route("/pcr/shipments/{id}/arrival", post(shipments::arrive))
+        .route("/pcr/shipments/{id}/void", post(shipments::void))
+        .route("/pcr/shipments/{id}/template", get(shipments::template))
+        .route("/pcr/papers/{id}", get(papers::read))
+        .route("/pcr/papers/{id}/void", post(papers::void))
         .route("/pcr/tests", post(save_tests))
         .route("/prevalence", get(prevalence))
 }
@@ -44,6 +59,30 @@ pub fn routes() -> Router<App> {
 #[derive(Deserialize)]
 struct InCenter {
     center_id: Uuid,
+}
+
+async fn choices(
+    State(app): State<App>,
+    member: Member,
+    Query(InCenter { center_id }): Query<InCenter>,
+) -> Result<Json<SampleChoices>> {
+    member.require(TESTERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, center_id).await?;
+    let quadrants = sqlx::query_as(
+        "select id, code from area_now where center_id = $1 and kind = 'quadrant' and is_active
+         order by length(code), code",
+    )
+    .bind(center_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let laboratories = sqlx::query_scalar(
+        "select laboratory from pcr_shipment where voided_at is null
+         group by laboratory order by max(sent_on) desc limit 20",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Json(SampleChoices { quadrants, laboratories }))
 }
 
 #[derive(sqlx::FromRow)]
@@ -58,58 +97,184 @@ struct SampleRow {
     positive: i32,
     negative: i32,
     attempts: i32,
+    shipment_id: Option<Uuid>,
     shipment: Option<String>,
 }
 
-async fn samples(
-    State(app): State<App>,
-    member: Member,
-    Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Samples>> {
-    member.require(TESTERS)?;
+impl From<SampleRow> for Sample {
+    fn from(row: SampleRow) -> Self {
+        Self {
+            id: row.id,
+            code: row.code,
+            quadrant_code: row.quadrant_code,
+            bag_code: row.bag_code,
+            stage: if row.is_adult { Stage::Adult } else { Stage::Larva },
+            collected_on: row.collected_on,
+            quantity: row.quantity,
+            tested: Tested { positive: row.positive.into(), negative: row.negative.into() },
+            attempts: row.attempts,
+            shipment: row.shipment_id.zip(row.shipment),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Search {
+    center_id: Uuid,
+    text: Option<String>,
+    state: Option<SampleState>,
+    stage: Option<Stage>,
+    quadrant: Option<Uuid>,
+    /// When they were collected.
+    from: Option<Date>,
+    to: Option<Date>,
+    after: Option<Uuid>,
+}
+
+/// Newest first.
+async fn samples(State(app): State<App>, member: Member, Query(search): Query<Search>) -> Result<Json<Page<Sample>>> {
+    member.require(READERS)?;
     let mut tx = member.begin(&app).await?;
-    member.require_center(&mut tx, center_id).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let state = search.state.map(|state| match state {
+        SampleState::New => "new",
+        SampleState::Sent => "sent",
+        SampleState::Repeat => "repeat",
+        SampleState::Done => "done",
+    });
     let rows: Vec<SampleRow> = sqlx::query_as(
         "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, r.positive, r.negative, r.attempts,
-                (select e.code from pcr_shipment_sample es join pcr_shipment e on e.id = es.shipment_id
-                 where es.sample_id = s.id and not exists (
-                     select 1 from pcr_test t where t.sample_id = s.id and t.recorded_at >= e.created_at)
-                 order by e.created_at desc limit 1) as shipment
+                s.quantity, r.positive, r.negative, r.attempts, w.shipment_id, w.code as shipment
          from pcr_sample s
          join pcr_result r on r.sample_id = s.id
          join area a on a.id = s.quadrant_id
          left join visit v on v.id = s.visit_id
-         where s.center_id = $1
-         order by r.pending = 0, s.created_at desc, s.id desc limit 1000",
+         left join pcr_away w on w.sample_id = s.id
+         where s.center_id = $1 and is_found($2, s.code, a.code, v.bag_code, w.code)
+           and ($3::text is null or $3 = case when r.pending = 0 then 'done' when w.sample_id is not null then 'sent'
+                                              when r.attempts > 0 then 'repeat' else 'new' end)
+           and ($4::text is null or s.stage = $4::pcr_stage)
+           and ($5::uuid is null or s.quadrant_id = $5)
+           and ($6::date is null or s.collected_on >= $6) and ($7::date is null or s.collected_on <= $7)
+           and ($8::uuid is null or (s.created_at, s.id) < (select created_at, id from pcr_sample where id = $8))
+         order by s.created_at desc, s.id desc limit $9",
     )
-    .bind(center_id)
+    .bind(search.center_id)
+    .bind(search.text)
+    .bind(state)
+    .bind(search.stage.map(Stage::as_str))
+    .bind(search.quadrant)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(search.after)
+    .bind(i64::try_from(Page::<Sample>::SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
-    let quadrants = sqlx::query_as(
-        "select id, code from area_now where center_id = $1 and kind = 'quadrant' and is_active order by code",
+    Ok(Json(Page::of(rows.into_iter().map(Sample::from).collect(), |sample| sample.id)))
+}
+
+#[derive(sqlx::FromRow)]
+struct AnswerRow {
+    recorded_at: OffsetDateTime,
+    recorded_by: String,
+    positive: i32,
+    negative: i32,
+    invalid: i32,
+    tested_on: Date,
+    voided_at: Option<OffsetDateTime>,
+    voided_by: Option<String>,
+    void_reason: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct TripRow {
+    id: Uuid,
+    code: String,
+    laboratory: String,
+    created_at: OffsetDateTime,
+    created_by: String,
+    voided_at: Option<OffsetDateTime>,
+    voided_by: Option<String>,
+    void_reason: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct OriginRow {
+    #[sqlx(flatten)]
+    sample: SampleRow,
+    center_id: Uuid,
+    created_at: OffsetDateTime,
+    created_by: String,
+    voided_at: Option<OffsetDateTime>,
+    voided_by: Option<String>,
+    void_reason: Option<String>,
+}
+
+async fn sample(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<SampleDetail>> {
+    member.require(READERS)?;
+    let mut tx = member.begin(&app).await?;
+    // The view of results leaves out the voided ones, which are read here too.
+    let found: Option<OriginRow> = sqlx::query_as(
+        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
+                s.quantity, coalesce(r.positive, 0) as positive, coalesce(r.negative, 0) as negative,
+                coalesce(r.attempts, 0) as attempts, w.shipment_id, w.code as shipment, s.center_id, s.created_at,
+                who.name as created_by, s.voided_at, undo.name as voided_by, s.void_reason
+         from pcr_sample s
+         join area a on a.id = s.quadrant_id
+         join person who on who.id = s.created_by
+         left join person undo on undo.id = s.voided_by
+         left join pcr_result r on r.sample_id = s.id
+         left join visit v on v.id = s.visit_id
+         left join pcr_away w on w.sample_id = s.id
+         where s.id = $1",
     )
-    .bind(center_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let origin = found.ok_or(ApiError::NotFound)?;
+    member.require_center(&mut tx, origin.center_id).await?;
+    let answers: Vec<AnswerRow> = sqlx::query_as(
+        "select t.recorded_at, who.name as recorded_by, t.positive, t.negative, t.invalid,
+                t.tested_on, t.voided_at, undo.name as voided_by, t.void_reason
+         from pcr_test t join person who on who.id = t.recorded_by left join person undo on undo.id = t.voided_by
+         where t.sample_id = $1 order by t.attempt",
+    )
+    .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    let laboratories = sqlx::query_scalar(
-        "select laboratory from pcr_shipment group by laboratory order by max(sent_on) desc limit 20",
+    let trips: Vec<TripRow> = sqlx::query_as(
+        "select e.id, e.code, e.laboratory, e.created_at, who.name as created_by, e.voided_at, undo.name as voided_by,
+                e.void_reason
+         from pcr_shipment_sample es join pcr_shipment e on e.id = es.shipment_id
+         join person who on who.id = e.created_by left join person undo on undo.id = e.voided_by
+         where es.sample_id = $1",
     )
+    .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    let samples = rows.into_iter().map(|row| Sample {
-        id: row.id,
-        code: row.code,
-        quadrant_code: row.quadrant_code,
-        bag_code: row.bag_code,
-        stage: if row.is_adult { Stage::Adult } else { Stage::Larva },
-        collected_on: row.collected_on,
-        quantity: row.quantity,
-        tested: Tested { positive: row.positive.into(), negative: row.negative.into() },
-        attempts: row.attempts,
-        shipment: row.shipment,
-    });
-    Ok(Json(Samples { samples: samples.collect(), quadrants, laboratories }))
+    let sample = Sample::from(origin.sample);
+    let can_undo =
+        origin.voided_at.is_none() && sample.shipment.is_none() && answers.iter().any(|a| a.voided_at.is_none());
+    let mut story =
+        vec![SampleMoment { at: origin.created_at, person_name: origin.created_by, step: SampleStep::Added }];
+    let mut add = |at: Option<OffsetDateTime>, by: Option<String>, step: SampleStep| {
+        story.extend(at.zip(by).map(|(at, person_name)| SampleMoment { at, person_name, step }));
+    };
+    let reason = origin.void_reason.unwrap_or_default();
+    add(origin.voided_at, origin.voided_by, SampleStep::Voided { reason });
+    for a in answers {
+        let answer = Answer { positive: a.positive, negative: a.negative, invalid: a.invalid, tested_on: a.tested_on };
+        add(Some(a.recorded_at), Some(a.recorded_by), SampleStep::Tested(answer));
+        add(a.voided_at, a.voided_by, SampleStep::Undone { reason: a.void_reason.unwrap_or_default() });
+    }
+    for e in trips {
+        let sent = SampleStep::Sent { shipment_id: e.id, code: e.code.clone(), laboratory: e.laboratory };
+        add(Some(e.created_at), Some(e.created_by), sent);
+        let reason = e.void_reason.unwrap_or_default();
+        add(e.voided_at, e.voided_by, SampleStep::NotSent { shipment_id: e.id, code: e.code, reason });
+    }
+    story.sort_by_key(|moment| moment.at);
+    Ok(Json(SampleDetail { sample, is_void: origin.voided_at.is_some(), can_undo, story }))
 }
 
 /// Records of the past, up to today in this center, or in any of them when the record has none.
@@ -218,7 +383,7 @@ async fn lock_samples(conn: &mut PgConnection, member: &Member, ids: &[Uuid]) ->
     Ok(pending.into_iter().collect())
 }
 
-async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipment>) -> Result<Json<String>> {
+async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipment>) -> Result<Json<(Uuid, String)>> {
     member.require(TESTERS)?;
     let laboratory = text::name(&new.laboratory).map_err(ApiError::Invalid)?;
     let tracking = new.tracking.trim();
@@ -231,9 +396,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     lock_samples(&mut tx, &member, &new.sample_ids).await?;
     let elsewhere: bool = sqlx::query_scalar(
         "select exists (select 1 from pcr_sample where id = any($1) and center_id <> $2)
-             or exists (select 1 from pcr_shipment_sample es join pcr_shipment e on e.id = es.shipment_id
-                        where es.sample_id = any($1) and not exists (
-                            select 1 from pcr_test t where t.sample_id = es.sample_id and t.recorded_at >= e.created_at))",
+             or exists (select 1 from pcr_away where sample_id = any($1))",
     )
     .bind(&new.sample_ids)
     .bind(new.center_id)
@@ -275,7 +438,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "pcr_samples_sent").await?;
     tx.commit().await?;
-    Ok(Json(code))
+    Ok(Json((id, code)))
 }
 
 /// All the results of the screen, or none.
@@ -289,9 +452,10 @@ async fn save_tests(State(app): State<App>, member: Member, Json(new): Json<NewT
         return Err(ApiError::Invalid("result_mismatch"));
     }
     sqlx::query(
-        "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by)
+        "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by,
+                               shipment_id)
          select t.id, 1 + (select count(*) from pcr_test done where done.sample_id = t.id), $1,
-                t.positive, t.negative, t.invalid, $2, $3
+                t.positive, t.negative, t.invalid, $2, $3, (select w.shipment_id from pcr_away w where w.sample_id = t.id)
          from unnest($4::uuid[], $5::int[], $6::int[], $7::int[]) as t (id, positive, negative, invalid)",
     )
     .bind(member.organization)
@@ -308,7 +472,48 @@ async fn save_tests(State(app): State<App>, member: Member, Json(new): Json<NewT
     Ok(Json(()))
 }
 
-/// A wrong result is corrected by voiding its sample and adding it again.
+/// Takes back the last result of a sample, which waits for the right one in the shipment it came from.
+async fn undo_result(
+    State(app): State<App>,
+    member: Member,
+    Path(id): Path<Uuid>,
+    Json(Reason { reason }): Json<Reason>,
+) -> Result<Json<()>> {
+    member.require(TESTERS)?;
+    let reason = text::reason(&reason).map_err(ApiError::Invalid)?;
+    let mut tx = member.begin(&app).await?;
+    let center: Option<Uuid> =
+        sqlx::query_scalar("select center_id from pcr_sample where id = $1 and voided_at is null for update")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    member.require_center(&mut tx, center.ok_or(ApiError::NotFound)?).await?;
+    let is_away: bool = sqlx::query_scalar("select exists (select 1 from pcr_away where sample_id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if is_away {
+        return Err(ApiError::Conflict("sample_sent_again"));
+    }
+    let undone = sqlx::query(
+        "update pcr_test set voided_at = now(), voided_by = $2, void_reason = $3
+         where sample_id = $1 and voided_at is null
+           and attempt = (select max(attempt) from pcr_test where sample_id = $1 and voided_at is null)",
+    )
+    .bind(id)
+    .bind(member.membership)
+    .bind(reason)
+    .execute(&mut *tx)
+    .await?;
+    if undone.rows_affected() == 0 {
+        return Err(ApiError::Conflict("already_resolved"));
+    }
+    db::audit(&mut tx, Some(member.organization), member.user, "pcr_result_undone").await?;
+    tx.commit().await?;
+    Ok(Json(()))
+}
+
+/// A sample that should not exist. One wrong result is undone instead.
 async fn void(
     State(app): State<App>,
     member: Member,
@@ -352,7 +557,7 @@ async fn prevalence(
     member: Member,
     Query(Period { center_id, on, weeks }): Query<Period>,
 ) -> Result<Json<Prevalence>> {
-    member.require(READERS)?;
+    member.require(&[Role::Supervisor, Role::Admin])?;
     if !(2000..2200).contains(&on.year()) || !PERIODS.contains(&weeks) {
         return Err(ApiError::Invalid("invalid_period"));
     }
@@ -360,7 +565,7 @@ async fn prevalence(
     member.require_center(&mut tx, center_id).await?;
     let last = db::week_start(&mut tx).await?.of(on);
     let first = last - Duration::weeks(i64::from(weeks) - 1);
-    let quadrants: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
+    let quadrants: Vec<(Uuid, String, i64, i64, i64, i64)> = sqlx::query_as(
         "with tested as (
              select quadrant_id, sum(positive)::bigint as positive, sum(negative)::bigint as negative,
                     sum(pending)::bigint as pending
@@ -372,7 +577,7 @@ async fn prevalence(
               and r.happened_at >= $2::date::timestamp at time zone o.time_zone
               and r.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
              join release_point p on p.id = r.point_id group by 1)
-         select a.code, coalesce(t.positive, 0), coalesce(t.negative, 0), coalesce(t.pending, 0), coalesce(r.total, 0)
+         select a.id, a.code, coalesce(t.positive, 0), coalesce(t.negative, 0), coalesce(t.pending, 0), coalesce(r.total, 0)
          from area a left join tested t on t.quadrant_id = a.id left join released r on r.quadrant_id = a.id
          where a.center_id = $1 and a.kind = 'quadrant' and (t.quadrant_id is not null or r.total > 0)
          order by a.code",
@@ -396,7 +601,8 @@ async fn prevalence(
     Ok(Json(Prevalence {
         quadrants: quadrants
             .into_iter()
-            .map(|(code, positive, negative, pending, released)| QuadrantPrevalence {
+            .map(|(id, code, positive, negative, pending, released)| QuadrantPrevalence {
+                id,
                 code,
                 tested: Tested { positive, negative },
                 pending,

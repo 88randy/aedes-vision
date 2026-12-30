@@ -79,7 +79,9 @@ A code is read with a scanner that types, with the camera of the device, or by h
 ### Wolbachia
 
 - A **sample** (`W-000001`) is a number of mosquitoes caught in a quadrant, or raised from the eggs of a bag, whose point gives the quadrant. Each mosquito is tested on its own, never in pools.
-- Samples can be sent together in a **shipment** (`E-000001`) with laboratory, date and tracking number.
+- Samples can be sent together in a **shipment** (`E-000001`) with laboratory, date and tracking number. It is on the way, at the laboratory, done or voided, and keeps its receipt and its report as PDF or photo. One without results can be voided.
+- Results are written by hand or taken from the template that the laboratory fills in. Each one keeps the shipment it answers. The last one of a sample can be undone with a reason.
+- Supervisors read samples and shipments. Only the lab and admins write.
 - For each sample the lab writes how many were positive and negative. The rest was invalid and stays without a result until it is tested again, so no mosquito counts twice.
 - A wrong result is corrected by voiding the sample with a reason and adding it again. The timeline of a bag includes its samples and results.
 - **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero.
@@ -164,7 +166,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `track_point`, `signature`, `audit_event`, `developer_invitation`, `app_version`, `app_version_target`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `pcr_file`, `track_point`, `signature`, `audit_event`, `developer_invitation`, `app_version`, `app_version_target`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has at most one ovitrap at a time. The point and the ovitrap have their own QR, and either opens the visit.

@@ -278,7 +278,7 @@ fn ChangeLogo(has_logo: bool) -> impl IntoView {
                 <strong>{t!("Logotipo")}</strong>
                 <span class="soft">{t!("Sale en el menú, los vales, las cartas y los reportes.")}</span>
             </div>
-            <label class="offer">
+            <label class="offer plain">
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled=sending.busy on:change=choose />
                 <span>{if has_logo { t!("Cambiar") } else { t!("Elegir imagen") }}</span>
             </label>

@@ -207,9 +207,11 @@ begin
         for c in select * from demo_center order by n loop
             if r.w > 0 then
                 b_id := gen_random_uuid();
-                insert into pcr_shipment (id, organization_id, center_id, code, laboratory, tracking, sent_on, created_by, created_at)
+                insert into pcr_shipment (id, organization_id, center_id, code, laboratory, tracking, sent_on, created_by, created_at,
+                                          received_on, received_by, received_at)
                 values (b_id, org, c.id, 'E-' || lpad(shipment::text, 6, '0'), 'Laboratorio Demo', 'GUIA-' || shipment,
-                        base - 7 * r.w + 1, lab, (base - 7 * r.w + 1)::timestamp at time zone zone);
+                        base - 7 * r.w + 1, lab, (base - 7 * r.w + 1)::timestamp at time zone zone,
+                        base - 7 * r.w + 3, lab, (base - 7 * r.w + 3)::timestamp at time zone zone);
                 shipment := shipment + 1;
             end if;
             for s in select distinct quadrant_id, q from demo_spot where n = c.n order by q loop
@@ -221,8 +223,8 @@ begin
                 continue when r.w = 0;
                 insert into pcr_shipment_sample (shipment_id, sample_id, organization_id) values (b_id, a_id, org);
                 continue when r.w = 2;
-                insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by, recorded_at)
-                select a_id, 1, org, k, 30 - k - bad, bad, base - 7 * r.w + 6, lab, (base - 7 * r.w + 6)::timestamp at time zone zone
+                insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by, recorded_at, shipment_id)
+                select a_id, 1, org, k, 30 - k - bad, bad, base - 7 * r.w + 6, lab, (base - 7 * r.w + 6)::timestamp at time zone zone, b_id
                 from (select (24 - r.w * 2.4 + s.q)::integer as k, (r.w = 4 and s.q = 1)::integer as bad) x;
             end loop;
         end loop;

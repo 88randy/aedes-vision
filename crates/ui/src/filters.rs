@@ -180,9 +180,11 @@ pub fn Period(from: Filter, to: Filter) -> impl IntoView {
         }
     };
     view! {
-        <div class="chips" role="group" aria-label=t!("Periodo")>{usual}</div>
-        {day(from, t!("Desde"))}
-        {day(to, t!("Hasta"))}
+        <div class="dates">
+            <div class="chips" role="group" aria-label=t!("Periodo")>{usual}</div>
+            {day(from, t!("Desde"))}
+            {day(to, t!("Hasta"))}
+        </div>
     }
 }
 

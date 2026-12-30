@@ -97,7 +97,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
         </dl>
         {trend}
         <div class="table-box">
-            <table class="ledger">
+            <table class="ledger opens">
                 <thead>
                     <tr>
                         <th scope="col">{t!("Cuadrante")}</th>
@@ -131,7 +131,7 @@ fn Row(quadrant: QuadrantPrevalence) -> impl IntoView {
     };
     view! {
         <tr>
-            <td data-label=t!("Cuadrante") class="code">{quadrant.code}</td>
+            <td data-label=t!("Cuadrante")><a class="code open" href=format!("/muestras?quadrant={}", quadrant.id)>{quadrant.code}</a></td>
             <td data-label=t!("Con Wolbachia")>{share}</td>
             <td data-label=t!("Rango probable")>{range(tested)}</td>
             <td data-label=t!("Analizados") class="figures">{number(whole(tested.total()))}</td>
