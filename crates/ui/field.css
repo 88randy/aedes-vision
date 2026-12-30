@@ -530,7 +530,7 @@ progress::-webkit-progress-value {
 }
 
 /* The action is at the bottom, so what was done is said at the top. */
-.letter:popover-open {
+.told:popover-open {
   inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
   width: min(520px, calc(100vw - 32px));
 }
