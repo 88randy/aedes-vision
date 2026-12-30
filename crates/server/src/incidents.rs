@@ -3,9 +3,10 @@
 use aedes_domain::{
     access::Role,
     field::Location,
+    filters::Page,
     incidents::{
-        Happened, Incident, IncidentEvent, IncidentKind, IncidentPage, IncidentRecord, IncidentStep, Incidents,
-        NewIncident, OwnIncident, OwnState, note,
+        Happened, Incident, IncidentEvent, IncidentKind, IncidentPage, IncidentRecord, IncidentStep, NewIncident,
+        OpenIncidents, OwnIncident, OwnState, note,
     },
 };
 use axum::{
@@ -15,7 +16,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -24,6 +25,7 @@ use crate::{
     db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
+    filters::OrNone,
 };
 
 const SOLVERS: &[Role] = &[Role::Supervisor, Role::Admin];
@@ -31,6 +33,7 @@ const SOLVERS: &[Role] = &[Role::Supervisor, Role::Admin];
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/incidents", get(list).post(report))
+        .route("/incidents/open", get(open))
         .route("/incidents/{code}", get(page))
         .route("/incidents/{code}/steps", post(step))
 }
@@ -75,33 +78,83 @@ impl IncidentRow {
 }
 
 #[derive(Deserialize)]
-struct Which {
+struct Search {
     center_id: Uuid,
     #[serde(default)]
     closed: bool,
+    text: Option<String>,
+    from: Option<Date>,
+    to: Option<Date>,
+    kind: Option<IncidentKind>,
+    #[serde(default)]
+    urgent: bool,
+    assignee: Option<OrNone>,
+    person: Option<Uuid>,
+    after: Option<Uuid>,
 }
 
-async fn list(
-    State(app): State<App>,
-    member: Member,
-    Query(Which { center_id, closed }): Query<Which>,
-) -> Result<Json<Incidents>> {
+/// Urgent ones first and then the newest, or the last ones that were solved.
+async fn list(State(app): State<App>, member: Member, Query(search): Query<Search>) -> Result<Json<Page<Incident>>> {
     member.require(SOLVERS)?;
     let mut tx = member.begin(&app).await?;
-    member.require_center(&mut tx, center_id).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let assignee = search.assignee.unwrap_or_default();
     let rows: Vec<IncidentRow> = sqlx::query_as(
         "select i.id, i.center_id, i.code, i.kind::text, i.description, i.is_urgent, i.latitude, i.longitude,
                 i.accuracy_m, i.happened_at, who.name as reported_by, i.assignee_id, solver.name as assignee, i.closed_at
-         from incident i join person who on who.id = i.reported_by left join person solver on solver.id = i.assignee_id
+         from incident i
+         join center_calendar o on o.center_id = i.center_id
+         join person who on who.id = i.reported_by
+         left join person solver on solver.id = i.assignee_id
          where i.center_id = $1 and (i.closed_at is not null) = $2
-         order by i.closed_at desc, i.is_urgent desc, i.happened_at desc, i.id limit 500",
+           and is_found($3, i.code, i.description, who.name, solver.name)
+           and ($4::date is null or i.happened_at >= $4::date::timestamp at time zone o.time_zone)
+           and ($5::date is null or i.happened_at < ($5::date + 1)::timestamp at time zone o.time_zone)
+           and ($6::text is null or i.kind::text = $6)
+           and (not $7 or i.is_urgent)
+           and ($8::uuid is null or i.assignee_id = $8) and (not $9 or i.assignee_id is null)
+           and ($10::uuid is null or i.reported_by = $10)
+           and ($11::uuid is null
+                or (coalesce(i.closed_at, 'infinity'), i.is_urgent, i.happened_at, i.id)
+                   < (select coalesce(a.closed_at, 'infinity'), a.is_urgent, a.happened_at, a.id
+                      from incident a where a.id = $11))
+         order by coalesce(i.closed_at, 'infinity') desc, i.is_urgent desc, i.happened_at desc, i.id desc limit $12",
     )
-    .bind(center_id)
-    .bind(closed)
+    .bind(search.center_id)
+    .bind(search.closed)
+    .bind(search.text)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(search.kind.map(IncidentKind::as_str))
+    .bind(search.urgent)
+    .bind(assignee.id)
+    .bind(assignee.none)
+    .bind(search.person)
+    .bind(search.after)
+    .bind(Page::<Incident>::SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await?;
-    let people = solvers(&mut tx, &member, center_id).await?;
-    Ok(Json(Incidents { incidents: rows.into_iter().map(IncidentRow::read).collect(), people }))
+    Ok(Json(Page::of(rows.into_iter().map(IncidentRow::read).collect(), |incident| incident.id)))
+}
+
+#[derive(Deserialize)]
+struct InCenter {
+    center_id: Uuid,
+}
+
+async fn open(
+    State(app): State<App>,
+    member: Member,
+    Query(InCenter { center_id }): Query<InCenter>,
+) -> Result<Json<OpenIncidents>> {
+    member.require(SOLVERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, center_id).await?;
+    let total = sqlx::query_scalar("select count(*) from incident where center_id = $1 and closed_at is null")
+        .bind(center_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    Ok(Json(OpenIncidents { total, people: solvers(&mut tx, &member, center_id).await? }))
 }
 
 /// Supervisors of the center and admins.

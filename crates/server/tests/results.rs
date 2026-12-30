@@ -8,8 +8,8 @@ use aedes_domain::{
     field::Outcome,
     filters::{Choices, Page},
     results::{
-        Counted, Problem, ProblemKind, Problems, Reading, Review, VisitHistory, VisitLine, WeekResults, What,
-        WorkdayRoute, WorkdaySummary,
+        Counted, Problem, ProblemKind, Reading, Review, VisitHistory, VisitLine, WeekResults, What, WorkdayRoute,
+        WorkdaySummary,
     },
 };
 use axum::http::StatusCode;
@@ -105,7 +105,7 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     counted(&pool, eggs, 0).await;
 
     let list = format!("/api/problems?center_id={center}");
-    let problems: Vec<Problem> = client.get(&list).await.read::<Problems>().newest;
+    let problems = client.get(&list).await.read::<Page<Vec<Problem>>>().rows.concat();
     let found: Vec<_> = problems.iter().map(|p| (p.point_code.as_str(), p.kind, p.amount.round())).collect();
     assert_eq!(found[3], ("P-4", ProblemKind::Late, 49.0), "the oldest is last");
     for expected in
@@ -114,6 +114,21 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
         assert!(found.contains(&expected), "{expected:?} in {found:?}");
     }
     assert_eq!(found.len(), 4);
+    let who: Uuid = sqlx::query_scalar("select membership_id from visit limit 1").fetch_one(&pool).await.unwrap();
+    for (filter, expected) in [
+        ("kind=far".to_owned(), 1),
+        ("text=p-3".to_owned(), 1),
+        ("text=%20B-4".to_owned(), 1),
+        ("text=nada".to_owned(), 0),
+        ("quadrant=none".to_owned(), 4),
+        (format!("quadrant={who}"), 0),
+        (format!("person={who}"), 4),
+        ("to=2020-01-01".to_owned(), 0),
+        (format!("after={late}"), 0),
+    ] {
+        let page: Page<Vec<Problem>> = client.get(&format!("{list}&{filter}")).await.read();
+        assert_eq!(page.rows.len(), expected, "{filter}");
+    }
 
     // The person sees the visit with its place before answering.
     let review: Review = client.get(&format!("/api/problems/{far}")).await.read();
@@ -140,7 +155,7 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
     client.post(&path, json!({ "reason": " " })).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_reason");
     client.post(&path, json!({ "reason": "Bolsa rota" })).await.read::<()>();
     client.post(&path, json!({ "reason": "Bolsa rota" })).await.fails(StatusCode::CONFLICT, "already_resolved");
-    let left: Vec<Problem> = client.get(&list).await.read::<Problems>().newest;
+    let left = client.get(&list).await.read::<Page<Vec<Problem>>>().rows.concat();
     assert_eq!(left.iter().map(|p| p.point_code.as_str()).collect::<Vec<_>>(), ["P-3"]);
 
     let (mut boss, _) = (Client::new(&pool).await, ());
@@ -156,13 +171,13 @@ async fn limits_belong_to_each_organization(pool: PgPool) {
     join(&pool, id, "campo@norte.test", "field").await;
     Seed { clock_offset_s: 120, ..Seed::default() }.save(&pool, id).await;
     let center = north.get("/api/centers").await.read::<Vec<Center>>()[0].id;
-    let list = format!("/api/problems?center_id={center}");
-    assert!(north.get(&list).await.read::<Problems>().newest.is_empty());
+    let list = format!("/api/problems/count?center_id={center}");
+    assert!(north.get(&list).await.read::<i64>() == 0);
     let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
     north.put("/api/settings", strict.clone()).await.read::<()>();
     assert_eq!(north.get("/api/settings").await.body, strict);
     assert_eq!(south.get("/api/settings").await.body["max_clock_min"], 10);
-    assert_eq!(north.get(&list).await.read::<Problems>().total, 1);
+    assert_eq!(north.get(&list).await.read::<i64>(), 1);
     let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo." });
     north.put("/api/settings", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");
 }
@@ -252,12 +267,13 @@ async fn accepted_problems_return_only_when_the_visit_says_something_else(pool: 
     let near = Seed { bag: Some("B-1"), has_eggs: false, ..Seed::default() }.save(&pool, organization).await;
     counted(&pool, near, 3).await;
     let list = format!("/api/problems?center_id={center}");
+    let count = format!("/api/problems/count?center_id={center}");
     // Moving the point does not question old visits.
     sqlx::query("update sampling_point set latitude = 20").execute(&pool).await.unwrap();
-    assert_eq!(client.get(&list).await.read::<Problems>().total, 1);
+    assert_eq!(client.get(&count).await.read::<i64>(), 1);
     let accept = json!({ "visit_id": near, "kinds": ["eggs"] });
     client.post("/api/problems/accept", accept).await.read::<()>();
-    assert_eq!(client.get(&list).await.read::<Problems>().total, 0);
+    assert_eq!(client.get(&count).await.read::<i64>(), 0);
     sqlx::raw_sql(
         "update egg_count set voided_at = now(), voided_by = counted_by, void_reason = 'Otra foto';
          insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by)
@@ -267,8 +283,8 @@ async fn accepted_problems_return_only_when_the_visit_says_something_else(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    let again = client.get(&list).await.read::<Problems>();
-    assert_eq!((again.total, again.newest[0].amount), (1, 300.0));
+    let again = client.get(&list).await.read::<Page<Vec<Problem>>>().rows.concat();
+    assert_eq!((again.len(), again[0].amount), (1, 300.0));
 
     // A visit without a position, and one that can be anywhere within 3 km.
     for (point, place) in [("P-2", "null, null, null"), ("P-3", "19, -99, 3000")] {
@@ -281,7 +297,7 @@ async fn accepted_problems_return_only_when_the_visit_says_something_else(pool: 
         );
         sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await.unwrap();
     }
-    let found = client.get(&list).await.read::<Problems>().newest;
+    let found = client.get(&list).await.read::<Page<Vec<Problem>>>().rows.concat();
     let vague: Vec<f64> = found.iter().filter(|p| p.kind == ProblemKind::Nowhere).map(|p| p.amount).collect();
     assert_eq!((vague.len(), vague.iter().sum::<f64>()), (2, 3000.0));
 }

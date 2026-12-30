@@ -66,6 +66,13 @@ test("a problem is reported without signal, solved and answered", async () => {
   await page.getByRole("row", { name: /I-000002/ }).waitFor();
   expect(await page.getByText("Sin asignar").count()).toBe(2);
   await shot(page, "m10-list");
+  await page.getByRole("searchbox").fill("perros");
+  await page
+    .getByRole("row", { name: /I-000002/ })
+    .waitFor({ state: "detached" });
+  await page.getByRole("row", { name: /I-000001/ }).waitFor();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.getByRole("row", { name: /I-000002/ }).waitFor();
 
   await page.getByRole("link", { name: "I-000001" }).click();
   await page.getByLabel("Comentario").fill("Ya hablé con la dueña");

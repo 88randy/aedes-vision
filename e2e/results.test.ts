@@ -90,12 +90,21 @@ test("a week is read, reviewed and traced", async () => {
   const far = page.getByRole("listitem").filter({ hasText: " m del punto" });
   await far.waitFor();
   await shot(page, "m5-reviews");
+  // Its text is searched by the server, once the person stops writing.
+  await page.getByRole("searchbox", { name: "Buscar visita" }).fill("nadie");
+  await page.getByText("Ninguna visita coincide.").waitFor();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.getByLabel("Qué revisar").selectOption("Lejos del punto");
+  await page.waitForURL(/kind=far/);
   await far.getByRole("link").click();
   await page.locator("point-map[data-ready]").waitFor();
   await page.getByText("Donde se guardó").waitFor();
   await shot(page, "m5-review");
   await page.getByRole("button", { name: "Aprobar visita" }).click();
-  // The next one opens on its own.
+  // Nothing else is far, so the list says so, and without its filter there is one more.
+  await page.getByText("Ninguna visita coincide.").waitFor();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.locator(".rows .row").click();
   await page.getByRole("link", { name: "Por revisar 1" }).waitFor();
   await page
     .getByText("En campo vieron huevos y en el conteo no hay")

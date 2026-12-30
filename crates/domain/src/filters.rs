@@ -24,8 +24,8 @@ impl<T> Page<T> {
     }
 }
 
-/// The value of a filter by quadrant for what has none.
-pub const NO_QUADRANT: &str = "none";
+/// The value of a filter for what has none: no quadrant, or nobody in charge.
+pub const NONE: &str = "none";
 
 /// What the lists of a center can be searched by.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

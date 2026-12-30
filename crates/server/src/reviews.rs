@@ -2,7 +2,8 @@
 
 use aedes_domain::{
     access::Role,
-    results::{AcceptProblem, Problem, ProblemKind, Problems, Reason, Review, Settings},
+    filters::Page,
+    results::{AcceptProblem, Problem, ProblemKind, Reason, Review, Settings},
     text,
 };
 use axum::{
@@ -12,7 +13,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -20,6 +21,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result, taken},
+    filters::OrNone,
     history,
 };
 
@@ -28,6 +30,7 @@ const REVIEWERS: &[Role] = &[Role::Supervisor, Role::Admin];
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/problems", get(list))
+        .route("/problems/count", get(waiting))
         .route("/problems/accept", post(accept))
         .route("/problems/{visit}", get(one))
         .route("/visits/{id}/void", post(void))
@@ -41,8 +44,8 @@ struct InCenter {
 
 type ProblemRow = (Uuid, String, f64, String, String, String, OffsetDateTime, Option<String>);
 
-/// Of a center or of a visit, newest first.
-async fn problems(conn: &mut PgConnection, center: Option<Uuid>, visit: Option<Uuid>) -> Result<Vec<Problem>> {
+/// Of these visits, newest first.
+async fn problems(conn: &mut PgConnection, visits: &[Uuid]) -> Result<Vec<Problem>> {
     let rows: Vec<ProblemRow> = sqlx::query_as(
         "select v.id, x.kind::text, x.amount::float8, p.code, p.name, u.display_name, v.happened_at, v.bag_code
          from visit_problem x
@@ -50,11 +53,10 @@ async fn problems(conn: &mut PgConnection, center: Option<Uuid>, visit: Option<U
          join sampling_point p on p.id = v.point_id
          join membership m on m.id = v.membership_id
          join app_user u on u.id = m.user_id
-         where ($1::uuid is null or x.center_id = $1) and ($2::uuid is null or x.visit_id = $2)
-         order by v.happened_at desc, v.id, x.kind limit 200",
+         where x.visit_id = any($1)
+         order by v.happened_at desc, v.id desc, x.kind",
     )
-    .bind(center)
-    .bind(visit)
+    .bind(visits)
     .fetch_all(conn)
     .await?;
     let read = |(visit_id, kind, amount, point_code, point_name, person_name, at, bag_code): ProblemRow| {
@@ -64,11 +66,73 @@ async fn problems(conn: &mut PgConnection, center: Option<Uuid>, visit: Option<U
     Ok(rows.into_iter().filter_map(read).collect())
 }
 
+#[derive(Deserialize)]
+struct Search {
+    center_id: Uuid,
+    text: Option<String>,
+    from: Option<Date>,
+    to: Option<Date>,
+    kind: Option<ProblemKind>,
+    quadrant: Option<OrNone>,
+    person: Option<Uuid>,
+    after: Option<Uuid>,
+}
+
+/// Visits with something wrong, newest first. Each one says everything that is wrong with it.
 async fn list(
     State(app): State<App>,
     member: Member,
+    Query(search): Query<Search>,
+) -> Result<Json<Page<Vec<Problem>>>> {
+    member.require(REVIEWERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let quadrant = search.quadrant.unwrap_or_default();
+    let visits: Vec<Uuid> = sqlx::query_scalar(
+        "select v.id
+         from (select distinct visit_id from visit_problem
+               where center_id = $1 and ($2::text is null or kind::text = $2)) x
+         join visit v on v.id = x.visit_id
+         join center_calendar o on o.center_id = v.center_id
+         join sampling_point p on p.id = v.point_id
+         left join area b on b.id = p.block_id
+         join person on person.id = v.membership_id
+         where is_found($3, p.code, p.name, v.bag_code, person.name)
+           and ($4::date is null or v.happened_at >= $4::date::timestamp at time zone o.time_zone)
+           and ($5::date is null or v.happened_at < ($5::date + 1)::timestamp at time zone o.time_zone)
+           and ($6::uuid is null or b.quadrant_id = $6) and (not $7 or b.quadrant_id is null)
+           and ($8::uuid is null or v.membership_id = $8)
+           and ($9::uuid is null or (v.happened_at, v.id) < (select a.happened_at, a.id from visit a where a.id = $9))
+         order by v.happened_at desc, v.id desc limit $10",
+    )
+    .bind(search.center_id)
+    .bind(search.kind.map(ProblemKind::as_str))
+    .bind(search.text)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(quadrant.id)
+    .bind(quadrant.none)
+    .bind(search.person)
+    .bind(search.after)
+    .bind(Page::<Uuid>::SIZE as i64 + 1)
+    .fetch_all(&mut *tx)
+    .await?;
+    let Page { rows, next } = Page::of(visits, |id| *id);
+    let mut visits: Vec<Vec<Problem>> = Vec::new();
+    for problem in problems(&mut tx, &rows).await? {
+        match visits.last_mut() {
+            Some(visit) if visit[0].visit_id == problem.visit_id => visit.push(problem),
+            _ => visits.push(vec![problem]),
+        }
+    }
+    Ok(Json(Page { rows: visits, next }))
+}
+
+async fn waiting(
+    State(app): State<App>,
+    member: Member,
     Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Problems>> {
+) -> Result<Json<i64>> {
     member.require(REVIEWERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
@@ -76,7 +140,7 @@ async fn list(
         .bind(center_id)
         .fetch_one(&mut *tx)
         .await?;
-    Ok(Json(Problems { total, newest: problems(&mut tx, Some(center_id), None).await? }))
+    Ok(Json(total))
 }
 
 async fn one(State(app): State<App>, member: Member, Path(visit): Path<Uuid>) -> Result<Json<Review>> {
@@ -92,7 +156,7 @@ async fn one(State(app): State<App>, member: Member, Path(visit): Path<Uuid>) ->
     .await?;
     let (center, latitude, longitude, saved_latitude, saved_longitude) = place.ok_or(ApiError::NotFound)?;
     member.require_center(&mut tx, center).await?;
-    let problems = problems(&mut tx, None, Some(visit)).await?;
+    let problems = problems(&mut tx, &[visit]).await?;
     let visit = history::visits(&mut tx, &[visit]).await?.pop().ok_or(ApiError::NotFound)?;
     Ok(Json(Review { visit, problems, point: (latitude, longitude), saved: saved_latitude.zip(saved_longitude) }))
 }

@@ -1,5 +1,6 @@
 //! Visits that need someone to look at them, and when that happens.
 
+use aedes_domain::filters::Page;
 use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Review, Settings};
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
@@ -10,6 +11,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter, Search},
     history::Record,
     map::{Mark, PointMap},
     measures::{count, distance, length_read, length_unit, length_written},
@@ -55,40 +57,79 @@ pub fn accepted(kind: ProblemKind) -> &'static str {
     }
 }
 
-/// A visit can have several problems, and it is reviewed once.
-fn by_visit(problems: Vec<Problem>) -> Vec<Vec<Problem>> {
-    let mut visits: Vec<Vec<Problem>> = Vec::new();
-    for problem in problems {
-        match visits.last_mut() {
-            Some(visit) if visit[0].visit_id == problem.visit_id => visit.push(problem),
-            _ => visits.push(vec![problem]),
-        }
+/// How a filter names what is wrong.
+fn problem_name(kind: ProblemKind) -> &'static str {
+    match kind {
+        ProblemKind::Far => t!("Lejos del punto"),
+        ProblemKind::Nowhere => t!("Sin ubicación precisa"),
+        ProblemKind::Clock => t!("Hora del teléfono"),
+        ProblemKind::Eggs => t!("Campo y conteo no coinciden"),
+        ProblemKind::Late => t!("Bolsa que no llega"),
     }
-    visits
+}
+
+/// What the list was searched by goes with each visit, so the next one to answer is also from there.
+#[derive(Clone, Copy)]
+struct Wanted {
+    text: Filter,
+    from: Filter,
+    to: Filter,
+    kind: Filter,
+    quadrant: Filter,
+    person: Filter,
+    all: Filters,
+}
+
+impl Wanted {
+    fn new() -> Self {
+        let [text, from, to, kind, quadrant, person] =
+            ["text", "from", "to", "kind", "quadrant", "person"].map(Filter::new);
+        let all = Filters::new([text, from, to, kind, quadrant, person]);
+        Self { text, from, to, kind, quadrant, person, all }
+    }
+
+    fn page(self, visit: Option<Uuid>) -> String {
+        let page = visit.map_or("/revisar".to_owned(), |visit| format!("/revisar/{visit}"));
+        let query = untrack(|| self.all.query());
+        if query.is_empty() { page } else { format!("{page}?{}", &query[1..]) }
+    }
 }
 
 #[component]
 pub fn Reviews() -> impl IntoView {
     let work = work();
+    let wanted = Wanted::new();
+    let of = InCenter::new(&[wanted.quadrant, wanted.person]);
+    let list: Pages<Vec<Problem>> =
+        Pages::new(work, move || work.center().map(|id| format!("/api/problems?center_id={id}{}", wanted.all.query())));
     // The number in the menu can be old.
     work.problems.reload();
+    let kinds = ProblemKind::ALL.map(|kind| (kind.as_str(), problem_name(kind)));
     view! {
         <header class="title"><h1>{t!("Visitas por revisar")}</h1><div class="actions"><CenterChoice /></div></header>
-        {work
-            .problems
-            .show(move |problems| {
-                if problems.total == 0 {
-                    return view! { <Nothing text=t!("Todo está revisado.") icon=DONE /> }.into_any();
+        <FilterBar filters=wanted.all>
+            <Search filter=wanted.text label=t!("Buscar visita") placeholder=t!("Punto, bolsa o persona") />
+            <Period from=wanted.from to=wanted.to />
+            <Few label=t!("Qué revisar") filter=wanted.kind any=t!("Todo") options=kinds />
+            <QuadrantFilter of filter=wanted.quadrant />
+            <PersonFilter of filter=wanted.person />
+        </FilterBar>
+        <p class="soft">{t!("Son las visitas de los últimos 60 días.")}</p>
+        {list
+            .show(move |visits| {
+                if visits.is_empty() {
+                    return if wanted.all.any() {
+                        view! { <Nothing text=t!("Ninguna visita coincide.") /> }.into_any()
+                    } else {
+                        view! { <Nothing text=t!("Todo está revisado.") icon=DONE /> }.into_any()
+                    };
                 }
-                let visits = by_visit(problems.newest);
-                let hidden = (problems.total as usize).saturating_sub(visits.len());
-                let rows = visits.into_iter().map(|problems| view! { <Row problems /> }).collect_view();
-                view! {
-                    <ul class="rows">{rows}</ul>
-                    {(hidden > 0)
-                        .then(|| view! { <p class="soft">{t!("Se muestran las más recientes. Faltan {} más.", crate::measures::number(hidden))}</p> })}
-                }
-                .into_any()
+                let rows = visits
+                    .into_iter()
+                    .filter(|problems| !problems.is_empty())
+                    .map(|problems| view! { <Row href=wanted.page(Some(problems[0].visit_id)) problems /> })
+                    .collect_view();
+                view! { <ul class="rows">{rows}</ul> }.into_any()
             })}
     }
 }
@@ -96,12 +137,12 @@ pub fn Reviews() -> impl IntoView {
 const DONE: &str = "M20 7 10 17l-5-5";
 
 #[component]
-fn Row(problems: Vec<Problem>) -> impl IntoView {
+fn Row(href: String, problems: Vec<Problem>) -> impl IntoView {
     let first = problems[0].clone();
     let what = problems.iter().map(|problem| view! { <strong>{explain(problem)}</strong> }).collect_view();
     view! {
         <li>
-            <a class="row" href=format!("/revisar/{}", first.visit_id)>
+            <a class="row" href=href>
                 <span class="two">
                     {what}
                     <span class="soft">{format!("{} ({}). {}", first.point_name, first.point_code, first.person_name)}</span>
@@ -132,13 +173,23 @@ fn OneReview(review: Review) -> impl IntoView {
     let voiding = RwSignal::new(false);
     let navigate = use_navigate();
     // To answer many of them, the next one opens on its own.
+    let wanted = Wanted::new();
+    let looking = Sending::new(work.state);
     let go_on = Callback::new(move |()| {
-        let waiting: Vec<_> =
-            work.problems.value().into_iter().flat_map(|list| list.newest).map(|p| p.visit_id).collect();
-        let after = waiting.iter().rposition(|visit| *visit == id).map_or(0, |last| last + 1);
-        let next = waiting[after..].iter().chain(&waiting).find(|visit| **visit != id);
         work.problems.reload();
-        navigate(&next.map_or("/revisar".to_owned(), |next| format!("/revisar/{next}")), Default::default());
+        let navigate = navigate.clone();
+        let Some(center) = work.center() else { return };
+        let list = format!("/api/problems?center_id={center}{}", untrack(|| wanted.all.query()));
+        looking.run(
+            async move {
+                let after: Page<Vec<Problem>> = api::get(&format!("{list}&after={id}")).await?;
+                if after.rows.is_empty() { api::get(&list).await } else { Ok(after) }
+            },
+            move |page| {
+                let next = page.rows.into_iter().flatten().map(|problem| problem.visit_id).find(|visit| *visit != id);
+                navigate(&wanted.page(next), Default::default());
+            },
+        );
     });
     let kinds: Vec<_> = problems.iter().map(|problem| problem.kind).collect();
     let approve = move |_| {

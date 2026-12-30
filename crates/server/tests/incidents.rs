@@ -6,7 +6,8 @@ mod common;
 use aedes_domain::{
     access::Center,
     field::{BatchReport, Snapshot},
-    incidents::{Happened, IncidentPage, Incidents, OwnState},
+    filters::Page,
+    incidents::{Happened, Incident, IncidentPage, OpenIncidents, OwnState},
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, connect, field_person, join};
@@ -26,8 +27,8 @@ async fn send(phone: &mut Client, incidents: Value) -> Vec<String> {
     report.rejected.into_iter().map(|r| r.code).collect()
 }
 
-async fn open_ones(client: &mut Client, center: Uuid) -> Incidents {
-    client.get(&format!("/api/incidents?center_id={center}")).await.read()
+async fn open_ones(client: &mut Client, center: Uuid) -> OpenIncidents {
+    client.get(&format!("/api/incidents/open?center_id={center}")).await.read()
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -47,8 +48,9 @@ async fn a_report_from_the_phone_is_solved_and_answered(pool: PgPool) {
     assert!(send(&mut phone, json!([incident])).await.is_empty());
 
     let list = open_ones(&mut boss, center).await;
-    assert_eq!((list.incidents.len(), list.people.len()), (1, 1));
-    let seen = &list.incidents[0];
+    assert_eq!((list.total, list.people.len()), (1, 1));
+    let found = format!("/api/incidents?center_id={center}");
+    let seen = &boss.get(&found).await.read::<Page<Incident>>().rows[0];
     assert!((seen.at - (OffsetDateTime::now_utc() - Duration::minutes(10))).abs() < Duration::minutes(1));
     assert_eq!((seen.code.as_str(), seen.reported_by.as_str(), seen.is_urgent), ("I-000001", "Leo", true));
 
@@ -61,6 +63,24 @@ async fn a_report_from_the_phone_is_solved_and_answered(pool: PgPool) {
         json!({ "close": "Está bien" }),
     ] {
         boss.post(steps, step).await.read::<()>();
+    }
+    let solver = list.people[0].0;
+    for (filter, expected) in [
+        (String::new(), 0),
+        ("&closed=true".to_owned(), 1),
+        ("&closed=true&text=me%20cai".to_owned(), 1),
+        ("&closed=true&text=perro".to_owned(), 0),
+        ("&closed=true&kind=accident".to_owned(), 1),
+        ("&closed=true&kind=phone".to_owned(), 0),
+        ("&closed=true&urgent=true".to_owned(), 0),
+        ("&closed=true&assignee=none".to_owned(), 0),
+        (format!("&closed=true&assignee={solver}&person={person}"), 1),
+        (format!("&closed=true&person={solver}"), 0),
+        ("&closed=true&to=2020-01-01".to_owned(), 0),
+        (format!("&closed=true&after={id}"), 0),
+    ] {
+        let page: Page<Incident> = boss.get(&format!("{found}{filter}")).await.read();
+        assert_eq!(page.rows.len(), expected, "{filter}");
     }
     boss.post(steps, json!({ "close": "Otra vez" })).await.fails(StatusCode::CONFLICT, "already_resolved");
     let own = phone.get("/api/field/snapshot").await.read::<Snapshot>().incidents;
@@ -94,7 +114,7 @@ async fn only_who_works_in_the_center_sees_and_solves(pool: PgPool) {
     .unwrap();
     let refused = boss.post("/api/incidents", new(Some(stranger))).await;
     refused.fails(StatusCode::UNPROCESSABLE_ENTITY, "unknown_person");
-    assert!(open_ones(&mut boss, center).await.incidents.is_empty());
+    assert!(open_ones(&mut boss, center).await.total == 0);
     let code: String = boss.post("/api/incidents", new(None)).await.read();
 
     let page = format!("/api/incidents/{code}");

@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::Role,
-    filters::{CenterMap, Choices, Dot, NO_QUADRANT, Outline},
+    filters::{CenterMap, Choices, Dot, NONE, Outline},
 };
 use axum::{
     Json, Router,
@@ -24,17 +24,17 @@ pub fn routes() -> Router<App> {
     Router::new().route("/choices", get(choices)).route("/choices/map", get(map))
 }
 
-/// A quadrant, or what is out of all of them. In SQL it is `($id is null or q.id = $id) and (not $none or q.id is null)`.
+/// A quadrant or a person, or what has none. In SQL it is `($id is null or x.id = $id) and (not $none or x.id is null)`.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct InQuadrant {
+pub struct OrNone {
     pub id: Option<Uuid>,
     pub none: bool,
 }
 
-impl<'de> Deserialize<'de> for InQuadrant {
+impl<'de> Deserialize<'de> for OrNone {
     fn deserialize<D: Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
         let text = String::deserialize(from)?;
-        if text == NO_QUADRANT {
+        if text == NONE {
             return Ok(Self { id: None, none: true });
         }
         Ok(Self { id: Some(text.parse().map_err(D::Error::custom)?), none: false })
