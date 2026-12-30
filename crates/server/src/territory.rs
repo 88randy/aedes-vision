@@ -169,7 +169,7 @@ async fn apply(conn: &mut PgConnection, member: &Member, plan: &Plan, draft: &Dr
     let reason = Some(draft.reason.trim());
     for spot in &plan.outside {
         match draft.decisions.get(&spot.id) {
-            Some(Decision::Retire) => set_active(conn, member, spot.kind, spot.id, false, reason).await?,
+            Some(Decision::Retire) => set_active(conn, member, spot.kind, &[spot.id], false, reason).await?,
             _ => record(conn, member, spot.kind, &[spot.id], SpotEvent::Kept, reason).await?,
         }
     }
@@ -293,26 +293,26 @@ pub async fn move_point(
     }
 }
 
-/// Retires a point or brings it back. A retired one loses its next visits.
+/// Retires points of a kind or brings them back. The retired ones lose their next visits.
 pub async fn set_active(
     conn: &mut PgConnection,
     member: &Member,
     kind: Kind,
-    id: Uuid,
+    ids: &[Uuid],
     is_active: bool,
     reason: Option<&str>,
 ) -> Result<()> {
     let statement = if kind == Kind::Sampling {
-        "update sampling_point set is_active = $2 where id = $1"
+        "update sampling_point set is_active = $2 where id = any($1)"
     } else {
-        "update release_point set is_active = $2 where id = $1"
+        "update release_point set is_active = $2 where id = any($1)"
     };
-    sqlx::query(statement).bind(id).bind(is_active).execute(&mut *conn).await?;
+    sqlx::query(statement).bind(ids).bind(is_active).execute(&mut *conn).await?;
     if !is_active {
-        free_plans(conn, Lost::Point(id)).await?;
+        free_plans(conn, Lost::Points { is_release: kind == Kind::Release, ids }).await?;
     }
     let event = if is_active { SpotEvent::Restored } else { SpotEvent::Retired };
-    record(conn, member, kind, &[id], event, reason).await
+    record(conn, member, kind, ids, event, reason).await
 }
 
 /// Retiring an area retires what is inside, for the same reason.
@@ -348,8 +348,10 @@ async fn area_state(
             insert_version(&mut tx, &member, &next(area), Some(reason)).await?;
         }
         let inside = |spot: &&Spot| spot.is_active && areas.iter().any(|area| Some(area.id) == spot.area_id);
-        for spot in saved.spots.iter().filter(inside) {
-            set_active(&mut tx, &member, spot.kind, spot.id, false, Some(reason)).await?;
+        let spots: Vec<&Spot> = saved.spots.iter().filter(inside).collect();
+        for kind in [Kind::Sampling, Kind::Release] {
+            let ids: Vec<Uuid> = spots.iter().filter(|spot| spot.kind == kind).map(|spot| spot.id).collect();
+            set_active(&mut tx, &member, kind, &ids, false, Some(reason)).await?;
         }
     }
     let deed = if change.is_active { Deed::AreaRestored } else { Deed::AreaRetired };
@@ -378,7 +380,7 @@ async fn spot_state(
     if change.is_active && area.is_some_and(|area| !area.is_active) {
         return Err(ApiError::Conflict("area_retired"));
     }
-    set_active(&mut tx, &member, spot.kind, id, change.is_active, Some(reason)).await?;
+    set_active(&mut tx, &member, spot.kind, &[id], change.is_active, Some(reason)).await?;
     member
         .did_with(
             &mut tx,

@@ -269,7 +269,11 @@ async fn accept(
     };
     db::identify(&mut tx, me.id, Some(link.organization)).await?;
     sqlx::query("update access_link set used_at = now() where id = $1").bind(link.id).execute(&mut *tx).await?;
+    let (_, language) = mail::heading(&mut tx).await?;
     tx.commit().await?;
+    if link.person.user.is_some() {
+        app.tell_password_changed(&me.email, &me.display_name, language);
+    }
     Ok(match cookie {
         Some(token) => (app.cookies.set(&token), Json(me)).into_response(),
         None => Json(me).into_response(),

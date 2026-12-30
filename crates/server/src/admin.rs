@@ -47,12 +47,20 @@ pub async fn reset_password(pool: &PgPool, email: &str, password: &str) -> Resul
 
 /// Puts an account in the development team, or takes it out.
 pub async fn set_developer(pool: &PgPool, email: &str, is_developer: bool) -> Result<()> {
-    let changed = sqlx::query("update app_user set can_create_organizations = $2 where email = lower(trim($1))")
-        .bind(email)
-        .bind(is_developer)
-        .execute(pool)
-        .await?;
-    if changed.rows_affected() == 1 { Ok(()) } else { Err(ApiError::Internal("there is no account with that email")) }
+    let mut tx = pool.begin().await?;
+    let user: Option<Uuid> = sqlx::query_scalar(
+        "update app_user set can_create_organizations = $2 where email = lower(trim($1)) returning id",
+    )
+    .bind(email)
+    .bind(is_developer)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let user = user.ok_or(ApiError::Internal("there is no account with that email"))?;
+    db::identify(&mut tx, user, None).await?;
+    let action = if is_developer { "developer_allowed_by_operator" } else { "developer_denied_by_operator" };
+    db::audit_account(&mut tx, user, action).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub(crate) async fn new_password(password: &str) -> Result<String> {
