@@ -406,6 +406,8 @@ async fn workdays(
                 plan.planned, plan.pending, seen.at as seen_at, seen.latitude, seen.longitude, d.last_seen_at
          from center_calendar o
          join workday w on w.organization_id = o.organization_id and o.center_id = $1
+          -- Wider than any time zone, and cheap to compare before the exact one.
+          and w.started_at >= $2::date - 1 and w.started_at < $2::date + 2
           and w.started_at >= $2::date::timestamp at time zone o.time_zone
           and w.started_at < ($2::date + 1)::timestamp at time zone o.time_zone
          join person on person.id = w.membership_id

@@ -463,6 +463,8 @@ pub async fn planned_for(conn: &mut PgConnection, person: Uuid) -> Result<Vec<Pl
          join release_point p on p.id = r.point_id
          join area a on a.id = p.quadrant_id
          where r.membership_id = $1 and r.cancelled_at is null
+           -- The first range is wider than any time zone, and the index can use it.
+           and r.due_on between current_date - 3 and current_date + 16
            and r.due_on between app_today(r.center_id) - 1 and app_today(r.center_id) + 14
          order by r.due_on, a.code, p.code",
     )

@@ -130,9 +130,20 @@ async fn show(
                      then min(l.quantity) end as quantity
          from plannable p
          left join area q on q.id = p.quadrant_id
-         left join lateral (select l.membership_id, l.due_on, l.quantity, l.is_done from planned l
-                            where l.is_release = p.is_release and l.point_id = p.point_id and l.due_on < $2
-                            order by l.due_on desc limit 1) l on true
+         -- Not from planned, which looks for what was done on every past day before choosing the last one.
+         left join lateral (
+             select a.membership_id, a.due_on, null::integer as quantity,
+                    exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null) as is_done
+             from (select id, membership_id, due_on from assignment
+                   where not p.is_release and point_id = p.point_id and due_on < $2 and cancelled_at is null
+                   order by due_on desc limit 1) a
+             union all
+             select r.membership_id, r.due_on, r.quantity,
+                    exists (select 1 from release d where d.plan_id = r.id and d.voided_at is null)
+             from (select id, membership_id, due_on, quantity from release_plan
+                   where p.is_release and point_id = p.point_id and due_on < $2 and cancelled_at is null
+                   order by due_on desc limit 1) r
+         ) l on true
          where p.center_id = $1
            and not exists (select 1 from planned d where d.is_release = p.is_release and d.point_id = p.point_id
                                                      and d.due_on between $2 and $3)
@@ -455,7 +466,8 @@ pub async fn free_plans(conn: &mut PgConnection, lost: Lost<'_>) -> Result<()> {
     for is_release in kinds.iter().copied() {
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "select id from planned
-             where is_release = $1 and due_on >= app_today(center_id) and ($2::uuid is null or center_id = $2)
+             where is_release = $1 and due_on >= current_date - 2 and due_on >= app_today(center_id)
+               and ($2::uuid is null or center_id = $2)
                and ($3::uuid[] is null or point_id = any($3)) and ($4::uuid is null or membership_id = $4)
                and not (center_id = any($5))",
         )

@@ -76,6 +76,8 @@ async fn plan(app: &App, device: &FieldDevice) -> Result<Snapshot> {
                 exists (select 1 from visit v where v.assignment_id = a.id and v.voided_at is null)
          from assignment a
          where a.membership_id = $1 and a.cancelled_at is null
+           -- The first range is wider than any time zone, and the index can use it.
+           and a.due_on between current_date - 3 and current_date + 16
            and a.due_on between app_today(a.center_id) - 1 and app_today(a.center_id) + 14
          order by a.due_on, a.id",
     )
