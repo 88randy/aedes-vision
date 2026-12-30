@@ -2,7 +2,11 @@
 
 use std::io::Cursor;
 
-use aedes_domain::points::RawPoint;
+use aedes_domain::{
+    motorcycles::decimal,
+    points::RawPoint,
+    wolbachia::{Dengue, Found},
+};
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
 
 use crate::parts::plain;
@@ -15,27 +19,74 @@ pub fn read(bytes: Vec<u8>) -> Result<Vec<Row>, &'static str> {
 }
 
 /// What a laboratory wrote for a sample.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RawAnswer {
     pub code: String,
     positive: String,
     negative: String,
     invalid: String,
+    ct: String,
+    dengue: String,
+    dengue_ct: String,
 }
 
 impl RawAnswer {
-    /// With and without Wolbachia, when all of it adds up to what was pending. The invalid ones can be left out.
-    pub fn read(&self, pending: i32) -> Option<(i32, i32)> {
+    /// What it says, when all of it adds up to what was pending. The invalid ones can be left out.
+    pub fn read(&self, pending: i32) -> Result<Found, Doubt> {
+        let (positive, negative, invalid) = self.mosquitoes(pending).ok_or(Doubt::Quantities)?;
+        let dengue = if self.dengue.is_empty() { None } else { Some(dengue(&self.dengue).ok_or(Doubt::Dengue)?) };
+        let ct = |text: &str| if text.is_empty() { Ok(None) } else { hundredths(text).map(Some).ok_or(Doubt::Ct) };
+        let found = Found { positive, negative, invalid, ct: ct(&self.ct)?, dengue, dengue_ct: ct(&self.dengue_ct)? };
+        if found.fits(pending) { Ok(found) } else { Err(Doubt::Ct) }
+    }
+
+    fn mosquitoes(&self, pending: i32) -> Option<(i32, i32, i32)> {
+        let is_only_dengue = self.positive.is_empty() && self.negative.is_empty() && self.invalid.is_empty();
+        if is_only_dengue {
+            return Some((0, 0, 0));
+        }
         let number = |text: &str| text.parse::<i32>().ok().filter(|n| (0..=pending).contains(n));
         let (positive, negative) = (number(&self.positive)?, number(&self.negative)?);
         let rest = pending - positive - negative;
         let invalid = if self.invalid.is_empty() { rest } else { number(&self.invalid)? };
-        (rest >= 0 && invalid == rest).then_some((positive, negative))
+        (rest >= 0 && invalid == rest).then_some((positive, negative, invalid))
     }
 
     fn is_empty(&self) -> bool {
-        self.positive.is_empty() && self.negative.is_empty() && self.invalid.is_empty()
+        [&self.positive, &self.negative, &self.invalid, &self.dengue].iter().all(|cell| cell.is_empty())
     }
+}
+
+/// Why a row was not understood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doubt {
+    Quantities,
+    Dengue,
+    /// It is not one, or it has no positive.
+    Ct,
+}
+
+/// `Negativo`, `DENV-2` or only its number.
+fn dengue(text: &str) -> Option<Dengue> {
+    let word: String = plain(text).chars().filter(|c| c.is_alphanumeric()).collect();
+    match word.as_str() {
+        "negativo" | "negativa" | "negative" | "no" => Some(Dengue::Negative),
+        "positivo" | "positiva" | "positive" | "si" | "yes" => Some(Dengue::Positive),
+        "denv1" | "den1" | "1" => Some(Dengue::Denv1),
+        "denv2" | "den2" | "2" => Some(Dengue::Denv2),
+        "denv3" | "den3" | "3" => Some(Dengue::Denv3),
+        "denv4" | "den4" | "4" => Some(Dengue::Denv4),
+        "invalido" | "invalida" | "invalid" => Some(Dengue::Invalid),
+        _ => None,
+    }
+}
+
+/// Machines write more decimals than anyone needs.
+pub fn hundredths(text: &str) -> Option<i32> {
+    let text = text.trim();
+    let end = text.find(['.', ',']).map_or(text.len(), |point| text.len().min(point + 3));
+    let extra = text.get(end..)?;
+    if extra.bytes().all(|b| b.is_ascii_digit()) { decimal(text.get(..end)?, 2) } else { None }
 }
 
 /// The answers with their rows. The samples that nobody filled in are left out.
@@ -48,11 +99,22 @@ pub fn answers(bytes: Vec<u8>) -> Result<Vec<(usize, RawAnswer)>, &'static str> 
     let negative = column(&["sin wolbachia", "without wolbachia", "negativos", "negativo", "negative"])
         .ok_or("missing_answer_columns")?;
     let invalid = column(&["invalidos", "invalido", "invalid"]);
+    let ct = column(&["ct wolbachia", "wolbachia ct", "ct"]);
+    let dengue = column(&["dengue"]);
+    let dengue_ct = column(&["ct dengue", "dengue ct"]);
     let cell = |row: &[String], index: usize| row.get(index).map(|c| c.trim().to_owned()).unwrap_or_default();
     let answers = rows.into_iter().map(|(line, row)| {
-        let invalid = invalid.map(|index| cell(&row, index)).unwrap_or_default();
-        let (positive, negative) = (cell(&row, positive), cell(&row, negative));
-        (line, RawAnswer { code: cell(&row, code), positive, negative, invalid })
+        let maybe = |column: Option<usize>| column.map(|index| cell(&row, index)).unwrap_or_default();
+        let answer = RawAnswer {
+            code: cell(&row, code),
+            positive: cell(&row, positive),
+            negative: cell(&row, negative),
+            invalid: maybe(invalid),
+            ct: maybe(ct),
+            dengue: maybe(dengue),
+            dengue_ct: maybe(dengue_ct),
+        };
+        (line, answer)
     });
     let answers: Vec<_> = answers.filter(|(_, answer)| !answer.is_empty()).collect();
     if answers.is_empty() { Err("empty_file") } else { Ok(answers) }
@@ -169,11 +231,33 @@ mod tests {
         let read = answers(file.as_bytes().to_vec()).unwrap_or_default();
         let found: Vec<_> =
             read.iter().zip([40, 30, 10]).map(|((row, a), n)| (*row, a.code.as_str(), a.read(n))).collect();
-        assert_eq!(found, [(2, "W-000001", Some((28, 9))), (3, "W-000002", Some((20, 5))), (5, "W-000004", None)]);
-        let wrong = RawAnswer { code: String::new(), positive: "28".into(), negative: "9".into(), invalid: "2".into() };
-        assert_eq!(wrong.read(40), None);
+        let of = |positive, negative, invalid| Ok(Found { positive, negative, invalid, ..Found::default() });
+        let expected =
+            [(2, "W-000001", of(28, 9, 3)), (3, "W-000002", of(20, 5, 5)), (5, "W-000004", Err(Doubt::Quantities))];
+        assert_eq!(found, expected);
+        let wrong =
+            RawAnswer { positive: "28".into(), negative: "9".into(), invalid: "2".into(), ..RawAnswer::default() };
+        assert_eq!(wrong.read(40), Err(Doubt::Quantities));
         assert_eq!(answers(b"muestra,otra\n1,2\n".to_vec()), Err("missing_answer_columns"));
         assert_eq!(answers(b"sample,positive,negative\nW-1,,\n".to_vec()), Err("empty_file"));
+    }
+
+    #[test]
+    fn dengue_and_ct_are_read_as_laboratories_write_them() {
+        let file = "Muestra;Con Wolbachia;Sin Wolbachia;Ct Wolbachia;Dengue;Ct dengue\n\
+                    W-1;8;2;24,5371;DENV-2;30,1\nW-2;;;;Negativo;\nW-3;8;2;;quizá;\nW-4;0;10;24;;\nW-5;8;2;x;;\n";
+        let read = answers(file.as_bytes().to_vec()).unwrap_or_default();
+        let found: Vec<_> = read.iter().map(|(_, answer)| answer.read(10)).collect();
+        let all = Found {
+            positive: 8,
+            negative: 2,
+            ct: Some(2453),
+            dengue: Some(Dengue::Denv2),
+            dengue_ct: Some(3010),
+            ..Found::default()
+        };
+        let only = Found { dengue: Some(Dengue::Negative), ..Found::default() };
+        assert_eq!(found, [Ok(all), Ok(only), Err(Doubt::Dengue), Err(Doubt::Ct), Err(Doubt::Ct)]);
     }
 
     #[test]

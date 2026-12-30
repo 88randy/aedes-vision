@@ -11,8 +11,9 @@ use aedes_domain::{
     results::Reason,
     text,
     wolbachia::{
-        Answer, MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS, Prevalence, QuadrantPrevalence,
-        Sample, SampleChoices, SampleDetail, SampleMoment, SampleState, SampleStep, Source, Stage, Tested,
+        Answer, Dengue, DengueSamples, Found, MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS,
+        Prevalence, QuadrantPrevalence, Sample, SampleChoices, SampleDetail, SampleMoment, SampleState, SampleStep,
+        Source, Stage, Tested,
     },
 };
 use axum::{
@@ -97,6 +98,7 @@ struct SampleRow {
     positive: i32,
     negative: i32,
     attempts: i32,
+    dengue: Option<String>,
     shipment_id: Option<Uuid>,
     shipment: Option<String>,
 }
@@ -113,9 +115,19 @@ impl From<SampleRow> for Sample {
             quantity: row.quantity,
             tested: Tested { positive: row.positive.into(), negative: row.negative.into() },
             attempts: row.attempts,
+            dengue: row.dengue.as_deref().and_then(Dengue::parse),
             shipment: row.shipment_id.zip(row.shipment),
         }
     }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DengueIs {
+    Positive,
+    Negative,
+    /// Never looked for, or without a valid result.
+    Unknown,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +137,7 @@ struct Search {
     state: Option<SampleState>,
     stage: Option<Stage>,
     quadrant: Option<Uuid>,
+    dengue: Option<DengueIs>,
     /// When they were collected.
     from: Option<Date>,
     to: Option<Date>,
@@ -142,21 +155,28 @@ async fn samples(State(app): State<App>, member: Member, Query(search): Query<Se
         SampleState::Repeat => "repeat",
         SampleState::Done => "done",
     });
+    let dengue = search.dengue.map(|dengue| match dengue {
+        DengueIs::Positive => "positive",
+        DengueIs::Negative => "negative",
+        DengueIs::Unknown => "unknown",
+    });
     let rows: Vec<SampleRow> = sqlx::query_as(
         "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, r.positive, r.negative, r.attempts, w.shipment_id, w.code as shipment
+                s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
          from pcr_sample s
          join pcr_result r on r.sample_id = s.id
          join area a on a.id = s.quadrant_id
          left join visit v on v.id = s.visit_id
          left join pcr_away w on w.sample_id = s.id
          where s.center_id = $1 and is_found($2, s.code, a.code, v.bag_code, w.code)
-           and ($3::text is null or $3 = case when r.pending = 0 then 'done' when w.sample_id is not null then 'sent'
+           and ($3::text is null or $3 = case when w.sample_id is not null then 'sent' when r.pending = 0 then 'done'
                                               when r.attempts > 0 then 'repeat' else 'new' end)
            and ($4::text is null or s.stage = $4::pcr_stage)
            and ($5::uuid is null or s.quadrant_id = $5)
            and ($6::date is null or s.collected_on >= $6) and ($7::date is null or s.collected_on <= $7)
            and ($8::uuid is null or (s.created_at, s.id) < (select created_at, id from pcr_sample where id = $8))
+           and ($10::text is null or $10 = case when coalesce(r.dengue, 'invalid') = 'invalid' then 'unknown'
+                                                when r.dengue = 'negative' then 'negative' else 'positive' end)
          order by s.created_at desc, s.id desc limit $9",
     )
     .bind(search.center_id)
@@ -168,18 +188,41 @@ async fn samples(State(app): State<App>, member: Member, Query(search): Query<Se
     .bind(search.to)
     .bind(search.after)
     .bind(i64::try_from(Page::<Sample>::SIZE + 1).unwrap_or(i64::MAX))
+    .bind(dengue)
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(Page::of(rows.into_iter().map(Sample::from).collect(), |sample| sample.id)))
 }
 
 #[derive(sqlx::FromRow)]
-struct AnswerRow {
-    recorded_at: OffsetDateTime,
-    recorded_by: String,
+pub struct FoundRow {
     positive: i32,
     negative: i32,
     invalid: i32,
+    ct: Option<i32>,
+    dengue: Option<String>,
+    dengue_ct: Option<i32>,
+}
+
+impl From<FoundRow> for Found {
+    fn from(row: FoundRow) -> Self {
+        Self {
+            positive: row.positive,
+            negative: row.negative,
+            invalid: row.invalid,
+            ct: row.ct,
+            dengue: row.dengue.as_deref().and_then(Dengue::parse),
+            dengue_ct: row.dengue_ct,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct AnswerRow {
+    recorded_at: OffsetDateTime,
+    recorded_by: String,
+    #[sqlx(flatten)]
+    found: FoundRow,
     tested_on: Date,
     voided_at: Option<OffsetDateTime>,
     voided_by: Option<String>,
@@ -217,7 +260,7 @@ async fn sample(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     let found: Option<OriginRow> = sqlx::query_as(
         "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
                 s.quantity, coalesce(r.positive, 0) as positive, coalesce(r.negative, 0) as negative,
-                coalesce(r.attempts, 0) as attempts, w.shipment_id, w.code as shipment, s.center_id, s.created_at,
+                coalesce(r.attempts, 0) as attempts, r.dengue::text, w.shipment_id, w.code as shipment, s.center_id, s.created_at,
                 who.name as created_by, s.voided_at, undo.name as voided_by, s.void_reason
          from pcr_sample s
          join area a on a.id = s.quadrant_id
@@ -234,8 +277,8 @@ async fn sample(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     let origin = found.ok_or(ApiError::NotFound)?;
     member.require_center(&mut tx, origin.center_id).await?;
     let answers: Vec<AnswerRow> = sqlx::query_as(
-        "select t.recorded_at, who.name as recorded_by, t.positive, t.negative, t.invalid,
-                t.tested_on, t.voided_at, undo.name as voided_by, t.void_reason
+        "select t.recorded_at, who.name as recorded_by, t.positive, t.negative, t.invalid, t.ct,
+                t.dengue::text, t.dengue_ct, t.tested_on, t.voided_at, undo.name as voided_by, t.void_reason
          from pcr_test t join person who on who.id = t.recorded_by left join person undo on undo.id = t.voided_by
          where t.sample_id = $1 order by t.attempt",
     )
@@ -263,7 +306,7 @@ async fn sample(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     let reason = origin.void_reason.unwrap_or_default();
     add(origin.voided_at, origin.voided_by, SampleStep::Voided { reason });
     for a in answers {
-        let answer = Answer { positive: a.positive, negative: a.negative, invalid: a.invalid, tested_on: a.tested_on };
+        let answer = Answer { found: a.found.into(), tested_on: a.tested_on };
         add(Some(a.recorded_at), Some(a.recorded_by), SampleStep::Tested(answer));
         add(a.voided_at, a.voided_by, SampleStep::Undone { reason: a.void_reason.unwrap_or_default() });
     }
@@ -358,8 +401,8 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
     Ok(Json(code))
 }
 
-/// Locks these samples and says how many mosquitoes of each one have no valid result.
-async fn lock_samples(conn: &mut PgConnection, member: &Member, ids: &[Uuid]) -> Result<HashMap<Uuid, i32>> {
+/// Locks these samples and says how many mosquitoes of each one have no valid result, and whether dengue is known.
+async fn lock_samples(conn: &mut PgConnection, member: &Member, ids: &[Uuid]) -> Result<HashMap<Uuid, (i32, bool)>> {
     if ids.is_empty() || ids.len() > MAX_SAMPLES {
         return Err(ApiError::Invalid("no_samples"));
     }
@@ -371,16 +414,18 @@ async fn lock_samples(conn: &mut PgConnection, member: &Member, ids: &[Uuid]) ->
     for center in centers {
         member.require_center(&mut *conn, center).await?;
     }
-    let pending: Vec<(Uuid, i32)> =
-        sqlx::query_as("select sample_id, pending from pcr_result where sample_id = any($1) and pending > 0")
-            .bind(ids)
-            .fetch_all(conn)
-            .await?;
+    let pending: Vec<(Uuid, i32, bool)> = sqlx::query_as(
+        "select sample_id, pending, coalesce(dengue, 'invalid') <> 'invalid' from pcr_result
+         where sample_id = any($1) and (pending > 0 or coalesce(dengue, 'invalid') = 'invalid')",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
     // Repeated, voided, finished or from someone else.
     if pending.len() != ids.len() {
         return Err(ApiError::Conflict("samples_changed"));
     }
-    Ok(pending.into_iter().collect())
+    Ok(pending.into_iter().map(|(id, pending, knows_dengue)| (id, (pending, knows_dengue))).collect())
 }
 
 async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipment>) -> Result<Json<(Uuid, String)>> {
@@ -414,8 +459,9 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     .await?;
     let (id, code) = (Uuid::now_v7(), format!("E-{number:06}"));
     sqlx::query(
-        "insert into pcr_shipment (id, organization_id, center_id, code, laboratory, tracking, sent_on, created_by)
-         values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8)",
+        "insert into pcr_shipment (id, organization_id, center_id, code, laboratory, tracking, sent_on, created_by,
+                                   asks_dengue)
+         values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9)",
     )
     .bind(id)
     .bind(member.organization)
@@ -425,6 +471,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     .bind(tracking)
     .bind(new.sent_on)
     .bind(member.membership)
+    .bind(new.asks_dengue)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -448,23 +495,36 @@ async fn save_tests(State(app): State<App>, member: Member, Json(new): Json<NewT
     check_day(&mut tx, None, new.tested_on).await?;
     let ids: Vec<Uuid> = new.tests.iter().map(|t| t.sample_id).collect();
     let pending = lock_samples(&mut tx, &member, &ids).await?;
-    if !new.tests.iter().all(|t| pending.get(&t.sample_id).is_some_and(|pending| t.fits(*pending))) {
-        return Err(ApiError::Invalid("result_mismatch"));
+    for test in &new.tests {
+        let (found, (pending, knows_dengue)) = (test.found, pending.get(&test.sample_id).copied().unwrap_or_default());
+        // Someone else already saved it.
+        if (found.mosquitoes() > 0 && pending == 0) || (found.dengue.is_some() && knows_dengue) {
+            return Err(ApiError::Conflict("samples_changed"));
+        }
+        if !found.fits(pending) {
+            return Err(ApiError::Invalid("result_mismatch"));
+        }
     }
+    let all = || new.tests.iter().map(|test| test.found);
     sqlx::query(
         "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by,
-                               shipment_id)
+                               shipment_id, ct, dengue, dengue_ct)
          select t.id, 1 + (select count(*) from pcr_test done where done.sample_id = t.id), $1,
-                t.positive, t.negative, t.invalid, $2, $3, (select w.shipment_id from pcr_away w where w.sample_id = t.id)
-         from unnest($4::uuid[], $5::int[], $6::int[], $7::int[]) as t (id, positive, negative, invalid)",
+                t.positive, t.negative, t.invalid, $2, $3, (select w.shipment_id from pcr_away w where w.sample_id = t.id),
+                t.ct, t.dengue::dengue_result, t.dengue_ct
+         from unnest($4::uuid[], $5::int[], $6::int[], $7::int[], $8::int[], $9::text[], $10::int[])
+              as t (id, positive, negative, invalid, ct, dengue, dengue_ct)",
     )
     .bind(member.organization)
     .bind(new.tested_on)
     .bind(member.membership)
     .bind(&ids)
-    .bind(new.tests.iter().map(|t| t.positive).collect::<Vec<_>>())
-    .bind(new.tests.iter().map(|t| t.negative).collect::<Vec<_>>())
-    .bind(new.tests.iter().map(|t| t.invalid).collect::<Vec<_>>())
+    .bind(all().map(|f| f.positive).collect::<Vec<_>>())
+    .bind(all().map(|f| f.negative).collect::<Vec<_>>())
+    .bind(all().map(|f| f.invalid).collect::<Vec<_>>())
+    .bind(all().map(|f| f.ct).collect::<Vec<_>>())
+    .bind(all().map(|f| f.dengue.map(Dengue::as_str)).collect::<Vec<_>>())
+    .bind(all().map(|f| f.dengue_ct).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "pcr_results_saved").await?;
@@ -552,6 +612,18 @@ struct Period {
     weeks: u8,
 }
 
+#[derive(sqlx::FromRow)]
+struct QuadrantRow {
+    id: Uuid,
+    code: String,
+    positive: i64,
+    negative: i64,
+    pending: i64,
+    released: i64,
+    dengue_tested: i64,
+    dengue_positive: i64,
+}
+
 async fn prevalence(
     State(app): State<App>,
     member: Member,
@@ -565,10 +637,12 @@ async fn prevalence(
     member.require_center(&mut tx, center_id).await?;
     let last = db::week_start(&mut tx).await?.of(on);
     let first = last - Duration::weeks(i64::from(weeks) - 1);
-    let quadrants: Vec<(Uuid, String, i64, i64, i64, i64)> = sqlx::query_as(
+    let quadrants: Vec<QuadrantRow> = sqlx::query_as(
         "with tested as (
              select quadrant_id, sum(positive)::bigint as positive, sum(negative)::bigint as negative,
-                    sum(pending)::bigint as pending
+                    sum(pending)::bigint as pending,
+                    count(*) filter (where dengue <> 'invalid') as dengue_tested,
+                    count(*) filter (where dengue not in ('negative', 'invalid')) as dengue_positive
              from pcr_result where center_id = $1 and collected_on between $2 and $3 + 6 group by 1),
          released as (
              select p.quadrant_id, sum(r.quantity)::bigint as total
@@ -577,7 +651,9 @@ async fn prevalence(
               and r.happened_at >= $2::date::timestamp at time zone o.time_zone
               and r.happened_at < ($3::date + 7)::timestamp at time zone o.time_zone
              join release_point p on p.id = r.point_id group by 1)
-         select a.id, a.code, coalesce(t.positive, 0), coalesce(t.negative, 0), coalesce(t.pending, 0), coalesce(r.total, 0)
+         select a.id, a.code, coalesce(t.positive, 0) as positive, coalesce(t.negative, 0) as negative,
+                coalesce(t.pending, 0) as pending, coalesce(r.total, 0) as released,
+                coalesce(t.dengue_tested, 0) as dengue_tested, coalesce(t.dengue_positive, 0) as dengue_positive
          from area a left join tested t on t.quadrant_id = a.id left join released r on r.quadrant_id = a.id
          where a.center_id = $1 and a.kind = 'quadrant' and (t.quadrant_id is not null or r.total > 0)
          order by a.code",
@@ -601,12 +677,13 @@ async fn prevalence(
     Ok(Json(Prevalence {
         quadrants: quadrants
             .into_iter()
-            .map(|(id, code, positive, negative, pending, released)| QuadrantPrevalence {
-                id,
-                code,
-                tested: Tested { positive, negative },
-                pending,
-                released,
+            .map(|row| QuadrantPrevalence {
+                id: row.id,
+                code: row.code,
+                tested: Tested { positive: row.positive, negative: row.negative },
+                dengue: DengueSamples { positive: row.dengue_positive, tested: row.dengue_tested },
+                pending: row.pending,
+                released: row.released,
             })
             .collect(),
         trend: trend.into_iter().map(|(week, positive, negative)| (week, Tested { positive, negative })).collect(),

@@ -10,6 +10,7 @@ use crate::{
     access,
     field::{Left, Outcome},
     traps::UsedTotal,
+    wolbachia::Found,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,9 +307,7 @@ pub enum What {
     },
     Tested {
         code: String,
-        positive: i32,
-        negative: i32,
-        invalid: i32,
+        found: Found,
     },
     Voided {
         reason: String,

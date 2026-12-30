@@ -83,8 +83,9 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - Results are written by hand or taken from the template that the laboratory fills in. Each one keeps the shipment it answers. The last one of a sample can be undone with a reason.
 - Supervisors read samples and shipments. Only the lab and admins write.
 - For each sample the lab writes how many were positive and negative. The rest was invalid and stays without a result until it is tested again, so no mosquito counts twice.
+- The same answer can say whether the sample had **dengue** (negative, positive, DENV-1 to DENV-4 or invalid) and the **Ct** of each positive, the lowest one when there are several. Dengue is about the whole sample, not each mosquito. A sample that is done for Wolbachia can travel again only for dengue. All of this is work of the lab on the web, and the phone never shows it.
 - A sample that should not exist is voided with a reason. The timeline of a bag includes its samples and results.
-- **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero.
+- **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero. The same page counts the samples with dengue.
 
 ### Incidents
 

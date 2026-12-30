@@ -11,6 +11,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::trail::name_page;
+use crate::wolbachia::found_text;
 use crate::words::t;
 use crate::{
     dates,
@@ -291,13 +292,7 @@ fn OneStep(step: Step) -> impl IntoView {
             t!("Tomó {} para la muestra {code}", count(quantity as usize, t!("mosquito"), t!("mosquitos"))),
             String::new(),
         ),
-        What::Tested { code, positive, negative, invalid } => (
-            t!("Guardó el resultado de Wolbachia de {code}"),
-            t!(
-                "{positive} con Wolbachia, {negative} sin Wolbachia, {}",
-                count(invalid as usize, t!("inválido"), t!("inválidos"))
-            ),
-        ),
+        What::Tested { code, found } => (t!("Guardó el resultado de {code}"), found_text(found)),
         What::Voided { reason } => (t!("Anuló la visita").to_owned(), reason),
     };
     view! {

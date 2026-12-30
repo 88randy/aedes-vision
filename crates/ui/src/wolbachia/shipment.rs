@@ -5,7 +5,7 @@ use leptos::{ev, prelude::*};
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
 
-use super::{can_write, results::Results, sample::answer_text, shipments::state_text, stage_name};
+use super::{can_write, found_text, results::Results, shipments::state_text, stage_name};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -53,7 +53,7 @@ pub fn ShipmentPage() -> impl IntoView {
                 Open::Tests => {
                     let list: Vec<Sample> =
                         page.samples.into_iter().filter(|s| s.answer.is_none()).map(|s| s.sample).collect();
-                    view! { <Results list shipment=Some(id.get()) saved=done close /> }.into_any()
+                    view! { <Results list shipment=Some(id.get()) asks_dengue=page.shipment.asks_dengue saved=done close /> }.into_any()
                 }
                 Open::Void => view! {
                     <WithReason
@@ -190,6 +190,7 @@ fn Detail(page: ShipmentDetail, open: RwSignal<Option<Open>>, done: Callback<()>
             <div class="figure">
                 <dt>{t!("Con resultado")}</dt>
                 <dd><strong>{t!("{} de {}", whole(shipment.answered), whole(shipment.samples))}</strong></dd>
+                {shipment.asks_dengue.then(|| view! { <dd class="soft">{t!("También busca dengue")}</dd> })}
             </div>
         </dl>
         <section class="stack">
@@ -209,7 +210,7 @@ fn Samples(samples: Vec<Sent>) -> impl IntoView {
             let answer = match sent.answer {
                 Some(answer) => view! {
                     <span class="two">
-                        <span>{answer_text(answer)}</span>
+                        <span>{found_text(answer.found)}</span>
                         <span class="soft">{t!("Analizada el {}", dates::full(answer.tested_on))}</span>
                     </span>
                 }
@@ -334,11 +335,19 @@ pub fn ShipmentPaper() -> impl IntoView {
                 let ShipmentDetail { shipment, center_name, made, samples, .. } = page;
                 name_page(shipment.code.clone());
                 let total: i32 = samples.iter().map(Sent::mosquitoes).sum();
+                let looks = if !shipment.asks_dengue {
+                    "Wolbachia"
+                } else if samples.iter().all(|sent| sent.answer.is_none() && sent.sample.pending() == 0) {
+                    "Dengue"
+                } else {
+                    t!("Wolbachia y dengue")
+                };
                 let mut facts = vec![
                     (t!("Laboratorio"), shipment.laboratory),
                     (t!("Enviado"), dates::full(shipment.sent_on)),
                     (t!("Centro"), center_name),
                     (t!("Preparó"), made.name),
+                    (t!("Qué buscar"), looks.to_owned()),
                 ];
                 facts.extend(shipment.tracking.map(|guide| (t!("Guía"), guide)));
                 let rows = samples

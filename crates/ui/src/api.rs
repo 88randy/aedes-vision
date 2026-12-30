@@ -170,6 +170,7 @@ pub fn explain(code: &str) -> &'static str {
         "no_samples" => t!("Elige entre 1 y 500 muestras."),
         "samples_changed" => t!("Alguna muestra ya cambió. Actualiza la página y elígelas otra vez."),
         "invalid_tracking" => t!("La guía es muy larga. Puede tener hasta 60 letras."),
+        "invalid_ct" => t!("Revisa el Ct. Es un número mayor que 0 y hasta 60."),
         "result_mismatch" => t!("Revisa las cantidades. Alguna suma más mosquitos de los que hay."),
         "not_found" => t!("Ya no existe. Actualiza la página."),
         _ => t!("Algo falló en el servidor. Intenta de nuevo."),

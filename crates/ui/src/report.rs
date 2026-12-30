@@ -149,6 +149,8 @@ fn figures(report: &Report, by: Span) -> impl IntoView + use<> {
                 let detail = t!("{} de {} mosquitos", whole(now.tested.positive), whole(now.tested.total()));
                 figure(t!("Mosquitos con Wolbachia"), detail, &|t| percent(t.tested.prevalence()))
             })}
+        {some(|t| t.dengue.tested)
+            .then(|| figure(t!("Muestras con dengue"), t!("De {} analizadas", whole(now.dengue.tested)), &|t| Some(whole(t.dengue.positive))))}
         {some(|t| t.incidents)
             .then(|| {
                 let detail = match now.open_incidents {
