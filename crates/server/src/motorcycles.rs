@@ -644,12 +644,14 @@ struct WhichMonth {
     center_id: Uuid,
     /// Any day of the month.
     on: Date,
+    motorcycle: Option<Uuid>,
+    person: Option<Uuid>,
 }
 
 async fn month(
     State(app): State<App>,
     member: Member,
-    Query(WhichMonth { center_id, on }): Query<WhichMonth>,
+    Query(WhichMonth { center_id, on, motorcycle, person }): Query<WhichMonth>,
 ) -> Result<Json<FuelMonth>> {
     member.require(KEEPERS)?;
     if !(2000..=2200).contains(&on.year()) {
@@ -665,10 +667,13 @@ async fn month(
     let inside: Vec<Uuid> = sqlx::query_scalar(
         "select f.id from fuel_load f join motorcycle m on m.id = f.motorcycle_id
                              join center_calendar o on o.center_id = m.center_id
-         where m.center_id = $2 and f.happened_at between $1::date - 1 and $1::date + 33 and date_trunc('month', f.happened_at at time zone o.time_zone)::date = $1",
+         where m.center_id = $2 and f.happened_at between $1::date - 1 and $1::date + 33 and date_trunc('month', f.happened_at at time zone o.time_zone)::date = $1
+           and ($3::uuid is null or f.motorcycle_id = $3) and ($4::uuid is null or f.membership_id = $4)",
     )
     .bind(first)
     .bind(center_id)
+    .bind(motorcycle)
+    .bind(person)
     .fetch_all(&mut *tx)
     .await?;
     let trend: Vec<(Date, i64)> = sqlx::query_as(
@@ -676,11 +681,14 @@ async fn month(
              select sum(f.milliliters) from fuel_load f join motorcycle m on m.id = f.motorcycle_id
              join center_calendar o on o.center_id = m.center_id
              where m.center_id = $1 and f.voided_at is null
+               and ($3::uuid is null or f.motorcycle_id = $3) and ($4::uuid is null or f.membership_id = $4)
                and date_trunc('month', f.happened_at at time zone o.time_zone) = first), 0)::bigint
          from generate_series($2::date - interval '11 months', $2::date, interval '1 month') first order by first",
     )
     .bind(center_id)
     .bind(first)
+    .bind(motorcycle)
+    .bind(person)
     .fetch_all(&mut *tx)
     .await?;
     let inside: std::collections::HashSet<Uuid> = inside.into_iter().collect();

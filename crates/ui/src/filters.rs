@@ -37,6 +37,12 @@ impl Filter {
         }
     }
 
+    /// For what opens over a page, which has nothing in the address.
+    pub fn here(name: &'static str) -> Self {
+        let value = RwSignal::new(String::new());
+        Self { name, value: value.into(), set: Callback::new(move |new| value.set(new)) }
+    }
+
     pub fn get(self) -> String {
         self.value.get()
     }
@@ -206,6 +212,9 @@ pub fn QuadrantFilter(
     /// Nothing in the list is out of a quadrant.
     #[prop(optional)]
     always: bool,
+    /// Inside a panel there is no place for another one with the map.
+    #[prop(optional)]
+    no_map: bool,
 ) -> impl IntoView {
     let choices = Signal::derive(move || {
         let known = of.0.value().map(|choices| choices.quadrants).unwrap_or_default();
@@ -222,9 +231,14 @@ pub fn QuadrantFilter(
     view! {
         <div class="located">
             <Picker label=t!("Cuadrante") choices value=filter.value pick=filter.set empty=t!("Todos") clears=true />
-            <button class="button square" aria-label=t!("Elegir en el mapa") data-tip=t!("Elegir en el mapa") on:click=move |_| is_open.set(true)>
-                <Icon path=MAP />
-            </button>
+            {(!no_map)
+                .then(|| {
+                    view! {
+                        <button class="button square" aria-label=t!("Elegir en el mapa") data-tip=t!("Elegir en el mapa") on:click=move |_| is_open.set(true)>
+                            <Icon path=MAP />
+                        </button>
+                    }
+                })}
         </div>
         <Show when=move || is_open.get()>
             <Panel title=t!("Elegir cuadrante") close>

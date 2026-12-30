@@ -1,6 +1,8 @@
 //! Signing with a finger, a pen or a mouse, and the signatures of each paper.
 
-use aedes_domain::signatures::{Drawing, HEIGHT, MAX_POINTS, NewSignature, Paper, Side, Signer, Unsigned, WIDTH};
+use aedes_domain::signatures::{
+    Drawing, HEIGHT, MAX_POINTS, NewSignature, Paper, Side, Signer, Unsigned, UnsignedList, WIDTH,
+};
 use leptos::{ev::PointerEvent, prelude::*};
 use wasm_bindgen::JsCast;
 
@@ -8,11 +10,15 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Filter, FilterBar, Filters, Search},
+    measures::number,
     parts::{Ask, Form, Remote, Sending, remote, work},
 };
 
 /// Closer points add nothing to the line.
 const STEP: f64 = 4.0;
+/// How many papers to sign are in sight before asking for the rest.
+const FEW: usize = 5;
 
 fn view_box() -> String {
     format!("0 0 {WIDTH} {HEIGHT}")
@@ -201,14 +207,28 @@ fn Sign(signer: Signer, path: String, done: Callback<()>, close: Callback<()>) -
 #[component]
 pub fn ToSign(papers: &'static [Paper]) -> impl IntoView {
     let work = work();
-    let unsigned: Remote<Vec<Unsigned>> =
-        remote(work.state, move || work.center().map(|id| format!("/api/unsigned?center_id={id}")));
-    move || {
-        let mut rows = unsigned.value()?;
-        rows.retain(|row| papers.contains(&row.paper));
-        (!rows.is_empty()).then(|| {
+    let text = Filter::here("text");
+    let filters = Filters::new([text]);
+    let of_motorcycles = !papers.contains(&Paper::Voucher);
+    let unsigned: Remote<UnsignedList> = remote(work.state, move || {
+        let query = filters.query();
+        work.center().map(|id| format!("/api/unsigned?center_id={id}&motorcycles={of_motorcycles}{query}"))
+    });
+    // The papers are the way to the rest of the page, so only the newest are in sight.
+    let is_whole = RwSignal::new(false);
+    let total = Memo::new(move |before: Option<&i64>| {
+        let found = unsigned.value().map(|list| list.total);
+        if filters.any() { before.copied().unwrap_or(0) } else { found.or(before.copied()).unwrap_or(0) }
+    });
+    let list = move || {
+        unsigned.value().map(|UnsignedList { rows, .. }| {
+            if rows.is_empty() {
+                return view! { <p class="soft">{t!("Ningún documento coincide.")}</p> }.into_any();
+            }
+            let shown = if is_whole.get() { rows.len() } else { FEW };
             let rows = rows
                 .into_iter()
+                .take(shown)
                 .map(|Unsigned { paper, folio, at, side, person_name }| {
                     let path = if paper == Paper::Voucher { "/movimientos" } else { "/motos/carta" };
                     let what = match (side, &person_name) {
@@ -228,7 +248,26 @@ pub fn ToSign(papers: &'static [Paper]) -> impl IntoView {
                     }
                 })
                 .collect_view();
-            view! { <section class="stack"><h2>{t!("Por firmar")}</h2><ul class="rows">{rows}</ul></section> }
+            view! { <ul class="rows">{rows}</ul> }.into_any()
         })
+    };
+    let has_more = Memo::new(move |_| total.get() > FEW as i64);
+    view! {
+        <Show when=move || total.with(|total| *total > 0)>
+            <section class="stack">
+                <h2>{t!("Por firmar")} ": " {move || number(total.get().unsigned_abs() as usize)}</h2>
+                <Show when=move || has_more.get()>
+                    <FilterBar filters>
+                        <Search filter=text label=t!("Buscar documento por firmar") placeholder=t!("Folio o persona") />
+                    </FilterBar>
+                </Show>
+                {list}
+                <Show when=move || has_more.get() && !filters.any()>
+                    <button class="secondary rest" on:click=move |_| is_whole.update(|whole| *whole = !*whole)>
+                        {move || if is_whole.get() { t!("Ver menos") } else { t!("Ver todos") }}
+                    </button>
+                </Show>
+            </section>
+        </Show>
     }
 }

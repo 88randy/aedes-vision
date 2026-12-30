@@ -16,9 +16,13 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    parts::{Form, Nothing, Panel, Remote, Sending, TextField, remote, work},
+    filters::{Few, Filter, FilterBar, Filters, Search},
+    parts::{Form, Nothing, Panel, Remote, Sending, TextField, matches, remote, work},
     qr::Qr,
 };
+
+/// Without a word for this long, something is wrong with a phone.
+const QUIET_DAYS: i64 = 7;
 
 fn modes() -> [(LocationMode, &'static str, &'static str); 2] {
     [
@@ -41,6 +45,14 @@ pub fn Phones() -> impl IntoView {
         open.set(None);
         phones.reload();
     });
+    let [text, state, app] = ["text", "state", "app"].map(Filter::new);
+    let filters = Filters::new([text, state, app]);
+    let versions = Signal::derive(move || {
+        let mut names: Vec<_> = phones.value().unwrap_or_default().into_iter().filter_map(|p| p.app_name).collect();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter().rev().map(|name| Choice::new(&name, name.clone())).collect::<Vec<_>>()
+    });
     view! {
         <header class="title">
             <h1>{t!("Teléfonos")}</h1>
@@ -50,7 +62,25 @@ pub fn Phones() -> impl IntoView {
             if list.is_empty() {
                 return view! { <Nothing text=t!("Conecta el teléfono de cada persona de campo.") /> }.into_any();
             }
-            let rows = list
+            let list = StoredValue::new(list);
+            let rows = move || {
+                let (search, state, app) = (text.get(), state.get(), app.get());
+                let quiet = dates::now() - time::Duration::days(QUIET_DAYS);
+                let takes = |phone: &&Device| {
+                    let is_there = match state.as_str() {
+                        "connected" => phone.is_connected,
+                        "waiting" => !phone.is_connected,
+                        "quiet" => phone.is_connected && phone.last_seen_at.is_none_or(|at| at < quiet),
+                        "failed" => phone.has_app_problem,
+                        _ => true,
+                    };
+                    is_there && matches(&search, &phone.person_name, &phone.name) && (app.is_empty() || phone.app_name.as_ref() == Some(&app))
+                };
+                let shown: Vec<_> = list.with_value(|list| list.iter().filter(takes).cloned().collect());
+                if shown.is_empty() {
+                    return view! { <Nothing text=t!("Ningún teléfono coincide.") /> }.into_any();
+                }
+                let rows = shown
                 .into_iter()
                 .map(|phone| {
                     let edit = phone.clone();
@@ -73,7 +103,26 @@ pub fn Phones() -> impl IntoView {
                     }
                 })
                 .collect_view();
-            view! { <ul class="rows">{rows}</ul> }.into_any()
+                view! { <ul class="rows">{rows}</ul> }.into_any()
+            };
+            view! {
+                <FilterBar filters>
+                    <Search filter=text label=t!("Buscar teléfono") placeholder=t!("Persona o teléfono") />
+                    <Few
+                        label=t!("Estado")
+                        filter=state
+                        options=[
+                            ("connected", t!("Conectados")),
+                            ("waiting", t!("Sin conectar")),
+                            ("quiet", t!("Sin señal en 7 días")),
+                            ("failed", t!("No se pudo actualizar")),
+                        ]
+                    />
+                    <Picker label=t!("Versión") choices=versions value=app.value() pick=Callback::new(move |name: String| app.set(name)) empty=t!("Todas") clears=true />
+                </FilterBar>
+                {rows}
+            }
+                .into_any()
         })}
         {move || {
             open.get()

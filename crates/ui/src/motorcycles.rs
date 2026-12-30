@@ -19,6 +19,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, PersonFilter, Search},
     incidents::LongText,
     measures::{count, economy, fuel, fuel_amount, fuel_read, fuel_unit, money, road, road_read, road_written},
     parts::{
@@ -63,7 +64,8 @@ pub fn Motorcycles() -> impl IntoView {
     let list: Remote<Vec<Motorcycle>> =
         remote(work.state, move || work.center().map(|id| format!("/api/motorcycles?center_id={id}")));
     let adding = RwSignal::new(false);
-    let search = RwSignal::new(String::new());
+    let [text, state, service] = ["text", "state", "service"].map(Filter::new);
+    let filters = Filters::new([text, state, service]);
     view! {
         <header class="title">
             <h1>{t!("Motos")}</h1>
@@ -79,16 +81,31 @@ pub fn Motorcycles() -> impl IntoView {
             }
             let list = StoredValue::new(list);
             let rows = move || {
-                let search = search.get();
+                let (search, state, service) = (text.get(), state.get(), service.get());
                 let has = |m: &Motorcycle| {
-                    matches(&search, &m.plate, &m.name) || matches(&search, m.holder.as_deref().unwrap_or_default(), "")
+                    let is_there = match state.as_str() {
+                        "lent" => m.holder.is_some(),
+                        "free" => m.holder.is_none() && m.retired.is_none(),
+                        "retired" => m.retired.is_some(),
+                        _ => true,
+                    };
+                    let is_due = match service.as_str() {
+                        "late" => m.due.is_some_and(|due| due.state() == DueState::Late),
+                        "soon" => m.due.is_some_and(|due| due.state() == DueState::Soon),
+                        _ => true,
+                    };
+                    let holder = m.holder.as_deref().unwrap_or_default();
+                    is_there && is_due && (matches(&search, &m.plate, &m.name) || matches(&search, holder, ""))
                 };
-                list.with_value(|list| {
-                    list.iter().filter(|m| has(m)).cloned().map(|motorcycle| view! { <Row motorcycle /> }).collect_view()
-                })
+                list.with_value(|list| list.iter().filter(|m| has(m)).cloned().collect::<Vec<_>>())
             };
-            view! {
-                <input type="search" aria-label=t!("Buscar moto") placeholder=t!("Buscar por placa, moto o persona") bind:value=search />
+            let table = move || {
+                let rows = rows();
+                if rows.is_empty() {
+                    return view! { <Nothing text=t!("Ninguna moto coincide.") /> }.into_any();
+                }
+                let rows = rows.into_iter().map(|motorcycle| view! { <Row motorcycle /> }).collect_view();
+                view! {
                 <div class="table-box">
                     <table class="ledger opens">
                         <thead>
@@ -103,6 +120,16 @@ pub fn Motorcycles() -> impl IntoView {
                         <tbody>{rows}</tbody>
                     </table>
                 </div>
+                }
+                    .into_any()
+            };
+            view! {
+                <FilterBar filters>
+                    <Search filter=text label=t!("Buscar moto") placeholder=t!("Buscar por placa, moto o persona") />
+                    <Few label=t!("Estado") filter=state any=t!("Todas") options=[("free", t!("Disponible")), ("lent", t!("Entregada")), ("retired", t!("Dada de baja"))] />
+                    <Few label=t!("Servicio") filter=service any=t!("Cualquiera") options=[("late", t!("Vencido")), ("soon", t!("Ya casi toca"))] />
+                </FilterBar>
+                {table}
             }
                 .into_any()
         })}
@@ -759,8 +786,18 @@ fn first_of_month(date: Date) -> Date {
 pub fn FuelReport() -> impl IntoView {
     let work = work();
     let start = RwSignal::new(first_of_month(dates::today()));
-    let month: Remote<FuelMonth> =
-        remote(work.state, move || work.center().map(|id| format!("/api/fuel?center_id={id}&on={}", start.get())));
+    let [motorcycle, person, doubts] = ["motorcycle", "person", "doubts"].map(Filter::new);
+    let part = Filters::new([motorcycle, person]);
+    let of = InCenter::new(&[motorcycle, person]);
+    let month: Remote<FuelMonth> = remote(work.state, move || {
+        work.center().map(|id| format!("/api/fuel?center_id={id}&on={}{}", start.get(), part.query()))
+    });
+    let known: Remote<Vec<Motorcycle>> =
+        remote(work.state, move || work.center().map(|id| format!("/api/motorcycles?center_id={id}")));
+    let motorcycles = Signal::derive(move || {
+        let known = known.value().unwrap_or_default();
+        known.into_iter().map(|m| Choice { detail: m.name, ..Choice::new(m.id, m.plate) }).collect::<Vec<_>>()
+    });
     let open = RwSignal::new(None::<Open>);
     let shift = move |days| start.update(|date| *date = first_of_month(*date + Duration::days(days)));
     view! {
@@ -775,7 +812,12 @@ pub fn FuelReport() -> impl IntoView {
                 />
             </div>
         </header>
-        {month.show_after(Shape::Figures, move |month| view! { <Month month start open /> })}
+        <FilterBar filters=Filters::new([motorcycle, person, doubts])>
+            <Picker label=t!("Moto") choices=motorcycles value=motorcycle.value() pick=Callback::new(move |id: String| motorcycle.set(id)) empty=t!("Todas") clears=true />
+            <PersonFilter of filter=person />
+            <Few label=t!("Números") filter=doubts options=[("true", t!("Por comprobar"))] />
+        </FilterBar>
+        {month.show_after(Shape::Figures, move |month| view! { <Month month start open doubts part /> })}
         {move || {
             let Open::Void(path, title) = open.get()? else { return None };
             Some(
@@ -795,7 +837,13 @@ pub fn FuelReport() -> impl IntoView {
 }
 
 #[component]
-fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) -> impl IntoView {
+fn Month(
+    month: FuelMonth,
+    start: RwSignal<Date>,
+    open: RwSignal<Option<Open>>,
+    doubts: Filter,
+    part: Filters,
+) -> impl IntoView {
     let valid: Vec<&FuelLoad> = month.loads.iter().filter(|l| l.void_reason.is_none()).collect();
     let used: i64 = valid.iter().map(|l| i64::from(l.fuel.milliliters)).sum();
     let spent: i64 = valid.iter().map(|l| i64::from(l.fuel.cost_cents)).sum();
@@ -815,7 +863,18 @@ fn Month(month: FuelMonth, start: RwSignal<Date>, open: RwSignal<Option<Open>>) 
         {has_loads.then_some(figures)}
         {has_history.then(|| view! { <Bars title=fuel_unit() unit="" top=None values start by_month=true /> })}
         {if has_loads {
-            view! { <FuelTable loads=month.loads open with_plate=true /> }.into_any()
+            let loads = StoredValue::new(month.loads);
+            (move || {
+                let mut loads = loads.get_value();
+                loads.retain(|load| doubts.get().is_empty() || load.doubt.is_some());
+                if loads.is_empty() {
+                    return view! { <Nothing text=t!("Ninguna carga coincide.") /> }.into_any();
+                }
+                view! { <FuelTable loads open with_plate=true /> }.into_any()
+            })
+                .into_any()
+        } else if part.any() {
+            view! { <Nothing text=t!("Ninguna carga coincide.") /> }.into_any()
         } else {
             view! { <Nothing text=t!("No se cargó gasolina este mes.") /> }.into_any()
         }}

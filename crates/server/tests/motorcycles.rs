@@ -95,6 +95,13 @@ async fn someone_signs_loads_fuel_and_returns_it(pool: PgPool) {
     let month: FuelMonth = boss.get(&format!("/api/fuel?center_id={center}&on={today}")).await.read();
     assert_eq!((month.trend.len(), month.trend.iter().map(|t| t.1).sum::<i64>()), (12, 10_000));
 
+    let motorcycle = month.loads[0].motorcycle_id;
+    for (filter, loads, used) in
+        [(format!("&motorcycle={motorcycle}"), month.loads.len(), 10_000), (format!("&person={}", Uuid::nil()), 0, 0)]
+    {
+        let part: FuelMonth = boss.get(&format!("/api/fuel?center_id={center}&on={today}{filter}")).await.read();
+        assert_eq!((part.loads.len(), part.trend.iter().map(|t| t.1).sum::<i64>()), (loads, used), "{filter}");
+    }
     let void = format!("/api/fuel/{}/void", seen.fuel[0].id);
     boss.post(&void, json!({ "reason": "Otra moto" })).await.read::<()>();
     boss.post(&void, json!({ "reason": "Otra moto" })).await.fails(StatusCode::CONFLICT, "already_resolved");

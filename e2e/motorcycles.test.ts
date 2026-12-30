@@ -121,7 +121,7 @@ test("a motorcycle is signed for, fueled without signal and serviced", async () 
   await page.getByText("3,300 km", { exact: true }).waitFor();
   await page.getByText("Vencido").waitFor();
   await page.getByRole("link", { name: "Motos" }).last().click();
-  await page.getByText("Disponible").waitFor();
+  await page.getByRole("table").getByText("Disponible").waitFor();
   await shot(page, "m11-list");
 
   await page.getByRole("link", { name: "Gasolina" }).click();

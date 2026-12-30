@@ -6,14 +6,15 @@ mod help;
 mod marks;
 mod upload;
 
-use aedes_domain::lab::{Bag, PendingBag};
+use aedes_domain::lab::{Bag, BagsLeft, PendingBag};
 use leptos::prelude::*;
 
 use crate::parts::Nothing;
 use crate::words::t;
 use crate::{
     api, dates,
-    measures::count,
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter, Search},
+    measures::number,
     parts::{CenterChoice, Remote, Sending, remote, work},
     scan::Scan,
 };
@@ -47,8 +48,25 @@ fn Bags(open: RwSignal<Option<Bag>>, notice: RwSignal<String>) -> impl IntoView 
         receive(typed);
         code.set(String::new());
     });
-    let bags: Remote<Vec<PendingBag>> =
-        remote(work.state, move || work.center().map(|id| format!("/api/lab/bags?center_id={id}")));
+    let left: Remote<BagsLeft> =
+        remote(work.state, move || work.center().map(|id| format!("/api/lab/bags/count?center_id={id}")));
+    let on_the_way = Filter::new("on_the_way");
+    let [text, from, to, eggs, quadrant, person] =
+        ["text", "from", "to", "eggs", "quadrant", "person"].map(Filter::new);
+    let filters = Filters::new([text, from, to, eggs, quadrant, person]);
+    let of = InCenter::new(&[quadrant, person]);
+    let is_coming = move || !on_the_way.get().is_empty();
+    let bags: Pages<PendingBag> = Pages::new(work, move || {
+        let state = if is_coming() { "&on_the_way=true" } else { "" };
+        work.center().map(|id| format!("/api/lab/bags?center_id={id}{state}{}", filters.query()))
+    });
+    let tab = move |coming: bool, name: &'static str, read: fn(BagsLeft) -> i64| {
+        view! {
+            <button class="chip" aria-pressed=move || (is_coming() == coming).to_string() on:click=move |_| on_the_way.set(if coming { "true" } else { "" })>
+                {name} {move || left.value().map(|left| format!(": {}", number(read(left).unsigned_abs() as usize)))}
+            </button>
+        }
+    };
     view! {
         <header class="title"><h1>{t!("Laboratorio")}</h1><div class="actions"><CenterChoice /></div></header>
         <Scan
@@ -61,51 +79,53 @@ fn Bags(open: RwSignal<Option<Bag>>, notice: RwSignal<String>) -> impl IntoView 
             focus=true
         />
         <p role="status">{notice}</p>
+        <div class="chips" role="group" aria-label=t!("Mostrar")>
+            {tab(false, t!("Por contar"), |left| left.to_count)}
+            {tab(true, t!("Por llegar al laboratorio"), |left| left.on_the_way)}
+        </div>
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar bolsa") placeholder=t!("Bolsa, punto o persona") />
+            <Period from to />
+            <Few label=t!("En campo vieron") filter=eggs any=t!("Cualquiera") options=[("true", t!("Con huevos")), ("false", t!("Sin huevos"))] />
+            <QuadrantFilter of filter=quadrant />
+            <PersonFilter of filter=person label=t!("Quién la recolectó") />
+        </FilterBar>
         {bags.show(move |bags| {
-            let (received, on_the_way): (Vec<_>, Vec<_>) = bags.into_iter().partition(|b| b.is_received);
-            view! {
-                <List title=t!("Por contar") empty=t!("No hay bolsas por contar.") bags=received open=Some(Callback::new(receive)) />
-                {(!on_the_way.is_empty())
-                    .then(|| view! { <List title=t!("Por llegar al laboratorio") empty="" bags=on_the_way open=None /> })}
+            if bags.is_empty() {
+                let text = match (filters.any(), is_coming()) {
+                    (true, _) => t!("Ninguna bolsa coincide."),
+                    (false, true) => t!("No hay bolsas en camino."),
+                    (false, false) => t!("No hay bolsas por contar."),
+                };
+                return view! { <Nothing text /> }.into_any();
             }
+            // Bags still on their way cannot be opened here: only scanning them proves that they arrived.
+            let open = (!is_coming()).then(|| Callback::new(receive));
+            let rows = bags.into_iter().map(|bag| view! { <BagRow bag open /> }).collect_view();
+            view! { <ul class="rows">{rows}</ul> }.into_any()
         })}
     }
 }
 
-const SHOWN: usize = 50;
-
-/// Bags still on their way cannot be opened here: only scanning them proves that they arrived.
 #[component]
-fn List(
-    title: &'static str,
-    empty: &'static str,
-    bags: Vec<PendingBag>,
-    open: Option<Callback<String>>,
-) -> impl IntoView {
-    let total = bags.len();
-    let rows = bags
-        .into_iter()
-        .take(SHOWN)
-        .map(|bag| {
-            let code = bag.code.clone();
-            let about = view! {
-                <span class="two"><span class="code">{bag.code}</span><span class="soft">{bag.point_name}</span></span>
-                <span class="end soft">{t!("Recolectada {}", dates::moment(bag.collected_at))}</span>
-            };
-            match open {
-                Some(open) => {
-                    view! { <li><button class="row" on:click=move |_| open.run(code.clone())>{about}</button></li> }
-                        .into_any()
-                }
-                None => view! { <li class="row">{about}</li> }.into_any(),
-            }
-        })
-        .collect_view();
-    view! {
-        <section class="stack">
-            <h2>{title}{(total > 0).then(|| format!(": {}", count(total, t!("bolsa"), t!("bolsas"))))}</h2>
-            {if total == 0 { view! { <Nothing text=empty /> }.into_any() } else { view! { <ul class="rows">{rows}</ul> }.into_any() }}
-            {(total > SHOWN).then(|| view! { <p class="soft">{t!("Se muestran las primeras 50. Para abrir otra, escanéala.")}</p> })}
-        </section>
+fn BagRow(bag: PendingBag, open: Option<Callback<String>>) -> impl IntoView {
+    let code = bag.code.clone();
+    let about = view! {
+        <span class="two">
+            <span class="code">{bag.code}</span>
+            <span class="soft">{bag.point_name} ", " <span class="code">{bag.point_code}</span></span>
+        </span>
+        <span class="two end-text">
+            <span>{t!("Recolectada {}", dates::moment(bag.collected_at))}</span>
+            <span class="soft">
+                {bag.collected_by} ", " {if bag.has_eggs { t!("vio huevos") } else { t!("no vio huevos") }}
+            </span>
+        </span>
+    };
+    match open {
+        Some(open) => {
+            view! { <li><button class="row" on:click=move |_| open.run(code.clone())>{about}</button></li> }.into_any()
+        }
+        None => view! { <li class="row">{about}</li> }.into_any(),
     }
 }

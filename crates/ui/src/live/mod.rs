@@ -17,8 +17,9 @@ use wasm_bindgen::JsCast;
 use crate::words::t;
 use crate::{
     dates,
+    filters::{Few, Filter, FilterBar, Filters, Search},
     measures::{about, count},
-    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, initials, remote, work},
+    parts::{CenterChoice, Icon, Remote, Shape, Skeleton, initials, matches, remote, work},
     points,
 };
 
@@ -127,6 +128,15 @@ pub fn Live() -> impl IntoView {
     let known = Memo::new(move |before: Option<&Vec<WorkdaySummary>>| {
         days.value().or_else(|| before.filter(|_| days.problem().is_some()).cloned()).unwrap_or_default()
     });
+    let [text, state] = ["text", "state"].map(Filter::new);
+    let shown = Memo::new(move |_| {
+        let (search, state) = (text.get(), state.get());
+        let mut days = known.get();
+        days.retain(|day| {
+            matches(&search, &day.person_name, "") && (state.is_empty() || day.is_open == (state == "open"))
+        });
+        days
+    });
     let refresh = move || {
         // Nobody is looking at a hidden page, and past days change only while someone still works.
         let can_change = || untrack(is_today) || known.with_untracked(|days| days.iter().any(|day| day.is_open));
@@ -173,7 +183,7 @@ pub fn Live() -> impl IntoView {
     let scene = Memo::new(move |_| {
         let (Some(day), Some(way)) = (day.get(), way.get()) else {
             let people: Vec<Person> =
-                known.get().iter().filter_map(|day| person(day, clock.get(), day.last?.place)).collect();
+                shown.get().iter().filter_map(|day| person(day, clock.get(), day.last?.place)).collect();
             // While its route arrives, the chosen person stays on the map.
             let area: Vec<Place> = if people.is_empty() {
                 points.value().iter().flatten().filter(|p| p.is_active).map(|p| (p.latitude, p.longitude)).collect()
@@ -212,7 +222,7 @@ pub fn Live() -> impl IntoView {
                     if open.get().is_some() {
                         view! { <OnePerson open day way route trip clock /> }.into_any()
                     } else {
-                        view! { <Everyone days known open clock is_today=Signal::derive(is_today) /> }.into_any()
+                        view! { <Everyone days known shown text state open clock is_today=Signal::derive(is_today) /> }.into_any()
                     }
                 }}
             </div>
@@ -300,6 +310,9 @@ fn Everyone(
     open: RwSignal<Option<Uuid>>,
     clock: RwSignal<OffsetDateTime>,
     is_today: Signal<bool>,
+    shown: Memo<Vec<WorkdaySummary>>,
+    text: Filter,
+    state: Filter,
 ) -> impl IntoView {
     let working = move || known.with(|days| days.iter().filter(|day| day.is_open).count());
     let title = move || match (is_today.get(), working()) {
@@ -314,8 +327,17 @@ fn Everyone(
         <Show when=move || known.with(Vec::is_empty) && days.value().is_some()>
             <p class="soft">{t!("Nadie inició jornada este día.")}</p>
         </Show>
+        <Show when=move || known.with(|days| days.len() > 1)>
+            <FilterBar filters=Filters::new([text, state])>
+                <Search filter=text label=t!("Buscar persona") placeholder=t!("Nombre de la persona") />
+                <Few label=t!("Jornada") filter=state any=t!("Todas") options=[("open", t!("En campo")), ("ended", t!("Terminada"))] />
+            </FilterBar>
+        </Show>
+        <Show when=move || shown.with(Vec::is_empty) && known.with(|days| !days.is_empty())>
+            <p class="soft">{t!("Ninguna persona coincide.")}</p>
+        </Show>
         <ul class="people">
-            <For each=move || known.get() key=|day| day.id let:day>
+            <For each=move || shown.get() key=|day| day.id let:day>
                 <PersonRow id=day.id known open clock />
             </For>
         </ul>

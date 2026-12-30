@@ -61,7 +61,9 @@ test("a bag goes from the scanner to a corrected count", async () => {
   });
   await enterAsAdmin(page, "ana@example.test");
   await page.getByRole("link", { name: "Laboratorio" }).click();
-  await page.getByText("Por llegar al laboratorio: 2 bolsas").waitFor();
+  await page
+    .getByRole("button", { name: "Por llegar al laboratorio: 2" })
+    .waitFor();
   await shot(page, "m4-bags");
 
   // A barcode reader types and presses Enter, without touching anything else.

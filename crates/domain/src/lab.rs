@@ -11,11 +11,22 @@ pub const MAX_PHOTO_BYTES: usize = 25 * 1024 * 1024;
 /// A bag without a count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingBag {
+    pub visit_id: Uuid,
     pub code: String,
+    pub point_code: String,
     pub point_name: String,
+    pub collected_by: String,
     #[serde(with = "time::serde::rfc3339")]
     pub collected_at: OffsetDateTime,
-    pub is_received: bool,
+    /// What the person saw in the paddle.
+    pub has_eggs: bool,
+}
+
+/// How many bags wait for the lab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BagsLeft {
+    pub to_count: i64,
+    pub on_the_way: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
