@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    people::{Invitation, Person},
+    people::{Invitation, NewLink, Person},
     region::OrganizationChange,
 };
 
@@ -48,7 +48,7 @@ pub struct NewClient {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreatedClient {
     pub id: Uuid,
-    pub token: String,
+    pub link: NewLink,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,5 +67,5 @@ pub struct Team {
 /// Without a link when the account already existed, because it joined at once.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Joining {
-    pub token: Option<String>,
+    pub link: Option<NewLink>,
 }

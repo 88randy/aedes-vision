@@ -63,6 +63,14 @@ pub fn new_token() -> (String, Vec<u8>) {
     (token, hash)
 }
 
+/// A token that says where to look for it: `place.secret`.
+pub fn new_token_of(place: &str) -> (String, Vec<u8>) {
+    let (secret, _) = new_token();
+    let token = format!("{place}.{secret}");
+    let hash = token_hash(&token);
+    (token, hash)
+}
+
 pub fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }

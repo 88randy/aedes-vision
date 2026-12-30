@@ -19,7 +19,7 @@ use crate::{
     board::{Lost, free_plans},
     db,
     error::{ApiError, Result},
-    links,
+    links::{self, Made},
 };
 
 pub fn routes() -> Router<App> {
@@ -95,12 +95,12 @@ async fn check_centers(conn: &mut PgConnection, role: Role, centers: &[Uuid]) ->
 async fn invite(State(app): State<App>, member: Member, Json(new): Json<NewInvitation>) -> Result<Json<NewLink>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    let token = invite_to(&mut tx, member.organization, member.user, new).await?;
+    let made = invite_to(&mut tx, member.organization, member.user, new).await?;
     tx.commit().await?;
-    Ok(Json(NewLink { token }))
+    Ok(Json(app.hand_over(made).await))
 }
 
-pub async fn invite_to(conn: &mut PgConnection, organization: Uuid, by: Uuid, new: NewInvitation) -> Result<String> {
+pub async fn invite_to(conn: &mut PgConnection, organization: Uuid, by: Uuid, new: NewInvitation) -> Result<Made> {
     let email = text::email(&new.email).map_err(ApiError::Invalid)?;
     let display_name = text::name(&new.display_name).map_err(ApiError::Invalid)?;
     db::lock_people(conn, organization).await?;
@@ -235,12 +235,12 @@ pub async fn replace_centers(
 async fn recover(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<NewLink>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    let token = recover_in(&mut tx, member.organization, member.user, id).await?;
+    let made = recover_in(&mut tx, member.organization, member.user, id).await?;
     tx.commit().await?;
-    Ok(Json(NewLink { token }))
+    Ok(Json(app.hand_over(made).await))
 }
 
-pub async fn recover_in(conn: &mut PgConnection, organization: Uuid, by: Uuid, id: Uuid) -> Result<String> {
+pub async fn recover_in(conn: &mut PgConnection, organization: Uuid, by: Uuid, id: Uuid) -> Result<Made> {
     db::lock_people(conn, organization).await?;
     let (user, email, display_name, r): (Uuid, String, String, String) = sqlx::query_as(
         "select u.id, u.email, u.display_name, m.role::text

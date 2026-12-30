@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::region::Region;
+use crate::region::{Language, Region};
 
 /// Shortest password accepted, in characters.
 pub const MIN_PASSWORD: usize = 12;
@@ -66,6 +66,18 @@ impl SecondFactor {
 pub struct LoginRequest {
     pub email: String,
     pub password: String,
+}
+
+/// Whether the server can write to people. Without it, an admin gives the link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recovery {
+    pub by_email: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecoveryRequest {
+    pub email: String,
+    pub language: Language,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

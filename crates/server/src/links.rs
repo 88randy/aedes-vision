@@ -4,7 +4,7 @@
 
 use aedes_domain::{
     access::{MIN_PASSWORD, Me, Role, SecondFactor},
-    people::{LinkDetails, LinkKind, LinkRequest},
+    people::{LinkDetails, LinkKind, LinkRequest, NewLink},
 };
 use axum::{
     Json, Router,
@@ -17,9 +17,10 @@ use uuid::Uuid;
 
 use crate::{
     App,
-    auth::{self, MAX_PASSWORD_BYTES, Session, secrets},
+    auth::{self, MAX_PASSWORD_BYTES, Session, recovery, secrets},
     db,
     error::{ApiError, Result, taken},
+    mail::{self, About, Letter},
     people,
 };
 
@@ -39,16 +40,25 @@ pub struct Person {
 const DEVELOPER: &str = "dev";
 
 pub fn new_developer_token() -> (String, Vec<u8>) {
-    let (secret, _) = secrets::new_token();
-    let token = format!("{DEVELOPER}.{secret}");
-    let hash = secrets::token_hash(&token);
-    (token, hash)
+    secrets::new_token_of(DEVELOPER)
+}
+
+/// A link that is saved, and the letter that takes it to the person.
+pub struct Made {
+    pub token: String,
+    pub letter: Letter,
+}
+
+impl App {
+    /// After saving, so nobody receives a link that does not work.
+    pub(crate) async fn hand_over(&self, made: Made) -> NewLink {
+        NewLink { token: made.token, is_emailed: self.write_to(made.letter).await }
+    }
 }
 
 /// Recovers an account when the person has one, and invites otherwise.
-pub async fn create(conn: &mut PgConnection, organization: Uuid, by: Uuid, person: Person) -> Result<String> {
-    let (secret, _) = secrets::new_token();
-    let token = format!("{}.{secret}", organization.simple());
+pub async fn create(conn: &mut PgConnection, organization: Uuid, by: Uuid, person: Person) -> Result<Made> {
+    let (token, token_hash) = secrets::new_token_of(&organization.simple().to_string());
     let (kind, days) = if person.user.is_some() { ("recovery", 1) } else { ("invitation", 7) };
     sqlx::query(
         "insert into access_link (id, organization_id, kind, token_hash, email, display_name, role, center_ids,
@@ -58,17 +68,23 @@ pub async fn create(conn: &mut PgConnection, organization: Uuid, by: Uuid, perso
     .bind(Uuid::now_v7())
     .bind(organization)
     .bind(kind)
-    .bind(secrets::token_hash(&token))
-    .bind(person.email)
-    .bind(person.display_name)
+    .bind(token_hash)
+    .bind(&person.email)
+    .bind(&person.display_name)
     .bind(person.role.as_str())
     .bind(person.center_ids)
     .bind(person.user)
     .bind(by)
     .bind(days)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(token)
+    let (organization, language) = mail::heading(conn).await?;
+    let about = match person.user {
+        Some(_) => About::Recovery { token: token.clone() },
+        None => About::Invitation { organization, token: token.clone() },
+    };
+    let letter = Letter { email: person.email, name: person.display_name, language, about };
+    Ok(Made { token, letter })
 }
 
 struct Link {
@@ -197,6 +213,9 @@ async fn accept_developer(app: &App, session: Result<Session>, request: LinkRequ
 }
 
 async fn inspect(State(app): State<App>, Json(request): Json<LinkRequest>) -> Result<Json<LinkDetails>> {
+    if recovery::is_own(&request.token) {
+        return Ok(Json(recovery::inspect(&app, &request.token).await?));
+    }
     if is_for_developers(&request.token) {
         let mut tx = db::begin(&app.pool, Uuid::nil(), None).await?;
         let (email, display_name) = developer_invited(&mut tx, &request.token).await?;
@@ -221,6 +240,13 @@ async fn accept(
     session: Result<Session>,
     Json(request): Json<LinkRequest>,
 ) -> Result<Response> {
+    if recovery::is_own(&request.token) {
+        // Before the slow part, so a wrong link costs nothing.
+        recovery::inspect(&app, &request.token).await?;
+        let hash = hash(request.password.unwrap_or_default()).await?;
+        let (token, me) = recovery::accept(&app, &request.token, hash, request.language).await?;
+        return Ok((app.cookies.set(&token), Json(me)).into_response());
+    }
     if is_for_developers(&request.token) {
         return accept_developer(&app, session, request).await;
     }

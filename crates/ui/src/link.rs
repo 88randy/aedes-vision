@@ -6,7 +6,7 @@ use aedes_domain::{
 };
 use leptos::{prelude::*, task::spawn_local};
 
-use crate::words::t;
+use crate::words::{language, t};
 use crate::{
     State, api,
     entry::{Entry, SignIn},
@@ -24,7 +24,7 @@ pub fn token() -> Option<String> {
 fn title(details: &LinkDetails, is_out: bool) -> String {
     let place = &details.organization;
     match (details.kind, details.has_account) {
-        (LinkKind::Recovery, _) => t!("Elige una contraseña nueva").to_owned(),
+        (LinkKind::Recovery | LinkKind::Password, _) => t!("Elige una contraseña nueva").to_owned(),
         (LinkKind::Developer, false) => t!("Te damos la bienvenida al equipo de desarrollo").to_owned(),
         (LinkKind::Developer, true) if is_out => t!("Entra para unirte al equipo de desarrollo").to_owned(),
         (LinkKind::Developer, true) => t!("Únete al equipo de desarrollo").to_owned(),
@@ -38,7 +38,7 @@ fn title(details: &LinkDetails, is_out: bool) -> String {
 pub fn OpenLink(state: RwSignal<State>, link: RwSignal<Option<String>>, token: String) -> impl IntoView {
     let details = RwSignal::new(None::<Result<LinkDetails, &'static str>>);
     let sending = Sending::new(state);
-    let request = LinkRequest { token, password: None };
+    let request = LinkRequest { token, password: None, language: language() };
     let ask = request.clone();
     spawn_local(async move {
         let result = api::post("/api/links/inspect", &ask).await;

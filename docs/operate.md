@@ -108,6 +108,24 @@ With the app open or in the background, a phone asks for news every minute and s
 
 Each phone registers the next time that its app opens with signal, and needs the services of Google. If someone stops the app by force in the settings of Android, nothing arrives until they open it.
 
+## Email
+
+With a mail service, people recover their password by themselves, invitations arrive by email, and each person hears when their password changes. Without it everything works, and admins copy the links and send them.
+
+Any service with SMTP works. In `server.env`:
+
+| Variable    | Example                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| `MAIL_URL`  | `smtps://USER:PASSWORD@smtp.example.org` or `smtp://…:587?tls=required`       |
+| `MAIL_FROM` | `Aedes Vision <avisos@example.org>`, an address that the service lets you use |
+| `SITE_URL`  | `https://aedes.example.org`, where the links open                             |
+
+Special characters of the user and the password go encoded, like `%40` for `@`. The server does not start when a value is wrong, and does not send without encryption. Follow what the service says about SPF, DKIM and DMARC for your domain, or the letters end in spam.
+
+Some hosting companies block port 25, and sometimes 465 and 587. If nothing arrives, `docker compose logs server` says why.
+
+A link for a new password works once, for 30 minutes, and at most three leave in an hour for each person. It does not remove the second factor: who lost their phone still needs an admin.
+
 ## Backups
 
 - **Database.** Use the backups of the managed service and check how far back they go. For an extra copy, `pg_dump` needs a role with `bypassrls` and `pg_read_all_data`. Without it, `pg_dump` stops with an error. Do not add `--enable-row-security`: it would write an empty copy without complaining.
@@ -120,7 +138,7 @@ To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DA
 
 | Situation                                                                | What to do                                                                                                      |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Someone forgot their password                                            | An admin creates a new link in Organización, Personas                                                           |
+| Someone forgot their password                                            | They ask for a link when signing in, or an admin creates it in Organización, Personas                           |
 | That person is the only admin                                            | The development team, in its panel, opens the company and creates the link                                      |
 | That person belongs to several organizations, or to the development team | `docker compose run --rm -T owner reset-password ana@example.org < password.txt`                                |
 | A phone was lost                                                         | Organización, Teléfonos, Desconectar. Unsent visits are lost with it                                            |

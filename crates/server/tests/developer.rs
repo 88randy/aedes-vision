@@ -50,7 +50,7 @@ async fn a_developer_creates_an_organization_for_someone_else(pool: PgPool) {
     dev.get("/api/centers").await.fails(StatusCode::FORBIDDEN, "no_organization");
 
     let mut ana = Client::new(&pool).await;
-    let me: Me = ana.post("/api/links/accept", with_password(&created.token)).await.read();
+    let me: Me = ana.post("/api/links/accept", with_password(&created.link.token)).await.read();
     assert_eq!(me.second_factor, SecondFactor::Enroll);
     let me = protect(&mut ana).await;
     assert_eq!((me.organizations[0].role, &*me.organizations[0].region.country), (Role::Admin, "CO"));
@@ -200,7 +200,7 @@ async fn the_team_grows_and_shrinks(pool: PgPool) {
     let mut dev = developer(&pool, "dev@taller.test").await;
     let (mut boss, _) = admin(&pool, "Norte", "jefa@norte.test").await;
 
-    let token = dev.post(TEAM, contact("Luz@Taller.test")).await.read::<Joining>().token.unwrap();
+    let token = dev.post(TEAM, contact("Luz@Taller.test")).await.read::<Joining>().link.unwrap().token;
     let mut luz = Client::new(&pool).await;
     let details: LinkDetails = luz.post("/api/links/inspect", json!({ "token": token })).await.read();
     assert_eq!((details.kind, details.has_account, &*details.email), (LinkKind::Developer, false, "luz@taller.test"));
@@ -213,13 +213,13 @@ async fn the_team_grows_and_shrinks(pool: PgPool) {
     luz.post("/api/links/accept", with_password(&token)).await.fails(StatusCode::NOT_FOUND, "invalid_link");
 
     // Someone with an account joins at once, and keeps their organization.
-    assert!(dev.post(TEAM, contact("jefa@norte.test")).await.read::<Joining>().token.is_none());
+    assert!(dev.post(TEAM, contact("jefa@norte.test")).await.read::<Joining>().link.is_none());
     let me: Me = boss.get("/api/me").await.read();
     assert!(me.is_developer && me.organizations.len() == 1);
     dev.post(TEAM, contact("jefa@norte.test")).await.fails(StatusCode::CONFLICT, "already_developer");
 
-    let first = dev.post(TEAM, contact("leo@taller.test")).await.read::<Joining>().token.unwrap();
-    let from_luz = luz.post(TEAM, contact("mar@taller.test")).await.read::<Joining>().token.unwrap();
+    let first = dev.post(TEAM, contact("leo@taller.test")).await.read::<Joining>().link.unwrap().token;
+    let from_luz = luz.post(TEAM, contact("mar@taller.test")).await.read::<Joining>().link.unwrap().token;
     let team: Team = dev.get(TEAM).await.read();
     assert_eq!((team.people.len(), team.invitations.len()), (3, 2));
     let id = |email: &str| team.people.iter().chain(&team.invitations).find(|p| p.email == email).unwrap().id;
@@ -240,7 +240,7 @@ async fn the_team_grows_and_shrinks(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_invitation_to_the_team_is_for_one_account(pool: PgPool) {
     let mut dev = developer(&pool, "dev@taller.test").await;
-    let token = dev.post(TEAM, contact("luz@norte.test")).await.read::<Joining>().token.unwrap();
+    let token = dev.post(TEAM, contact("luz@norte.test")).await.read::<Joining>().link.unwrap().token;
     let (mut other, _) = admin(&pool, "Sur", "jefe@sur.test").await;
     let (mut luz, _) = admin(&pool, "Norte", "luz@norte.test").await;
     let accept = json!({ "token": token });
@@ -282,7 +282,7 @@ async fn it_works_when_the_owner_is_not_a_superuser(pool: PgPool) {
     let mut dev = developer(&pool, "dev@taller.test").await;
     let created: CreatedClient = dev.post(ORGANIZATIONS, new("Norte", "ana@norte.test")).await.read();
     let mut ana = Client::new(&pool).await;
-    ana.post("/api/links/accept", with_password(&created.token)).await.read::<Me>();
+    ana.post("/api/links/accept", with_password(&created.link.token)).await.read::<Me>();
     protect(&mut ana).await;
     let center = ana.post("/api/centers", json!({ "code": "N1", "name": "N" })).await.read::<Center>().id;
     let leo = field_person(&pool, &mut ana, "norte", center).await;
@@ -303,7 +303,7 @@ async fn it_works_when_the_owner_is_not_a_superuser(pool: PgPool) {
     assert_eq!(phone.post("/api/field/app", next).await.read::<AppUpdate>().id, version);
     assert_eq!(dev.get("/api/developer/apps").await.read::<Vec<AppVersion>>()[0].sent, 1);
 
-    let token = dev.post(TEAM, contact("luz@taller.test")).await.read::<Joining>().token.unwrap();
+    let token = dev.post(TEAM, contact("luz@taller.test")).await.read::<Joining>().link.unwrap().token;
     let mut luz = Client::new(&pool).await;
     luz.post("/api/links/accept", with_password(&token)).await.read::<Me>();
     assert!(protect(&mut luz).await.is_developer);

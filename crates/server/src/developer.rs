@@ -7,6 +7,7 @@ use aedes_domain::{
     access::{Role, SecondFactor},
     developer::{Client, ClientDetail, Contact, CreatedClient, Developer as Colleague, Joining, NewClient, Team},
     people::{Invitation, NewLink, Person},
+    region::Language,
     text,
 };
 use axum::{
@@ -23,7 +24,9 @@ use crate::{
     auth::Session,
     db,
     error::{ApiError, Result},
-    links, organizations, people,
+    links::{self, Made},
+    mail::{About, Letter},
+    organizations, people,
 };
 
 pub fn routes() -> Router<App> {
@@ -117,12 +120,12 @@ async fn create(
     }
     organizations::save(&mut tx, &new.organization).await?;
     db::audit(&mut tx, Some(id), developer.user, "organization_created").await?;
-    let token = invite_as_admin(&mut tx, id, &developer, new.admin).await?;
+    let made = invite_as_admin(&mut tx, id, &developer, new.admin).await?;
     tx.commit().await?;
-    Ok(Json(CreatedClient { id, token }))
+    Ok(Json(CreatedClient { id, link: app.hand_over(made).await }))
 }
 
-async fn invite_as_admin(tx: &mut db::Tx, organization: Uuid, by: &Developer, admin: Contact) -> Result<String> {
+async fn invite_as_admin(tx: &mut db::Tx, organization: Uuid, by: &Developer, admin: Contact) -> Result<Made> {
     let Contact { email, display_name } = admin;
     let new = aedes_domain::people::NewInvitation { email, display_name, role: Role::Admin, center_ids: Vec::new() };
     people::invite_to(tx, organization, by.user, new).await
@@ -204,9 +207,9 @@ async fn invite_admin(
     Json(admin): Json<Contact>,
 ) -> Result<Json<NewLink>> {
     let mut tx = developer.enter(&app, id).await?;
-    let token = invite_as_admin(&mut tx, id, &developer, admin).await?;
+    let made = invite_as_admin(&mut tx, id, &developer, admin).await?;
     tx.commit().await?;
-    Ok(Json(NewLink { token }))
+    Ok(Json(app.hand_over(made).await))
 }
 
 async fn cancel_admin(
@@ -235,9 +238,9 @@ async fn recover_admin(
     if !is_admin {
         return Err(ApiError::NotFound);
     }
-    let token = people::recover_in(&mut tx, id, developer.user, person).await?;
+    let made = people::recover_in(&mut tx, id, developer.user, person).await?;
     tx.commit().await?;
-    Ok(Json(NewLink { token }))
+    Ok(Json(app.hand_over(made).await))
 }
 
 async fn team(State(app): State<App>, developer: Developer) -> Result<Json<Team>> {
@@ -260,7 +263,7 @@ async fn invite(State(app): State<App>, developer: Developer, Json(new): Json<Co
         .bind(Uuid::now_v7())
         .bind(token_hash)
         .bind(&email)
-        .bind(display_name)
+        .bind(&display_name)
         .fetch_one(&mut *tx)
         .await?;
     let token = match result.as_str() {
@@ -271,7 +274,15 @@ async fn invite(State(app): State<App>, developer: Developer, Json(new): Json<Co
     };
     db::audit(&mut tx, None, developer.user, "developer_added").await?;
     tx.commit().await?;
-    Ok(Json(Joining { token }))
+    let link = match token {
+        Some(token) => {
+            let about = About::Team { token: token.clone() };
+            let letter = Letter { email, name: display_name, language: Language::default(), about };
+            Some(app.hand_over(Made { token, letter }).await)
+        }
+        None => None,
+    };
+    Ok(Json(Joining { link }))
 }
 
 async fn remove(State(app): State<App>, developer: Developer, Path(person): Path<Uuid>) -> Result<Json<()>> {
