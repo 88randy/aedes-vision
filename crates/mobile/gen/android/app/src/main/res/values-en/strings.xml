@@ -1,4 +1,8 @@
 <resources>
     <string name="route_title">Workday open</string>
     <string name="route_text">Your route is recorded until you end the workday.</string>
+    <string name="news_channel">Messages and papers to sign</string>
+    <string name="news_message">You have a new message</string>
+    <string name="news_paper">You have a paper to sign</string>
+    <string name="news_text">Tap to see it.</string>
 </resources>

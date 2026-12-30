@@ -94,11 +94,25 @@ The first answer can take a minute. If it fails, the server tries again every 10
 
 The address `api.open-meteo.com` also works in `WEATHER_URL`, but it is only for non-commercial use, with a daily limit for each IP address. An empty `WEATHER_URL` turns the weather off.
 
+## Notices on the phone
+
+With the app open or in the background, a phone asks for news every minute and shows a notice by itself. Android stops a closed app, so only Firebase, a free service of Google, can reach it. It is told that something is new and for which phone, never what it says or whose it is.
+
+1. In <https://console.firebase.google.com> create a project. It does not need Analytics.
+2. Add an Android app with the package `mx.aedesvision.field` and download `google-services.json`. Skip the other steps, because the app already has them.
+3. In Project settings, Service accounts, generate a new private key. Rename that file to `key.json`.
+4. Put both files in the folder `firebase`, next to `compose.yml`: on the machine, `~/aedes-vision/firebase`. There, `chmod 700 ~/aedes-vision && chmod 644 ~/aedes-vision/firebase/*`, because the server reads them with another user.
+5. Restart with `docker compose restart server`. The log says `phones hear at once through Firebase`, or what is wrong with the files.
+
+`key.json` is a secret: whoever has it can send notices to every phone. It does not go in the repository or in a chat. If it leaks, delete it in the Google Cloud console and generate another. Without the files everything works, except for closed apps.
+
+Each phone registers the next time that its app opens with signal, and needs the services of Google. If someone stops the app by force in the settings of Android, nothing arrives until they open it.
+
 ## Backups
 
 - **Database.** Use the backups of the managed service and check how far back they go. For an extra copy, `pg_dump` needs a role with `bypassrls` and `pg_read_all_data`. Without it, `pg_dump` stops with an error. Do not add `--enable-row-security`: it would write an empty copy without complaining.
 - **Photos** and versions of the phone app. Bucket versioning.
-- **`SECRET_KEY`** and the key of the phone app, outside the machine.
+- **`SECRET_KEY`**, the key of the phone app and the files of Firebase, outside the machine.
 
 To restore, load the copy in a new database, change `DATABASE_URL` and `OWNER_DATABASE_URL`, and run `./deploy.sh` with the same version. In another PostgreSQL server, create the two roles first. When the owner has another name, use `pg_restore --no-owner --role NEW_OWNER`. Always add `--exit-on-error`. Rehearse it twice a year.
 

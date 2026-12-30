@@ -152,6 +152,7 @@ async fn announce(State(app): State<App>, developer: Developer, Json(new): Json<
         return Err(ApiError::Forbidden);
     }
     tx.commit().await?;
+    app.tell_everyone(new.client_id);
     Ok(Json(()))
 }
 

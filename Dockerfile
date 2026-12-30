@@ -27,7 +27,7 @@ COPY --from=server /aedes-server /aedes-server
 COPY --from=web /src/dist /web
 COPY --from=web --chown=nonroot:nonroot /files /files
 COPY --from=pmtiles /go-pmtiles /go-pmtiles
-ENV WEB_DIR=/web FILES_DIR=/files MAP_TOOL=/go-pmtiles LISTEN=0.0.0.0:8080 BEHIND_PROXY=true
+ENV WEB_DIR=/web FILES_DIR=/files FIREBASE_DIR=/firebase MAP_TOOL=/go-pmtiles LISTEN=0.0.0.0:8080 BEHIND_PROXY=true
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=6s --start-period=20s --start-interval=1s CMD ["/aedes-server", "health"]
 ENTRYPOINT ["/aedes-server"]

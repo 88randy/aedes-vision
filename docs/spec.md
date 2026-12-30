@@ -203,6 +203,8 @@ One database. Every business table has `organization_id` and a forced row-level 
 
 The phone saves locally first and the interface never waits for the network. An outbox sends batches; the server applies each record once by UUID and answers per record. A rejected record stays visible with its reason and can be corrected. Records belong to the person, not to the phone, so a replacement phone finishes sending them. An admin connects a phone with a QR code that works once, for 15 minutes. Photos upload separately and can resume.
 
+When a message or a paper to sign arrives and nobody is looking at the app, the phone shows a notice. It only says that something is waiting, because anyone can see a locked screen. With Firebase, which is optional, the server wakes the phone at once, also with the app closed; without it, the phone finds out the next time it asks. The permission for notices is asked when the workday starts.
+
 ## Location
 
 The organization chooses a mode per device: `visits` stores location only when a visit is saved; `full` also records the route during an open workday. Recording never happens outside a workday, and the phone shows when it is on. Full mode uses an Android foreground service, pauses after four hours without a record, and the server deletes anything recorded after the end of the workday. A supervisor sees the route only when every record of the workday is in their centers. Route data has a retention period set by the organization.

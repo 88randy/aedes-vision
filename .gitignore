@@ -13,3 +13,5 @@ node_modules
 /deploy/files
 /deploy/.env
 /files/
+/firebase/
+/deploy/firebase/

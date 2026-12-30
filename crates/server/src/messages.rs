@@ -120,6 +120,7 @@ async fn send(State(app): State<App>, member: Member, Json(new): Json<NewMessage
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "message_sent").await?;
     tx.commit().await?;
+    app.tell_people(member.organization, people.into_iter().map(|p| p.id).collect());
     Ok(Json(new.id))
 }
 

@@ -3,4 +3,8 @@
     <string name="main_activity_title">"Aedes Vision"</string>
     <string name="route_title">Jornada abierta</string>
     <string name="route_text">Se registra tu recorrido hasta que termines la jornada.</string>
+    <string name="news_channel">Mensajes y papeles por firmar</string>
+    <string name="news_message">Tienes un mensaje nuevo</string>
+    <string name="news_paper">Tienes un papel por firmar</string>
+    <string name="news_text">Toca para verlo.</string>
 </resources>

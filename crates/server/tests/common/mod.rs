@@ -70,6 +70,11 @@ impl Client {
     }
 
     pub async fn connect(pool: &PgPool, behind_proxy: bool) -> Self {
+        let app = router(Self::server(pool, behind_proxy).await, None, None);
+        Self { app, cookie: None, forwarded: None, bearer: None, ip: [10, 0, 0, 1].into() }
+    }
+
+    pub async fn server(pool: &PgPool, behind_proxy: bool) -> App {
         let pool = PgPoolOptions::new()
             .max_connections(5)
             .after_connect(|conn, _| {
@@ -78,8 +83,7 @@ impl Client {
             .connect_with((*pool.connect_options()).clone())
             .await
             .unwrap();
-        let app = router(App::new(pool, [7; 32], true, behind_proxy, PHOTOS.clone()), None, None);
-        Self { app, cookie: None, forwarded: None, bearer: None, ip: [10, 0, 0, 1].into() }
+        App::new(pool, [7; 32], true, behind_proxy, PHOTOS.clone())
     }
 
     pub async fn send(&mut self, request: axum::http::request::Builder, body: Body) -> Reply {

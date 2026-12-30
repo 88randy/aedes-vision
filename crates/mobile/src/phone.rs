@@ -8,7 +8,10 @@ use std::{
     },
 };
 
-use aedes_domain::field::Location;
+use aedes_domain::{
+    field::Location,
+    push::{News, PushApp},
+};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -71,6 +74,28 @@ struct Installed {
 }
 
 #[derive(Serialize)]
+struct Notice {
+    about: News,
+}
+
+#[derive(Serialize)]
+struct Listen<'a> {
+    #[serde(flatten)]
+    app: &'a PushApp,
+    heard: Channel,
+}
+
+/// What Firebase says.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Heard {
+    /// Where it finds this phone.
+    Registered { id: String },
+    /// Something is new, and whether the person already has a notice of it.
+    News { told: bool },
+}
+
+#[derive(Serialize)]
 struct Place {
     latitude: f64,
     longitude: f64,
@@ -116,6 +141,27 @@ impl Phone {
             Ok(answer) => answer.problem,
             Err(_) => Some("failed".to_owned()),
         }
+    }
+
+    /// Asks for the permission to show notices, if it is missing.
+    pub fn allow_notices(&self) {
+        let _ = self.android.run_mobile_plugin::<()>("allowNotices", ());
+    }
+
+    /// Shows a notice, unless the person is looking at the app.
+    pub fn tell(&self, about: News) {
+        let _ = self.android.run_mobile_plugin::<()>("tell", Notice { about });
+    }
+
+    pub fn listen(&self, app: &PushApp, heard: impl Fn(Heard) + Send + Sync + 'static) {
+        let heard = Channel::new(move |body| {
+            let InvokeResponseBody::Json(text) = body else { return Ok(()) };
+            if let Ok(what) = serde_json::from_str(&text) {
+                heard(what);
+            }
+            Ok(())
+        });
+        let _ = self.android.run_mobile_plugin::<()>("listen", Listen { app, heard });
     }
 
     pub fn is_recording(&self) -> bool {

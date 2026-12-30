@@ -5,6 +5,7 @@ mod remote;
 mod store;
 
 use std::{
+    collections::HashSet,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -26,6 +27,7 @@ use aedes_domain::{
         Done, OwnFuel, Phone, ReleaseDone, ReleaseStop, Route, SaveFuel, SaveIncident, SaveRelease, SaveVisit,
         SignPaper, Stop, Today, Usual,
     },
+    push::{News, PushApp, PushId},
     releases::ReleaseOutcome,
     signatures::{FieldPaper, SignatureRecord},
     text,
@@ -61,6 +63,8 @@ pub struct Field<R> {
     recording: AtomicBool,
     /// The last plan was written for a newer app.
     outdated: AtomicBool,
+    /// What waited for the person the last time someone asked for the news.
+    waiting: Mutex<HashSet<String>>,
 }
 
 impl From<StoreError> for Problem {
@@ -135,6 +139,7 @@ impl<R: Remote> Field<R> {
             news: Default::default(),
             recording: AtomicBool::new(false),
             outdated: AtomicBool::new(false),
+            waiting: Mutex::default(),
         })
     }
 
@@ -143,10 +148,15 @@ impl<R: Remote> Field<R> {
         let args = serde_json::from_str(args).map_err(|_| "invalid_record")?;
         let answer = self.call(name, args)?;
         if !matches!(name, "phone" | "find_point" | "has_map" | "download_map" | "download_app") {
-            *self.news.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
-            self.news.1.notify_all();
+            self.wake();
         }
         Ok(answer.to_string())
+    }
+
+    /// Ends the rest between two sendings.
+    pub fn wake(&self) {
+        *self.news.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.news.1.notify_all();
     }
 
     /// Rests between two sendings, until there is something new or the time passes.
@@ -457,6 +467,30 @@ impl<R: Remote> Field<R> {
             store.save_seen(owner, &today.to_string(), &seen).map_err(Problem::from)?;
         }
         Ok(())
+    }
+
+    /// What arrived for the person since the last time this was asked. A paper needs them more than a message.
+    pub fn news(&self) -> Result<Option<News>> {
+        let (papers, messages) = {
+            let store = self.store();
+            let session = store.session().map_err(Problem::from)?;
+            let snapshot = store.snapshot().map_err(Problem::from)?;
+            let Some((session, snapshot)) = session.zip(snapshot) else { return Ok(None) };
+            (papers(&store, session.owner, &snapshot)?, messages(&store, session.owner, &snapshot)?)
+        };
+        let papers: Vec<String> = papers.iter().map(|p| format!("{} {}", p.paper().as_str(), p.folio)).collect();
+        let messages = messages.iter().filter(|m| !m.is_seen).map(|m| m.id.to_string()).collect::<Vec<_>>();
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_new = |all: &[String]| all.iter().any(|one| !waiting.contains(one));
+        let news = if is_new(&papers) { Some(News::Paper) } else { is_new(&messages).then_some(News::Message) };
+        *waiting = papers.into_iter().chain(messages).collect();
+        Ok(news)
+    }
+
+    /// Tells the server where Firebase finds this phone, and hears which project it uses.
+    pub fn register_push(&self, id: Option<String>) -> Result<Option<PushApp>> {
+        let Some(session) = self.store().session().map_err(Problem::from)? else { return Ok(None) };
+        self.remote.push(&session, &PushId { id }).map_err(code)
     }
 
     /// Whether the route has to be recorded now.

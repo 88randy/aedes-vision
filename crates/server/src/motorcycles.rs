@@ -9,6 +9,7 @@ use aedes_domain::{
         average, check_odometer, find_trips,
     },
     results::Reason,
+    signatures::Paper,
     text,
 };
 use axum::{
@@ -477,6 +478,7 @@ async fn lend(
     .await?;
     db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_lent").await?;
     tx.commit().await?;
+    app.tell_signer(member.organization, Paper::Loan, folio);
     Ok(Json(folio))
 }
 
@@ -506,6 +508,7 @@ async fn give_back(
     }
     db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_returned").await?;
     tx.commit().await?;
+    app.tell_signer(member.organization, Paper::Return, folio);
     Ok(Json(()))
 }
 

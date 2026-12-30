@@ -7,8 +7,8 @@ services:
     image: ${IMAGE:-ghcr.io/88randy/aedes-vision}:${VERSION:?}
     restart: unless-stopped
     env_file: [{ path: server.env, format: raw }]
-    # The streets around each center, which it downloads by itself.
-    volumes: ["map:/files"]
+    # The streets around each center, which it downloads by itself, and the two files of Firebase, if there are.
+    volumes: ["map:/files", "./firebase:/firebase:ro"]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

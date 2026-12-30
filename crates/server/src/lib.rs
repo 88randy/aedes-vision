@@ -29,6 +29,7 @@ mod organizations;
 mod people;
 pub mod photos;
 mod points;
+pub mod push;
 mod records;
 mod releases;
 mod report;
@@ -59,6 +60,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
 use photos::Photos;
+use push::Push;
 use streets::Streets;
 use weather::Service;
 use web::Web;
@@ -72,6 +74,7 @@ pub struct App {
     photos: Photos,
     weather: Option<Service>,
     streets: Option<Arc<Streets>>,
+    push: Option<Arc<Push>>,
 }
 
 impl App {
@@ -84,6 +87,7 @@ impl App {
             photos,
             weather: None,
             streets: None,
+            push: None,
         }
     }
 
@@ -93,6 +97,14 @@ impl App {
 
     pub fn with_streets(self, streets: Option<Streets>) -> Self {
         Self { streets: streets.map(Arc::new), ..self }
+    }
+
+    pub fn with_push(self, push: Option<Push>) -> Self {
+        Self { push: push.map(Arc::new), ..self }
+    }
+
+    pub fn tells_phones(&self) -> bool {
+        self.push.is_some()
     }
 
     /// After saving a place, because it can be where there are no streets yet.
@@ -126,6 +138,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(incidents::routes())
         .merge(messages::routes())
         .merge(notices::routes())
+        .merge(push::routes())
         .merge(motorcycles::routes())
         .merge(signatures::routes())
         .merge(wolbachia::routes())
