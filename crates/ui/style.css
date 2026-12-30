@@ -3812,6 +3812,15 @@ main.page .opens .open {
   align-items: center;
 }
 
+.answers .extra {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  gap: 12px;
+  align-items: end;
+  padding-bottom: 12px;
+}
+
 .level {
   display: grid;
   grid-template-columns: minmax(80px, 200px) 4.5rem;
@@ -3850,7 +3859,6 @@ dl.figures .figure {
     grid-column: 1 / -1;
   }
 
-  .answers li[aria-hidden] :first-child,
   .answers li[aria-hidden] :last-child {
     display: none;
   }

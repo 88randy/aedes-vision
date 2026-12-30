@@ -11,6 +11,7 @@ const NAMES = [
   "English",
   "Open-Meteo.com",
   "Wolbachia",
+  "Dengue",
   "Zoom",
   "Enter",
   "Tab",

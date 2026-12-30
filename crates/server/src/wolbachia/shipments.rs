@@ -1,11 +1,13 @@
 //! What was sent to a laboratory: where it is, and what was answered.
 
+use std::collections::HashMap;
+
 use aedes_domain::{
     filters::Page,
     region::Language,
     results::Reason,
     text,
-    wolbachia::{Answer, Arrival, By, Sample, Sent, Shipment, ShipmentDetail, ShipmentState},
+    wolbachia::{Answer, Arrival, By, Sent, Shipment, ShipmentDetail, ShipmentState},
 };
 use axum::{
     Json,
@@ -17,7 +19,7 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{READERS, SampleRow, TESTERS, check_day, papers};
+use super::{FoundRow, READERS, SampleRow, TESTERS, check_day, papers};
 use crate::{
     App,
     auth::Member,
@@ -36,6 +38,7 @@ struct ShipmentRow {
     received_on: Option<Date>,
     samples: i64,
     answered: i64,
+    asks_dengue: bool,
     is_void: bool,
 }
 
@@ -50,6 +53,7 @@ impl From<ShipmentRow> for Shipment {
             received_on: row.received_on,
             samples: row.samples,
             answered: row.answered,
+            asks_dengue: row.asks_dengue,
             is_void: row.is_void,
         }
     }
@@ -85,7 +89,7 @@ pub async fn list(
     // The same rules as `Shipment::state`.
     let rows: Vec<ShipmentRow> = sqlx::query_as(
         "select e.id, e.code, e.laboratory, e.tracking, e.sent_on, e.received_on, n.samples,
-                n.samples - n.away as answered, e.voided_at is not null as is_void
+                n.samples - n.away as answered, e.asks_dengue, e.voided_at is not null as is_void
          from pcr_shipment e
          cross join lateral (
              select count(*) as samples,
@@ -124,6 +128,7 @@ struct DetailRow {
     tracking: Option<String>,
     sent_on: Date,
     received_on: Option<Date>,
+    asks_dengue: bool,
     center_id: Uuid,
     center_name: String,
     created_at: OffsetDateTime,
@@ -136,26 +141,11 @@ struct DetailRow {
 }
 
 #[derive(sqlx::FromRow)]
-struct SentRow {
+struct AnswerRow {
+    sample_id: Uuid,
     #[sqlx(flatten)]
-    sample: SampleRow,
-    answer_positive: Option<i32>,
-    answer_negative: Option<i32>,
-    answer_invalid: Option<i32>,
-    tested_on: Option<Date>,
-}
-
-impl From<SentRow> for Sent {
-    fn from(row: SentRow) -> Self {
-        let parts = (row.answer_positive, row.answer_negative, row.answer_invalid, row.tested_on);
-        let answer = match parts {
-            (Some(positive), Some(negative), Some(invalid), Some(tested_on)) => {
-                Some(Answer { positive, negative, invalid, tested_on })
-            }
-            _ => None,
-        };
-        Self { sample: Sample::from(row.sample), answer }
-    }
+    found: FoundRow,
+    tested_on: Date,
 }
 
 pub async fn detail(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> Result<Json<ShipmentDetail>> {
@@ -166,7 +156,7 @@ pub async fn detail(State(app): State<App>, member: Member, Path(id): Path<Uuid>
 
 async fn read(conn: &mut PgConnection, member: &Member, id: Uuid) -> Result<ShipmentDetail> {
     let found: Option<DetailRow> = sqlx::query_as(
-        "select e.code, e.laboratory, e.tracking, e.sent_on, e.received_on, e.center_id, c.name as center_name,
+        "select e.code, e.laboratory, e.tracking, e.sent_on, e.received_on, e.asks_dengue, e.center_id, c.name as center_name,
                 e.created_at, made.name as created_by, e.received_at, got.name as received_by,
                 e.voided_at, undo.name as voided_by, e.void_reason
          from pcr_shipment e
@@ -181,23 +171,33 @@ async fn read(conn: &mut PgConnection, member: &Member, id: Uuid) -> Result<Ship
     .await?;
     let row = found.ok_or(ApiError::NotFound)?;
     member.require_center(&mut *conn, row.center_id).await?;
-    let samples: Vec<SentRow> = sqlx::query_as(
+    let samples: Vec<SampleRow> = sqlx::query_as(
         "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, r.positive, r.negative, r.attempts, w.shipment_id, w.code as shipment,
-                t.positive as answer_positive, t.negative as answer_negative, t.invalid as answer_invalid, t.tested_on
+                s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
          from pcr_shipment_sample es
          join pcr_sample s on s.id = es.sample_id
          join pcr_result r on r.sample_id = s.id
          join area a on a.id = s.quadrant_id
          left join visit v on v.id = s.visit_id
          left join pcr_away w on w.sample_id = s.id
-         left join pcr_test t on t.sample_id = s.id and t.shipment_id = es.shipment_id and t.voided_at is null
          where es.shipment_id = $1 order by s.code",
     )
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
-    let samples: Vec<Sent> = samples.into_iter().map(Sent::from).collect();
+    let answers: Vec<AnswerRow> = sqlx::query_as(
+        "select sample_id, positive, negative, invalid, ct, dengue::text, dengue_ct, tested_on
+         from pcr_test where shipment_id = $1 and voided_at is null",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut answers: HashMap<Uuid, Answer> = answers
+        .into_iter()
+        .map(|row| (row.sample_id, Answer { found: row.found.into(), tested_on: row.tested_on }))
+        .collect();
+    let samples: Vec<Sent> =
+        samples.into_iter().map(|row| Sent { answer: answers.remove(&row.id), sample: row.into() }).collect();
     let by = |at: Option<OffsetDateTime>, name: Option<String>| at.zip(name).map(|(at, name)| By { name, at });
     let shipment = Shipment {
         id,
@@ -208,6 +208,7 @@ async fn read(conn: &mut PgConnection, member: &Member, id: Uuid) -> Result<Ship
         received_on: row.received_on,
         samples: i64::try_from(samples.len()).unwrap_or(i64::MAX),
         answered: i64::try_from(samples.iter().filter(|s| s.answer.is_some()).count()).unwrap_or(i64::MAX),
+        asks_dengue: row.asks_dengue,
         is_void: row.voided_at.is_some(),
     };
     Ok(ShipmentDetail {
@@ -324,14 +325,19 @@ pub async fn template(
         say("Con Wolbachia", "With Wolbachia"),
         say("Sin Wolbachia", "Without Wolbachia"),
         say("Inválidos", "Invalid"),
+        say("Ct Wolbachia", "Wolbachia Ct"),
+        "Dengue",
+        say("Ct dengue", "Dengue Ct"),
     ];
     let rows: Vec<Vec<String>> = found
         .samples
         .into_iter()
         .filter(|sent| sent.answer.is_none())
         .map(|sent| {
-            let (pending, empty) = (sent.mosquitoes().to_string(), String::new);
-            vec![sent.sample.code, plain(sent.sample.quadrant_code), pending, empty(), empty(), empty()]
+            let mosquitoes = sent.mosquitoes().to_string();
+            let mut row = vec![sent.sample.code, plain(sent.sample.quadrant_code), mosquitoes];
+            row.resize(titles.len(), String::new());
+            row
         })
         .collect();
     sheet(&format!("{}-{}", say("resultados", "results"), found.shipment.code), &titles, rows.into_iter())

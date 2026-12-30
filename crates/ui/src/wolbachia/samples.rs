@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use uuid::Uuid;
 
-use super::{can_write, result, results::Results, stage_name, state_text};
+use super::{can_write, dengue_text, result, results::Results, stage_name, state_text};
 use crate::filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, QuadrantFilter, Search};
 use crate::map::{QuadrantMap, center_map};
 use crate::picker::{Choice, Picker};
@@ -33,9 +33,9 @@ enum Open {
 pub fn SamplesPage() -> impl IntoView {
     let work = work();
     let writes = can_write(work);
-    let [text, state, stage, quadrant, from, to] =
-        ["text", "state", "stage", "quadrant", "from", "to"].map(Filter::new);
-    let filters = Filters::new([text, state, stage, quadrant, from, to]);
+    let [text, state, stage, dengue, quadrant, from, to] =
+        ["text", "state", "stage", "dengue", "quadrant", "from", "to"].map(Filter::new);
+    let filters = Filters::new([text, state, stage, dengue, quadrant, from, to]);
     let of = InCenter::new(&[quadrant]);
     let samples: Pages<Sample> =
         Pages::new(work, move || work.center().map(|id| format!("/api/pcr/samples?center_id={id}{}", filters.query())));
@@ -79,6 +79,12 @@ pub fn SamplesPage() -> impl IntoView {
                 ]
             />
             <Few label=t!("Etapa") filter=stage any=t!("Todas") options=[("adult", t!("Adultos")), ("larva", t!("Larvas"))] />
+            <Few
+                label="Dengue"
+                filter=dengue
+                any=t!("Todas")
+                options=[("positive", t!("Positivo")), ("negative", t!("Negativo")), ("unknown", t!("Sin resultado"))]
+            />
             <QuadrantFilter of filter=quadrant always=true />
             <Period from to />
         </FilterBar>
@@ -128,10 +134,13 @@ pub fn SamplesPage() -> impl IntoView {
 #[component]
 fn Table(samples: Vec<Sample>, selected: Selected, writes: bool) -> impl IntoView {
     let open: Vec<Sample> = samples.iter().filter(|s| s.state() != SampleState::Done).cloned().collect();
-    let can_choose = writes && !open.is_empty();
+    let can_choose = writes && samples.iter().any(Sample::can_test);
     let open = StoredValue::new(open);
-    let is_all =
-        move || open.with_value(|open| selected.with(|chosen| open.iter().all(|s| chosen.contains_key(&s.id))));
+    let is_all = move || {
+        open.with_value(|open| {
+            !open.is_empty() && selected.with(|chosen| open.iter().all(|s| chosen.contains_key(&s.id)))
+        })
+    };
     let toggle_all = move |event| {
         let is_on = event_target_checked(&event);
         selected.update(|chosen| {
@@ -164,6 +173,7 @@ fn Table(samples: Vec<Sample>, selected: Selected, writes: bool) -> impl IntoVie
                         <th scope="col">{t!("Estado")}</th>
                         <th scope="col" class="figures">{t!("Mosquitos")}</th>
                         <th scope="col" class="figures">{t!("Con Wolbachia")}</th>
+                        <th scope="col">"Dengue"</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -175,7 +185,8 @@ fn Table(samples: Vec<Sample>, selected: Selected, writes: bool) -> impl IntoVie
 #[component]
 fn Row(sample: Sample, selected: Selected, can_choose: bool) -> impl IntoView {
     let id = sample.id;
-    let is_done = sample.state() == SampleState::Done;
+    let can_test = sample.can_test();
+    let (alarm, dengue) = dengue_text(sample.dengue);
     let (tone, text) = state_text(&sample);
     let from = match &sample.bag_code {
         Some(bag) => t!("{}, bolsa {bag}", stage_name(sample.stage)),
@@ -194,7 +205,7 @@ fn Row(sample: Sample, selected: Selected, can_choose: bool) -> impl IntoView {
         });
     };
     let choice = can_choose.then(|| {
-        let input = (!is_done).then(|| {
+        let input = can_test.then(|| {
             view! {
                 <input
                     type="checkbox"
@@ -217,6 +228,7 @@ fn Row(sample: Sample, selected: Selected, can_choose: bool) -> impl IntoView {
             <td data-label=t!("Estado")><span class=tone>{text}</span></td>
             <td data-label=t!("Mosquitos") class="figures">{whole(sample.quantity)}</td>
             <td data-label=t!("Con Wolbachia") class="figures">{result(sample.tested).unwrap_or_else(|| "–".to_owned())}</td>
+            <td data-label="Dengue"><span class=alarm>{dengue}</span></td>
         </tr>
     }
 }
@@ -320,7 +332,10 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, close: Callback<()>) -> im
     let tracking = RwSignal::new(String::new());
     let sent = RwSignal::new(dates::today().to_string());
     let ids: Vec<Uuid> = list.iter().map(|s| s.id).collect();
-    let mosquitoes: i32 = list.iter().map(Sample::pending).sum();
+    // Those that are done for Wolbachia can only go for dengue.
+    let is_only_dengue = list.iter().any(|s| s.pending() == 0);
+    let asks_dengue = RwSignal::new(is_only_dengue);
+    let mosquitoes: i32 = list.iter().map(|s| if s.pending() > 0 { s.pending() } else { s.quantity }).sum();
     let submit = move || {
         let (Some(center_id), Some(sent_on)) = (work.center(), dates::parse(&sent.get_untracked())) else {
             return;
@@ -331,6 +346,7 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, close: Callback<()>) -> im
             laboratory: laboratory.get_untracked(),
             tracking: tracking.get_untracked(),
             sent_on,
+            asks_dengue: asks_dengue.get_untracked(),
         };
         let go = go.clone();
         sending.run(async move { api::post::<(Uuid, String)>("/api/pcr/shipments", &body).await }, move |(id, _)| {
@@ -352,6 +368,10 @@ fn Ship(list: Vec<Sample>, laboratories: Vec<String>, close: Callback<()>) -> im
                     <datalist id="laboratories">{known}</datalist>
                 </div>
                 <TextField label=t!("Enviada el") value=sent kind="date" />
+                <label class="check">
+                    <input type="checkbox" disabled=is_only_dengue bind:checked=asks_dengue />
+                    <span>{t!("También buscar dengue")}</span>
+                </label>
                 <TextField label=t!("Guía (opcional)") value=tracking optional=true />
             </Form>
         </Panel>

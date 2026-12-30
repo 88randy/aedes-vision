@@ -9,7 +9,7 @@ use aedes_domain::{
     report::{PersonLine, QuadrantLine, Report, Span, SupplyLine, Totals, Visits, by_week},
     results::ResultRow,
     weather::Conditions,
-    wolbachia::Tested,
+    wolbachia::{DengueSamples, Tested},
 };
 use axum::{
     Json, Router,
@@ -114,6 +114,15 @@ impl Facts {
         .await?;
         let tested: Vec<_> =
             tested.into_iter().map(|(id, positive, negative)| (id, Tested { positive, negative })).collect();
+        let (positive, looked): (i64, i64) = sqlx::query_as(
+            "select count(*) filter (where dengue <> 'negative'), count(*) from pcr_result
+             where center_id = $1 and collected_on between $2 and $3 and dengue <> 'invalid'",
+        )
+        .bind(center)
+        .bind(from)
+        .bind(to)
+        .fetch_one(&mut *conn)
+        .await?;
         let (since, until) = moments(conn, center, from, to).await?;
         let (incidents, open_incidents): (i64, i64) = sqlx::query_as(
             "select count(*), count(*) filter (where closed_at is null)
@@ -143,6 +152,7 @@ impl Facts {
             releases_made: made.made as i64,
             releases_missed: made.missed as i64,
             tested: tested.iter().fold(Tested::default(), |all, (_, more)| all + *more),
+            dengue: DengueSamples { positive, tested: looked },
             incidents,
             open_incidents,
             fuel_milliliters,

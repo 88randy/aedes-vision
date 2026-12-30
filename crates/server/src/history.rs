@@ -29,6 +29,7 @@ use crate::{
     error::{ApiError, Result},
     filters::OrNone,
     traps,
+    wolbachia::FoundRow,
 };
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
@@ -301,20 +302,30 @@ async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap
     for (visit, at, person_name, code, quantity) in sampled {
         steps.entry(visit).or_default().push(Step { at, person_name, what: What::Sampled { code, quantity } });
     }
-    type TestRow = (Uuid, OffsetDateTime, String, String, i32, i32, i32);
     let tested: Vec<TestRow> = sqlx::query_as(
-        "select s.visit_id, t.recorded_at, person.name, s.code, t.positive, t.negative, t.invalid
+        "select s.visit_id, t.recorded_at, person.name, s.code, t.positive, t.negative, t.invalid, t.ct, t.dengue::text,
+                t.dengue_ct
          from pcr_test t join pcr_sample s on s.id = t.sample_id join person on person.id = t.recorded_by
          where s.visit_id = any($1) and s.voided_at is null and t.voided_at is null",
     )
     .bind(visits)
     .fetch_all(conn)
     .await?;
-    for (visit, at, person_name, code, positive, negative, invalid) in tested {
-        let what = What::Tested { code, positive, negative, invalid };
-        steps.entry(visit).or_default().push(Step { at, person_name, what });
+    for row in tested {
+        let what = What::Tested { code: row.code, found: row.found.into() };
+        steps.entry(row.visit_id).or_default().push(Step { at: row.recorded_at, person_name: row.name, what });
     }
     Ok(steps)
+}
+
+#[derive(sqlx::FromRow)]
+struct TestRow {
+    visit_id: Uuid,
+    recorded_at: OffsetDateTime,
+    name: String,
+    code: String,
+    #[sqlx(flatten)]
+    found: FoundRow,
 }
 
 impl VisitRow {

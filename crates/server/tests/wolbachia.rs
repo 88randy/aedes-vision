@@ -6,10 +6,11 @@ mod common;
 use aedes_domain::{
     access::Center,
     filters::Page,
+    report::Report,
     results::{VisitHistory, What},
     wolbachia::{
-        Prevalence, Sample, SampleChoices, SampleDetail, SampleState, SampleStep, Shipment, ShipmentDetail,
-        ShipmentState, Tested,
+        Dengue, DengueSamples, Prevalence, Sample, SampleChoices, SampleDetail, SampleState, SampleStep, Shipment,
+        ShipmentDetail, ShipmentState, Tested,
     },
 };
 use axum::http::StatusCode;
@@ -287,6 +288,67 @@ async fn a_shipment_is_followed_and_mistakes_are_undone(pool: PgPool) {
     }
     other.boss.get(&format!("/api/pcr/shipments/{sent}")).await.fails(StatusCode::NOT_FOUND, "not_found");
     other.boss.get(&format!("/api/pcr/samples/{first}")).await.fails(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn dengue_and_ct_come_with_wolbachia_or_later(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    for _ in 0..2 {
+        let sample = s.sample(json!({ "bag": "B-1" }), 10);
+        s.boss.post("/api/pcr/samples", sample).await.read::<String>();
+    }
+    let ids: Vec<Uuid> = s.samples("").await.iter().rev().map(|x| x.id).collect();
+    let (first, second) = (ids[0], ids[1]);
+    let today = s.today;
+    let test = |id: Uuid, found: Value| {
+        let mut test = found;
+        test["sample_id"] = json!(id);
+        json!({ "tests": [test], "tested_on": today })
+    };
+    for wrong in [
+        json!({ "negative": 10, "ct": 2450 }),
+        json!({ "dengue": "negative", "dengue_ct": 3010 }),
+        json!({ "positive": 10, "ct": 6001 }),
+        json!({}),
+    ] {
+        let failed = s.boss.post("/api/pcr/tests", test(first, wrong)).await;
+        failed.fails(StatusCode::UNPROCESSABLE_ENTITY, "result_mismatch");
+    }
+    let all = json!({ "positive": 8, "negative": 2, "ct": 2450, "dengue": "denv2", "dengue_ct": 3010 });
+    s.boss.post("/api/pcr/tests", test(first, all.clone())).await.read::<()>();
+    s.boss.post("/api/pcr/tests", test(first, all)).await.fails(StatusCode::CONFLICT, "samples_changed");
+    let shipment = s.shipment(&[first]);
+    s.boss.post("/api/pcr/shipments", shipment).await.fails(StatusCode::CONFLICT, "samples_changed");
+
+    // Another one is done for Wolbachia and travels again, only for dengue.
+    s.boss.post("/api/pcr/tests", s.tests(&[(second, 5, 5, 0)])).await.read::<()>();
+    let mut shipment = s.shipment(&[second]);
+    shipment["asks_dengue"] = json!(true);
+    let sent = s.boss.post("/api/pcr/shipments", shipment).await.read::<(Uuid, String)>().0;
+    assert_eq!((s.samples("&state=sent").await.len(), s.samples("&state=done").await.len()), (1, 1));
+    let again = test(second, json!({ "positive": 5, "negative": 5 }));
+    s.boss.post("/api/pcr/tests", again).await.fails(StatusCode::CONFLICT, "samples_changed");
+    s.boss.post("/api/pcr/tests", test(second, json!({ "dengue": "invalid" }))).await.read::<()>();
+    let detail = s.detail(sent).await;
+    assert!(detail.shipment.asks_dengue && detail.shipment.state() == ShipmentState::Done);
+    assert_eq!((detail.samples[0].mosquitoes(), detail.samples[0].sample.attempts), (10, 1));
+    assert_eq!((s.samples("&dengue=unknown").await.len(), s.samples("&dengue=positive").await[0].id), (1, first));
+    let known = |positive, tested| DengueSamples { positive, tested };
+    assert_eq!(s.prevalence().await.quadrants[0].dengue, known(1, 1));
+    s.boss.post("/api/pcr/tests", test(second, json!({ "dengue": "negative" }))).await.read::<()>();
+    assert_eq!(s.samples("&dengue=negative").await[0].dengue, Some(Dengue::Negative));
+    let report = s.prevalence().await;
+    assert_eq!(report.quadrants[0].dengue, known(1, 2));
+    assert_eq!(report.quadrants[0].tested, Tested { positive: 13, negative: 7 });
+    let path = format!("/api/report?center_id={}&on={}&by=week", s.center, s.today);
+    assert_eq!(s.boss.get(&path).await.read::<Report>().now.dengue, known(1, 2));
+
+    let story = s.boss.get(&format!("/api/pcr/samples/{first}")).await.read::<SampleDetail>().story;
+    let SampleStep::Tested(answer) = &story[1].step else { panic!("{story:?}") };
+    assert_eq!((answer.found.ct, answer.found.dengue), (Some(2450), Some(Dengue::Denv2)));
+    let history = s.boss.get("/api/history/B-1").await.read::<Page<VisitHistory>>().rows;
+    let is_told = |what: &What| matches!(what, What::Tested { found, .. } if found.dengue_ct == Some(3010));
+    assert!(history[0].steps.iter().any(|step| is_told(&step.what)));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

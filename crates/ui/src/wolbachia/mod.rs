@@ -9,7 +9,7 @@ mod shipments;
 
 use aedes_domain::{
     access::Role,
-    wolbachia::{Sample, SampleState, Stage, Tested},
+    wolbachia::{Dengue, Found, Sample, SampleState, Stage, Tested},
 };
 
 pub use prevalence::Wolbachia;
@@ -19,7 +19,7 @@ pub use shipment::{ShipmentPage, ShipmentPaper};
 pub use shipments::ShipmentsPage;
 
 use crate::{
-    measures::{count, short, whole},
+    measures::{count, decimals, short, whole},
     parts::Work,
     words::t,
 };
@@ -40,6 +40,44 @@ fn stage_name(stage: Stage) -> &'static str {
 fn result(tested: Tested) -> Option<String> {
     let share = tested.prevalence()?;
     Some(t!("{} %, {} de {}", short(share), whole(tested.positive), whole(tested.total())))
+}
+
+fn dengue_name(dengue: Dengue) -> &'static str {
+    match dengue {
+        Dengue::Negative => t!("Negativo"),
+        Dengue::Positive => t!("Positivo"),
+        Dengue::Denv1 => "DENV-1",
+        Dengue::Denv2 => "DENV-2",
+        Dengue::Denv3 => "DENV-3",
+        Dengue::Denv4 => "DENV-4",
+        Dengue::Invalid => t!("Inválido"),
+    }
+}
+
+/// The class and the words of what is known about dengue.
+fn dengue_text(dengue: Option<Dengue>) -> (&'static str, &'static str) {
+    match dengue {
+        None => ("", "–"),
+        Some(dengue) if dengue.is_positive() => ("badge bad", dengue_name(dengue)),
+        Some(Dengue::Invalid) => ("badge warn", t!("Repetir")),
+        Some(dengue) => ("", dengue_name(dengue)),
+    }
+}
+
+/// `28 con Wolbachia, 9 sin Wolbachia, 3 inválidos, Ct 24.5. Dengue: DENV-2, Ct 30.1`
+pub fn found_text(found: Found) -> String {
+    let ct = |ct: Option<i32>| ct.map_or_else(String::new, |ct| format!(", Ct {}", decimals(f64::from(ct) / 100.0, 2)));
+    let wolbachia = (found.mosquitoes() > 0).then(|| {
+        let mosquitoes = t!(
+            "{} con Wolbachia, {} sin Wolbachia, {}",
+            whole(found.positive),
+            whole(found.negative),
+            invalid(found.invalid)
+        );
+        mosquitoes + &ct(found.ct)
+    });
+    let dengue = found.dengue.map(|dengue| t!("Dengue: {}", dengue_name(dengue)) + &ct(found.dengue_ct));
+    wolbachia.into_iter().chain(dengue).collect::<Vec<_>>().join(". ")
 }
 
 fn invalid(quantity: i32) -> String {

@@ -1,6 +1,6 @@
 //! How many mosquitoes carry Wolbachia, in the center and in each quadrant.
 
-use aedes_domain::wolbachia::{PERIODS, Prevalence, QuadrantPrevalence, Tested};
+use aedes_domain::wolbachia::{DengueSamples, PERIODS, Prevalence, QuadrantPrevalence, Tested};
 use leptos::prelude::*;
 use time::Date;
 
@@ -64,6 +64,8 @@ pub fn Wolbachia() -> impl IntoView {
 fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     let total = report.quadrants.iter().fold(Tested::default(), |sum, q| sum + q.tested);
     let pending: i64 = report.quadrants.iter().map(|q| q.pending).sum();
+    let dengue = report.quadrants.iter().fold(DengueSamples::default(), |sum, q| sum + q.dengue);
+    let looked = dengue.tested > 0;
     let measured = report.quadrants.iter().filter(|q| q.tested.total() > 0).count();
     let trend = report.trend.iter().any(|(_, t)| t.total() > 0).then(|| {
         let values = report.trend.iter().map(|(first, t)| (*first, t.prevalence())).collect();
@@ -76,7 +78,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
         }
         .into_any();
     }
-    let rows = report.quadrants.into_iter().map(|q| view! { <Row quadrant=q /> }).collect_view();
+    let rows = report.quadrants.into_iter().map(|q| view! { <Row quadrant=q looked /> }).collect_view();
     view! {
         <dl class="figures">
             <div class="figure">
@@ -94,6 +96,16 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
                 <dd><strong>{number(whole(pending))}</strong></dd>
                 <dd class="soft">{t!("No cuentan en el porcentaje")}</dd>
             </div>
+            {looked
+                .then(|| {
+                    view! {
+                        <div class="figure">
+                            <dt>{t!("Muestras con dengue")}</dt>
+                            <dd><strong>{number(whole(dengue.positive))}</strong></dd>
+                            <dd class="soft">{t!("De {} analizadas", number(whole(dengue.tested)))}</dd>
+                        </div>
+                    }
+                })}
         </dl>
         {trend}
         <div class="table-box">
@@ -106,6 +118,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
                         <th scope="col" class="figures">{t!("Analizados")}</th>
                         <th scope="col" class="figures">{t!("Sin resultado")}</th>
                         <th scope="col" class="figures">{t!("Liberados")}</th>
+                        {looked.then(|| view! { <th scope="col">{t!("Muestras con dengue")}</th> })}
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -117,7 +130,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
 }
 
 #[component]
-fn Row(quadrant: QuadrantPrevalence) -> impl IntoView {
+fn Row(quadrant: QuadrantPrevalence, looked: bool) -> impl IntoView {
     let tested = quadrant.tested;
     let share = match tested.prevalence() {
         Some(value) => view! {
@@ -137,6 +150,13 @@ fn Row(quadrant: QuadrantPrevalence) -> impl IntoView {
             <td data-label=t!("Analizados") class="figures">{number(whole(tested.total()))}</td>
             <td data-label=t!("Sin resultado") class="figures">{number(whole(quadrant.pending))}</td>
             <td data-label=t!("Liberados") class="figures">{number(whole(quadrant.released))}</td>
+            {looked
+                .then(|| {
+                    let DengueSamples { positive, tested } = quadrant.dengue;
+                    let tone = if positive > 0 { "badge bad" } else { "" };
+                    let text = if tested == 0 { "–".to_owned() } else { t!("{} de {}", number(whole(positive)), number(whole(tested))) };
+                    view! { <td data-label=t!("Muestras con dengue")><span class=tone>{text}</span></td> }
+                })}
         </tr>
     }
 }

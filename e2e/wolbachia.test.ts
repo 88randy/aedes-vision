@@ -91,6 +91,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await shot(page, "m9-samples");
   await page.getByRole("button", { name: "Enviar a laboratorio" }).click();
   await panel.getByLabel("Laboratorio").fill("Laboratorio estatal");
+  await panel.getByLabel("También buscar dengue").check();
   await shot(page, "m9-ship");
   await panel.getByRole("button", { name: "Registrar envío" }).click();
 
@@ -110,6 +111,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await shot(page, "m9-shipment", { fullPage: true });
   await page.getByRole("link", { name: "Lista para imprimir" }).click();
   await page.getByRole("heading", { name: "Envío de muestras" }).waitFor();
+  await page.getByText("Wolbachia y dengue").waitFor();
   await shot(page, "m9-list", { fullPage: true });
   await page.goBack();
 
@@ -130,7 +132,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
       buffer: Buffer.from([lines[0], ...rows].join("\n")),
     });
   await fill([
-    "W-000001,C-1,40,20,20,0",
+    "W-000001,C-1,40,20,20,0,24.5371,DENV-2,30.1",
     "W-000002,C-2,30,99,1,",
     "W-9,,,1,1,",
   ]);
@@ -149,12 +151,23 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await answer("W-000002", "25", "10");
   await panel.getByText("Son más de 30").waitFor();
   await answer("W-000002", "9", "21");
+  // The file brought these. A Ct needs its positive.
+  const ct = panel.getByLabel("W-000001, Ct Wolbachia");
+  expect(await ct.inputValue()).toBe("24.53");
+  expect(await panel.getByLabel("W-000001, dengue").inputValue()).toBe("denv2");
+  await panel.getByLabel("W-000002, dengue").selectOption("negative");
+  expect(await panel.getByLabel("W-000002, Ct dengue").isDisabled()).toBe(true);
+  await ct.fill("99");
+  await panel.getByRole("button", { name: "Guardar resultados" }).click();
+  await panel.getByText("Revisa el Ct").waitFor();
+  await ct.fill("24.5");
   await panel.getByText("3 inválidos").waitFor();
   await shot(page, "m9-results");
   await panel.getByRole("button", { name: "Guardar resultados" }).click();
   await page.getByText("Terminado").waitFor();
   await page.getByRole("link", { name: "W-000001" }).click();
   await page.getByText("Repetir 3 inválidos").waitFor();
+  await page.getByText("Ct 24.5. Dengue: DENV-2, Ct 30.1").waitFor();
   await shot(page, "m9-sample", { fullPage: true });
 
   // A wrong result is taken back and waits again in its shipment.
@@ -181,11 +194,22 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await until(async () => (await page.getByRole("row").count()) === 2);
   await page.getByText("30 %, 9 de 30").waitFor();
 
+  // A sample that is done can still travel for dengue, and be answered with nothing else.
+  await page.getByLabel("Dengue").selectOption("unknown");
+  await page.getByLabel("Elegir W-000002").check();
+  await page.getByRole("button", { name: "Capturar resultados" }).click();
+  expect(await panel.getByLabel("W-000002, con Wolbachia").count()).toBe(0);
+  await panel.getByLabel("W-000002, dengue").selectOption("negative");
+  await shot(page, "m9-only-dengue");
+  await panel.getByRole("button", { name: "Guardar resultados" }).click();
+  await page.getByText("Ninguna muestra coincide").waitFor();
+
   await page.getByRole("link", { name: "Resultados" }).click();
   await page.getByRole("link", { name: "Wolbachia" }).click();
   await page.getByRole("row", { name: /C-1/ }).getByText("75.7 %").waitFor();
   // 37 of 67, and the 13 without a result apart.
   await page.getByRole("strong").filter({ hasText: "55.2 %" }).waitFor();
+  await page.getByText("De 2 analizadas").waitFor();
   expect(await page.getByText("Sin datos").count()).toBeGreaterThan(0);
   await shot(page, "m9-prevalence", { fullPage: true });
   await page.setViewportSize({ width: 390, height: 800 });

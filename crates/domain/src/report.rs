@@ -8,7 +8,7 @@ use crate::{
     results::{Counted, Reading, ResultRow},
     weather::Conditions,
     week::WeekStart,
-    wolbachia::Tested,
+    wolbachia::{DengueSamples, Tested},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +104,7 @@ pub struct Totals {
     pub releases_made: i64,
     pub releases_missed: i64,
     pub tested: Tested,
+    pub dengue: DengueSamples,
     pub incidents: i64,
     /// Of those incidents, the ones without a solution today.
     pub open_incidents: i64,

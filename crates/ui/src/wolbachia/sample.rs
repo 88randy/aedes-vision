@@ -1,11 +1,11 @@
 //! One sample and everything that happened to it.
 
-use aedes_domain::wolbachia::{Answer, SampleDetail, SampleMoment, SampleStep};
+use aedes_domain::wolbachia::{SampleDetail, SampleMoment, SampleStep};
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
 
-use super::{can_write, invalid, result, stage_name, state_text};
+use super::{can_write, dengue_text, found_text, result, stage_name, state_text};
 use crate::trail::name_page;
 use crate::words::t;
 use crate::{
@@ -80,6 +80,8 @@ fn Detail(page: SampleDetail, open: RwSignal<Option<Open>>, writes: bool) -> imp
         view! { <dd class="soft">{t!("De la bolsa")} " " <a class="code" href=format!("/historial/{bag}")>{bag.clone()}</a></dd> }
     });
     let steps = story.into_iter().map(|moment| view! { <Step moment /> }).collect_view();
+    let (dengue_tone, dengue) = dengue_text(sample.dengue);
+    let dengue = if sample.dengue.is_some() { dengue } else { t!("Sin datos") };
     view! {
         <header class="title">
             <div class="two"><h1 class="code">{sample.code}</h1><span>{state}</span></div>
@@ -100,15 +102,21 @@ fn Detail(page: SampleDetail, open: RwSignal<Option<Open>>, writes: bool) -> imp
         </header>
         <dl class="figures">
             <div class="figure"><dt>{t!("Cuadrante")}</dt><dd><strong class="code">{sample.quadrant_code}</strong></dd>{bag}</div>
-            <div class="figure"><dt>{t!("Recolectada")}</dt><dd><strong>{dates::full(sample.collected_on)}</strong></dd></div>
             <div class="figure">
                 <dt>{t!("Mosquitos")}</dt>
                 <dd><strong>{whole(sample.quantity)}</strong></dd>
                 <dd class="soft">{stage_name(sample.stage)}</dd>
+                <dd class="soft">{t!("Recolectada {}", dates::full(sample.collected_on))}</dd>
             </div>
             <div class="figure">
                 <dt>{t!("Con Wolbachia")}</dt>
                 <dd><strong>{result(sample.tested).unwrap_or_else(|| t!("Sin datos").to_owned())}</strong></dd>
+            </div>
+            <div class="figure">
+                <dt>"Dengue"</dt>
+                <dd>
+                    <strong class=dengue_tone>{dengue}</strong>
+                </dd>
             </div>
         </dl>
         <section class="stack" class:is-void=is_void>
@@ -116,16 +124,6 @@ fn Detail(page: SampleDetail, open: RwSignal<Option<Open>>, writes: bool) -> imp
             <div class="trace"><ol>{steps}</ol></div>
         </section>
     }
-}
-
-/// `28 con Wolbachia, 9 sin Wolbachia, 3 inválidos`
-pub fn answer_text(answer: Answer) -> String {
-    t!(
-        "{} con Wolbachia, {} sin Wolbachia, {}",
-        whole(answer.positive),
-        whole(answer.negative),
-        invalid(answer.invalid)
-    )
 }
 
 #[component]
@@ -142,7 +140,7 @@ fn Step(moment: SampleMoment) -> impl IntoView {
         }
         SampleStep::Tested(answer) => {
             let day = t!("Analizada el {}", dates::full(answer.tested_on));
-            (answer_text(answer), view! { <span>{day}</span> }.into_any())
+            (found_text(answer.found), view! { <span>{day}</span> }.into_any())
         }
         SampleStep::Undone { reason } => (t!("Deshizo el resultado: {reason}"), ().into_any()),
         SampleStep::Voided { reason } => (t!("Anuló la muestra: {reason}"), ().into_any()),
