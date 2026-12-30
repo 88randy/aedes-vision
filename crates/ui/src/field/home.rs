@@ -10,7 +10,8 @@ use serde_json::json;
 use super::{
     Problem, Screen,
     bridge::{self, call, explain},
-    pieces::{ALERT, CODE, DONE, END, FUEL, LIST, MAP, MOSQUITO, PIN, SENDING, SENT, WAY},
+    messages::Unread,
+    pieces::{ALERT, CHAT, CODE, DONE, END, FUEL, LIST, MAP, MOSQUITO, PIN, SENDING, SENT, WAY},
     shared,
     sign::ToSign,
     update::{NextVersion, is_first},
@@ -100,6 +101,7 @@ pub fn Home(today: Today) -> impl IntoView {
     // In the middle of the work it says nothing.
     let next = today.update.filter(|_| !working);
     let updates_first = is_first(next.as_ref());
+    let has_messages = !today.messages.is_empty();
     let has_motorcycle = !today.motorcycles.is_empty();
     let has_visits = stops.with_value(|s| !s.is_empty());
     view! {
@@ -124,6 +126,7 @@ pub fn Home(today: Today) -> impl IntoView {
                     }
                 })}
             {next.map(|next| view! { <NextVersion next /> })}
+            <Unread messages=today.messages />
             <ToSign papers=today.papers />
             <section class="day">
                 <h1>{title}</h1>
@@ -187,6 +190,15 @@ pub fn Home(today: Today) -> impl IntoView {
                                 <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Fuel)>
                                     <Icon path=FUEL />
                                     {t!("Registrar gasolina")}
+                                </button>
+                            }
+                        })}
+                    {has_messages
+                        .then(|| {
+                            view! {
+                                <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Messages)>
+                                    <Icon path=CHAT />
+                                    {t!("Mensajes")}
                                 </button>
                             }
                         })}

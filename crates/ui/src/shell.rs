@@ -27,6 +27,7 @@ use crate::{
     leave::watch_back,
     live::Live,
     measures::number,
+    messages::{MessageDetail, Messages},
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     organization::{Logo, OrganizationPage},
     palette::Palette,
@@ -163,6 +164,8 @@ fn Screens() -> impl IntoView {
                         path=path!("/incidencias/:code")
                         view=|| view! { <Only roles=PLANNERS><IncidentDetail /></Only> }
                     />
+                    <Route path=path!("/mensajes") view=|| view! { <Only roles=PLANNERS><Messages /></Only> } />
+                    <Route path=path!("/mensajes/:id") view=|| view! { <Only roles=PLANNERS><MessageDetail /></Only> } />
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
                     <Route path=path!("/historial/visita/:visit") view=|| view! { <Only roles=PLANNERS><ReviewPage /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
@@ -266,6 +269,7 @@ fn sections() -> Vec<Section> {
             PLANNERS,
             vec![("/liberaciones", t!("Semana")), ("/plan-liberaciones", t!("Plan"))],
         ),
+        (t!("Mensajes"), "M4 5h16v11H9l-5 4V5ZM8 9h8M8 12.5h5", PLANNERS, vec![("/mensajes", t!("Mensajes"))]),
         (
             t!("Laboratorio"),
             "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",

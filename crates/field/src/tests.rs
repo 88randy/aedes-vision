@@ -10,6 +10,7 @@ use aedes_domain::{
     },
     incidents::IncidentKind,
     inventory::Unit,
+    messages::FieldMessage,
     motorcycles::{FieldMotorcycle, Fuel},
     region::Region,
     releases::Skip,
@@ -29,6 +30,7 @@ struct Fake {
     incidents: Mutex<Vec<OwnIncident>>,
     motorcycles: Vec<FieldMotorcycle>,
     papers: Mutex<Vec<FieldPaper>>,
+    messages: Mutex<Vec<FieldMessage>>,
     supplies: Vec<FieldSupply>,
     person: Mutex<Uuid>,
     offline: Mutex<bool>,
@@ -84,6 +86,7 @@ impl Remote for Arc<Fake> {
             incidents: self.incidents.lock().unwrap().clone(),
             motorcycles: self.motorcycles.clone(),
             papers: self.papers.lock().unwrap().clone(),
+            messages: self.messages.lock().unwrap().clone(),
             supplies: self.supplies.clone(),
         };
         let mut plan = serde_json::to_value(plan).unwrap();
@@ -612,6 +615,36 @@ fn a_paper_is_signed_once_without_signal() {
     s.field.sync().unwrap();
     let sent = &s.sent().signatures[0];
     assert_eq!((sent.folio, sent.device_time, s.today().waiting), (7, NOW, 0));
+}
+
+#[test]
+fn a_message_is_read_once_without_signal() {
+    let s = setup();
+    let message = |body: &str, is_seen| FieldMessage {
+        id: Uuid::now_v7(),
+        body: body.into(),
+        sent_by: "Ana".into(),
+        at: NOW,
+        is_seen,
+    };
+    *s.server.messages.lock().unwrap() = vec![message("Hoy llueve", false), message("Ayer", true)];
+    s.field.sync().unwrap();
+    let seen = || s.today().messages.iter().map(|m| m.is_seen).collect::<Vec<_>>();
+    assert_eq!(seen(), [false, true]);
+
+    *s.server.offline.lock().unwrap() = true;
+    for message in s.today().messages {
+        s.field.see_message(message.id, TODAY, NOW).unwrap();
+        s.field.see_message(message.id, TODAY, NOW).unwrap();
+    }
+    s.field.see_message(Uuid::now_v7(), TODAY, NOW).unwrap();
+    assert_eq!((seen(), s.today().waiting), (vec![true, true], 1));
+
+    *s.server.offline.lock().unwrap() = false;
+    s.field.sync().unwrap();
+    let sent = s.sent().seen;
+    assert_eq!((sent.len(), sent[0].message_id, sent[0].device_time), (1, s.today().messages[0].id, NOW));
+    assert_eq!(s.today().waiting, 0);
 }
 
 #[test]

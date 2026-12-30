@@ -173,6 +173,8 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          select $1, $1, id, 'moved', $2 from center where organization_id = $1 returning $3",
         "insert into absence (id, organization_id, membership_id, kind, from_on, to_on, created_by)
          values ($1, $1, $2, 'rest', now(), now(), $2) returning $3",
+        "insert into message (id, organization_id, body, created_by) values ($1, $1, 'Hola', $2) returning $3",
+        "insert into message_recipient (message_id, organization_id, membership_id) values ($1, $1, $2) returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::{
     incidents::{IncidentRecord, OwnIncident},
     inventory::Unit,
+    messages::{FieldMessage, SeenRecord},
     motorcycles::{FieldMotorcycle, FuelRecord},
     region::Region,
     releases::ReleaseOutcome,
@@ -146,6 +147,9 @@ pub struct Snapshot {
     /// What this person has to sign, newest first.
     #[serde(default)]
     pub papers: Vec<FieldPaper>,
+    /// The ones of the last days, newest first.
+    #[serde(default)]
+    pub messages: Vec<FieldMessage>,
     /// What this person carries to use in the visits.
     #[serde(default)]
     pub supplies: Vec<FieldSupply>,
@@ -443,6 +447,8 @@ pub struct Batch {
     pub fuel: Vec<FuelRecord>,
     #[serde(default)]
     pub signatures: Vec<SignatureRecord>,
+    #[serde(default)]
+    pub seen: Vec<SeenRecord>,
 }
 
 impl Batch {
@@ -454,6 +460,7 @@ impl Batch {
             + self.incidents.len()
             + self.fuel.len()
             + self.signatures.len()
+            + self.seen.len()
     }
 
     pub fn is_empty(&self) -> bool {

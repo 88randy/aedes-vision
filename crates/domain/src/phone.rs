@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::{
     field::{FieldLot, FieldPoint, FieldSupply, Left, Location, LocationMode, Outcome, Used},
     incidents::{IncidentKind, OwnIncident},
+    messages::FieldMessage,
     motorcycles::{FieldMotorcycle, Fuel},
     region::Region,
     releases::ReleaseOutcome,
@@ -48,6 +49,8 @@ pub struct Today {
     pub fuel: Vec<OwnFuel>,
     /// What this person still has to sign, newest first.
     pub papers: Vec<FieldPaper>,
+    /// Newest first, with the ones that were already read.
+    pub messages: Vec<FieldMessage>,
     /// Records that have not reached the server.
     pub waiting: u32,
     /// Records the server did not accept.
