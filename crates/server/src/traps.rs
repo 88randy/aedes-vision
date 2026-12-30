@@ -94,6 +94,15 @@ struct ListRow {
     quadrant_id: Option<Uuid>,
 }
 
+#[derive(sqlx::FromRow)]
+struct EmptyRow {
+    id: Uuid,
+    code: String,
+    name: String,
+    last_visit: Option<Date>,
+    quadrant_id: Option<Uuid>,
+}
+
 async fn list(
     State(app): State<App>,
     member: Member,
@@ -127,10 +136,10 @@ async fn list(
     .bind(center_id)
     .fetch_all(&mut *tx)
     .await?;
-    let empty: Vec<(Uuid, String, String, Option<Date>, Option<Uuid>)> = sqlx::query_as(
+    let empty: Vec<EmptyRow> = sqlx::query_as(
         "select p.id, p.code, p.name,
                 (select (max(v.happened_at) at time zone o.time_zone)::date from visit v
-                 where v.point_id = p.id and v.voided_at is null), b.quadrant_id
+                 where v.point_id = p.id and v.voided_at is null) as last_visit, b.quadrant_id
          from sampling_point p join center_calendar o on o.center_id = p.center_id join point_now n on n.point_id = p.id
          left join area b on b.id = p.block_id
          where p.center_id = $1 and p.is_active and n.trap_code is null
@@ -146,7 +155,13 @@ async fn list(
             .collect(),
         empty: empty
             .into_iter()
-            .map(|(id, code, name, last_visit, quadrant_id)| EmptyPoint { id, code, name, last_visit, quadrant_id })
+            .map(|row| EmptyPoint {
+                id: row.id,
+                code: row.code,
+                name: row.name,
+                last_visit: row.last_visit,
+                quadrant_id: row.quadrant_id,
+            })
             .collect(),
     }))
 }
