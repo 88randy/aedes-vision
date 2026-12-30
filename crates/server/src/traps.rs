@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     filters::Page,
     inventory::Unit,
     region::Language,
@@ -25,7 +26,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
     filters::OrNone,
     sheet::{ENOUGH, hours, plain, sheet},
@@ -229,7 +229,7 @@ async fn note(State(app): State<App>, member: Member, Json(note): Json<TrapNote>
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "trap_noted").await?;
+    member.did_with(&mut tx, Deed::TrapNoted, "select code from sampling_point where id = $1", point).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -382,7 +382,7 @@ async fn export(State(app): State<App>, member: Member, Query(search): Query<Sea
     let mut tx = member.begin(&app).await?;
     let placed = hours(&mut tx, search.center_id, rows.iter().map(|r| Some(r.since)).collect()).await?;
     let ended = hours(&mut tx, search.center_id, rows.iter().map(|r| r.until).collect()).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "paddles_exported").await?;
+    member.did_with(&mut tx, Deed::PaddlesExported, "select name from center where id = $1", search.center_id).await?;
     tx.commit().await?;
     let header = [
         say("Papeleta", "Paddle"),

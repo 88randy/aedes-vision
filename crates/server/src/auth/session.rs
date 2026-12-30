@@ -3,6 +3,7 @@
 use std::net::{IpAddr, SocketAddr};
 
 use aedes_domain::access::{Role, SecondFactor};
+use aedes_domain::deeds::Deed;
 use axum::{
     extract::{ConnectInfo, FromRequestParts},
     http::{HeaderMap, header, request::Parts},
@@ -126,6 +127,27 @@ impl Member {
 
     pub async fn begin(&self, app: &App) -> Result<db::Tx> {
         Ok(db::begin(&app.pool, self.user, Some(self.organization)).await?)
+    }
+
+    /// Writes down what this person did.
+    pub async fn did(&self, conn: &mut PgConnection, deed: Deed) -> sqlx::Result<()> {
+        db::audit(conn, self.organization, self.user, deed, None).await
+    }
+
+    pub async fn did_to(&self, conn: &mut PgConnection, deed: Deed, name: &str) -> sqlx::Result<()> {
+        db::audit(conn, self.organization, self.user, deed, Some(name)).await
+    }
+
+    /// Like `did_to`, when only the id is at hand. `name` finds the code or the name with it.
+    pub async fn did_with(
+        &self,
+        conn: &mut PgConnection,
+        deed: Deed,
+        name: &'static str,
+        id: impl Into<Option<Uuid>>,
+    ) -> sqlx::Result<()> {
+        let name: Option<String> = sqlx::query_scalar(name).bind(id.into()).fetch_optional(&mut *conn).await?;
+        db::audit(conn, self.organization, self.user, deed, name.as_deref()).await
     }
 }
 

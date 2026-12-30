@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use aedes_domain::{
+    deeds::Deed,
     filters::Page,
     region::Language,
     results::Reason,
@@ -23,7 +24,6 @@ use super::{FoundRow, READERS, SampleRow, TESTERS, check_day, papers};
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
     sheet::{plain, sheet},
 };
@@ -259,7 +259,7 @@ pub async fn arrive(
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_shipment_received").await?;
+    member.did_with(&mut tx, Deed::ShipmentReceived, "select code from pcr_shipment where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -297,7 +297,7 @@ pub async fn void(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_shipment_voided").await?;
+    member.did_with(&mut tx, Deed::ShipmentVoided, "select code from pcr_shipment where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

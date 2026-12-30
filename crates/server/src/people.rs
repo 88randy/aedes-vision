@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     people::{Invitation, LinkKind, NewInvitation, NewLink, People, Person, PersonChange},
     text,
 };
@@ -118,7 +119,7 @@ pub async fn invite_to(conn: &mut PgConnection, organization: Uuid, by: Uuid, ne
     }
     // Inviting again replaces the previous link.
     cancel_links(conn, LinkKind::Invitation, &email).await?;
-    db::audit_person(conn, organization, by, "person_invited", &email).await?;
+    db::audit(conn, organization, by, Deed::PersonInvited, Some(&email)).await?;
     let person = links::Person { email, display_name, role: new.role, center_ids, user: None };
     links::create(conn, organization, by, person).await
 }
@@ -132,16 +133,15 @@ async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
 }
 
 pub async fn cancel_invitation(conn: &mut PgConnection, organization: Uuid, by: Uuid, id: Uuid) -> Result<()> {
-    let updated = sqlx::query(
-        "update access_link set cancelled_at = now() where id = $1 and used_at is null and cancelled_at is null",
+    let updated: Option<(Option<String>,)> = sqlx::query_as(
+        "update access_link set cancelled_at = now() where id = $1 and used_at is null and cancelled_at is null
+         returning email",
     )
     .bind(id)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    if updated.rows_affected() == 0 {
-        return Err(ApiError::NotFound);
-    }
-    db::audit(conn, Some(organization), by, "invitation_cancelled").await?;
+    let (email,) = updated.ok_or(ApiError::NotFound)?;
+    db::audit(conn, organization, by, Deed::InvitationCancelled, email.as_deref()).await?;
     Ok(())
 }
 
@@ -196,7 +196,7 @@ async fn change(
         .execute(&mut *tx)
         .await?;
     }
-    db::audit_person(&mut tx, member.organization, member.user, "person_changed", &email).await?;
+    db::audit(&mut tx, member.organization, member.user, Deed::PersonChanged, Some(&email)).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -256,7 +256,7 @@ pub async fn recover_in(conn: &mut PgConnection, organization: Uuid, by: Uuid, i
     db::identify(conn, by, Some(organization)).await?;
     // Only the newest link works.
     cancel_links(conn, LinkKind::Recovery, &email).await?;
-    db::audit_person(conn, organization, by, "recovery_link_created", &email).await?;
+    db::audit(conn, organization, by, Deed::RecoveryLinkCreated, Some(&email)).await?;
     let person = links::Person { email, display_name, role: role(&r)?, center_ids: Vec::new(), user: Some(user) };
     links::create(conn, organization, by, person).await
 }

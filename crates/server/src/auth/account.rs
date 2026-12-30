@@ -84,7 +84,7 @@ async fn change_password(
         return Err(ApiError::Invalid("wrong_password"));
     }
     revoke_others(&mut tx, &session).await?;
-    db::audit(&mut tx, None, session.user, "password_changed").await?;
+    db::audit_account(&mut tx, session.user, "password_changed").await?;
     attempt.succeed(&mut tx).await?;
     tx.commit().await?;
     app.tell_password_changed(&email, &name, change.language);
@@ -95,7 +95,7 @@ async fn close_sessions(State(app): State<App>, session: Session) -> Result<Json
     verified(&session)?;
     let mut tx = db::begin(&app.pool, session.user, None).await?;
     revoke_others(&mut tx, &session).await?;
-    db::audit(&mut tx, None, session.user, "other_sessions_closed").await?;
+    db::audit_account(&mut tx, session.user, "other_sessions_closed").await?;
     tx.commit().await?;
     Ok(Json(()))
 }

@@ -1,6 +1,7 @@
 //! What happened to the goods: on screen, as a file, and by paper or lot.
 
 use aedes_domain::{
+    deeds::Deed,
     filters::Page,
     inventory::{Held, Holder, LotDetail, MAX_MOVEMENTS, Movement, MovementKind, ShelfChange},
     region::Language,
@@ -19,7 +20,6 @@ use super::{KEEPERS, LotRow, read_lot, today, unit};
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
     sheet::{ENOUGH, hours, plain, sheet},
 };
@@ -189,7 +189,9 @@ pub async fn download(State(app): State<App>, member: Member, Query(search): Que
     let movements = found(&app, &member, &search, ENOUGH).await?;
     let mut tx = member.begin(&app).await?;
     let times = hours(&mut tx, search.center_id, movements.iter().map(|m| Some(m.at)).collect()).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "movements_downloaded").await?;
+    member
+        .did_with(&mut tx, Deed::MovementsDownloaded, "select name from center where id = $1", search.center_id)
+        .await?;
     tx.commit().await?;
     let titles = [
         say("Folio", "Number"),

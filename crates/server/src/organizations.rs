@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     region::{self, Language, MAX_LOGO_BYTES, Organization, OrganizationChange, Progress, Region, Units},
     text,
     week::WeekStart,
@@ -20,7 +21,6 @@ use sqlx::PgConnection;
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
 };
 
@@ -118,7 +118,7 @@ async fn change(State(app): State<App>, member: Member, Json(new): Json<Organiza
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
     save(&mut tx, &new).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "organization_changed").await?;
+    member.did(&mut tx, Deed::OrganizationChanged).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -163,7 +163,7 @@ async fn change_logo(State(app): State<App>, member: Member, upload: Bytes) -> R
     .bind(png)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "logo_changed").await?;
+    member.did(&mut tx, Deed::LogoChanged).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -172,7 +172,7 @@ async fn remove_logo(State(app): State<App>, member: Member) -> Result<Json<()>>
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
     sqlx::query("delete from organization_logo").execute(&mut *tx).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "logo_removed").await?;
+    member.did(&mut tx, Deed::LogoRemoved).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

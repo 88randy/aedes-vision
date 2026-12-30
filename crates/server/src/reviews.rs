@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     filters::Page,
     results::{AcceptProblem, Problem, ProblemKind, Reason, Review, Settings},
     text,
@@ -19,7 +20,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result, taken},
     filters::OrNone,
     history,
@@ -192,7 +192,14 @@ async fn accept(State(app): State<App>, member: Member, Json(problem): Json<Acce
     if accepted.rows_affected() == 0 {
         return Err(ApiError::Conflict("already_resolved"));
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "problem_accepted").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::ProblemAccepted,
+            "select p.code from visit v join sampling_point p on p.id = v.point_id where v.id = $1",
+            problem.visit_id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -214,7 +221,14 @@ async fn void(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "visit_voided").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::VisitVoided,
+            "select p.code from visit v join sampling_point p on p.id = v.point_id where v.id = $1",
+            visit,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -252,7 +266,7 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     .bind(&new.work_days)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "settings_changed").await?;
+    member.did(&mut tx, Deed::SettingsChanged).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     inventory::{
         Action, CarriedLot, Carrier, Closing, Destination, Lot, MAX_ITEMS, MAX_QUANTITY, MovementKind, NewEntry,
         NewSupply, NewWarehouse, Operation, Saved, Stock, StockLot, Supply, SupplyChange, Unit, Warehouse,
@@ -102,7 +103,7 @@ async fn create_supply(State(app): State<App>, member: Member, Json(new): Json<N
     .execute(&mut *tx)
     .await
     .map_err(taken("name_taken"))?;
-    db::audit(&mut tx, Some(member.organization), member.user, "supply_created").await?;
+    member.did_to(&mut tx, Deed::SupplyCreated, &name).await?;
     tx.commit().await?;
     Ok(Json(Supply { id, name, unit: new.unit, min_stock: new.min_stock, expires: new.expires, is_active: true }))
 }
@@ -128,7 +129,7 @@ async fn change_supply(
     if updated.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "supply_changed").await?;
+    member.did_with(&mut tx, Deed::SupplyChanged, "select name from supply where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -153,7 +154,7 @@ async fn create_warehouse(
         .execute(&mut *tx)
         .await
         .map_err(taken("warehouse_taken"))?;
-    db::audit(&mut tx, Some(member.organization), member.user, "warehouse_created").await?;
+    member.did_to(&mut tx, Deed::WarehouseCreated, &name).await?;
     tx.commit().await?;
     Ok(Json(Warehouse { id, name, is_active: true }))
 }
@@ -197,7 +198,7 @@ async fn change_warehouse(
         .execute(&mut *tx)
         .await
         .map_err(taken("warehouse_taken"))?;
-    db::audit(&mut tx, Some(member.organization), member.user, "warehouse_changed").await?;
+    member.did_with(&mut tx, Deed::WarehouseChanged, "select name from warehouse where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -391,8 +392,9 @@ impl Mover<'_> {
             "update organization set next_folio = next_folio + 1 where organization_id = $1 returning next_folio",
         )
         .bind(self.member.organization)
-        .fetch_one(conn)
+        .fetch_one(&mut *conn)
         .await?;
+        self.member.did_to(conn, Deed::GoodsMoved, &format!("F-{:06}", next - 1)).await?;
         Ok(next - 1)
     }
 

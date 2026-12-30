@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     incidents::note,
     motorcycles::{
         Due, FieldMotorcycle, Fuel, FuelLoad, FuelMonth, FuelRecord, GiveBack, Lend, Loan, MAX_SERVICE_CENTS,
@@ -25,7 +26,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
 };
@@ -378,7 +378,7 @@ async fn add(State(app): State<App>, member: Member, Json(new): Json<NewMotorcyc
     .execute(&mut *tx)
     .await
     .map_err(taken("plate_taken"))?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_added").await?;
+    member.did_with(&mut tx, Deed::MotorcycleAdded, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(id))
 }
@@ -404,7 +404,7 @@ async fn change(
         .execute(&mut *tx)
         .await
         .map_err(taken("plate_taken"))?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_changed").await?;
+    member.did_with(&mut tx, Deed::MotorcycleChanged, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -427,7 +427,7 @@ async fn retire(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_retired").await?;
+    member.did_with(&mut tx, Deed::MotorcycleRetired, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -476,7 +476,7 @@ async fn lend(
     .bind(terms)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_lent").await?;
+    member.did_with(&mut tx, Deed::MotorcycleLent, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     app.tell_signer(member.organization, Paper::Loan, folio);
     Ok(Json(folio))
@@ -506,7 +506,7 @@ async fn give_back(
     if done.rows_affected() == 0 {
         return Err(ApiError::Invalid("odometer_went_back"));
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_returned").await?;
+    member.did_with(&mut tx, Deed::MotorcycleReturned, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     app.tell_signer(member.organization, Paper::Return, folio);
     Ok(Json(()))
@@ -545,7 +545,7 @@ async fn add_service(
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_service_added").await?;
+    member.did_with(&mut tx, Deed::ServiceAdded, "select plate from motorcycle where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -603,7 +603,14 @@ async fn void_service(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "motorcycle_service_voided").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::ServiceVoided,
+            "select m.plate from motorcycle_service s join motorcycle m on m.id = s.motorcycle_id where s.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -631,7 +638,14 @@ async fn void_fuel(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "fuel_load_voided").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::FuelLoadVoided,
+            "select m.plate from fuel_load f join motorcycle m on m.id = f.motorcycle_id where f.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     filters::Page,
     results::Reason,
     text,
@@ -396,7 +397,7 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_sample_added").await?;
+    member.did_to(&mut tx, Deed::SampleAdded, &code).await?;
     tx.commit().await?;
     Ok(Json(code))
 }
@@ -483,7 +484,7 @@ async fn ship(State(app): State<App>, member: Member, Json(new): Json<NewShipmen
     .bind(&new.sample_ids)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_samples_sent").await?;
+    member.did_to(&mut tx, Deed::SamplesSent, &code).await?;
     tx.commit().await?;
     Ok(Json((id, code)))
 }
@@ -527,7 +528,7 @@ async fn save_tests(State(app): State<App>, member: Member, Json(new): Json<NewT
     .bind(all().map(|f| f.dengue_ct).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_results_saved").await?;
+    member.did(&mut tx, Deed::ResultsSaved).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -568,7 +569,7 @@ async fn undo_result(
     if undone.rows_affected() == 0 {
         return Err(ApiError::Conflict("already_resolved"));
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_result_undone").await?;
+    member.did_with(&mut tx, Deed::ResultUndone, "select code from pcr_sample where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -599,7 +600,7 @@ async fn void(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_sample_voided").await?;
+    member.did_with(&mut tx, Deed::SampleVoided, "select code from pcr_sample where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

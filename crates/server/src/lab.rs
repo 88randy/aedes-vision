@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     filters::Page,
     lab::{Bag, BagsLeft, EggCount, MAX_MARKS, Mark, NewCount, PendingBag, Photo},
     text,
@@ -22,7 +23,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result, taken},
     filters::OrNone,
 };
@@ -335,7 +335,14 @@ async fn give_back(State(app): State<App>, member: Member, Path(visit): Path<Uui
     if undone.rows_affected() == 0 {
         return Err(ApiError::Conflict("already_started"));
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "bag_returned").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::BagReturned,
+            "select p.code from visit v join sampling_point p on p.id = v.point_id where v.id = $1",
+            visit,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -416,7 +423,6 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
         if voided.rows_affected() == 0 {
             return Err(ApiError::Conflict("already_corrected"));
         }
-        db::audit(&mut tx, Some(member.organization), member.user, "count_corrected").await?;
     }
     sqlx::query(
         "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by,
@@ -436,6 +442,15 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     .execute(&mut *tx)
     .await
     .map_err(taken("already_counted"))?;
+    let deed = if new.corrects.is_some() { Deed::CountCorrected } else { Deed::CountSaved };
+    member
+        .did_with(
+            &mut tx,
+            deed,
+            "select p.code from visit v join sampling_point p on p.id = v.point_id where v.id = $1",
+            new.visit_id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

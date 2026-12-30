@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     field::Location,
     filters::Page,
     incidents::{
@@ -22,7 +23,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
     filters::OrNone,
@@ -264,7 +264,7 @@ async fn report(State(app): State<App>, member: Member, Json(new): Json<NewIncid
     if let Some(person) = new.assignee_id {
         assign(&mut tx, &member, id, new.center_id, person).await?;
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "incident_reported").await?;
+    member.did_to(&mut tx, Deed::IncidentReported, &code).await?;
     tx.commit().await?;
     Ok(Json(code))
 }
@@ -326,12 +326,19 @@ async fn step(
         return Err(ApiError::Conflict("already_resolved"));
     }
     let id = incident.id;
+    let deed = match step {
+        IncidentStep::Assign(_) => Deed::IncidentAssigned,
+        IncidentStep::Comment(_) => Deed::IncidentCommented,
+        IncidentStep::Urgent(_) => Deed::IncidentChanged,
+        IncidentStep::Close(_) => Deed::IncidentClosed,
+        IncidentStep::Reopen(_) => Deed::IncidentReopened,
+    };
     let clean = |text: String| note(&text).map(Some).map_err(ApiError::Invalid);
     match step {
-        IncidentStep::Assign(person) if incident.assignee_id == Some(person) => {}
+        IncidentStep::Assign(person) if incident.assignee_id == Some(person) => return Ok(Json(())),
         IncidentStep::Assign(person) => assign(&mut tx, &member, id, incident.center_id, person).await?,
         IncidentStep::Comment(text) => write(&mut tx, &member, id, "commented", clean(text)?, None).await?,
-        IncidentStep::Urgent(urgent) if incident.is_urgent == urgent => {}
+        IncidentStep::Urgent(urgent) if incident.is_urgent == urgent => return Ok(Json(())),
         IncidentStep::Urgent(urgent) => {
             sqlx::query("update incident set is_urgent = $2 where id = $1")
                 .bind(id)
@@ -349,6 +356,7 @@ async fn step(
             sqlx::query("update incident set closed_at = null where id = $1").bind(id).execute(&mut *tx).await?;
         }
     }
+    member.did_to(&mut tx, deed, &code).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

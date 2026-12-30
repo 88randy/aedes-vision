@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     region::Language,
     results::{Counted, Reading, ResultRow, TrendWeek, WeekResults},
 };
@@ -221,7 +222,7 @@ async fn download(State(app): State<App>, member: Member, Query(period): Query<P
     let part = Part { quadrant: period.quadrant.unwrap_or_default(), person: period.person };
     let rows = read(&mut tx, period.center_id, period.from, period.to, part).await?;
     let first_day = db::week_start(&mut tx).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "results_exported").await?;
+    member.did_with(&mut tx, Deed::ResultsExported, "select name from center where id = $1", period.center_id).await?;
     tx.commit().await?;
     let header = [
         say("Semana", "Week"),

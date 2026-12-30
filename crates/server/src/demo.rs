@@ -1,5 +1,6 @@
 //! Invented work for an organization, so that someone can try every screen.
 
+use aedes_domain::deeds::Deed;
 use std::io::Cursor;
 
 use image::{DynamicImage, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
@@ -68,7 +69,7 @@ pub async fn create(pool: &PgPool, photos: &Photos, admin: &str, password: &str)
         };
         photos.put(organization, id, paddle(blank.clone(), eggs)?).await?;
     }
-    db::audit(&mut tx, Some(organization), user, "example_data_created").await?;
+    db::audit(&mut tx, organization, user, Deed::ExampleDataCreated, None).await?;
     tx.commit().await?;
     Ok(())
 }

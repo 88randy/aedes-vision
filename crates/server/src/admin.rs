@@ -1,6 +1,6 @@
 //! Commands for the person who operates the server. They connect as the database owner.
 
-use aedes_domain::access::MIN_PASSWORD;
+use aedes_domain::{access::MIN_PASSWORD, deeds::Deed};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -40,7 +40,7 @@ pub async fn reset_password(pool: &PgPool, email: &str, password: &str) -> Resul
         .bind(user)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, None, user, "password_reset_by_operator").await?;
+    db::audit_account(&mut tx, user, "password_reset_by_operator").await?;
     tx.commit().await?;
     Ok(())
 }
@@ -81,7 +81,7 @@ pub async fn create_developer(pool: &PgPool, email: &str, name: &str, password: 
         .bind(hash)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, None, user, "developer_joined").await?;
+    db::audit_account(&mut tx, user, "developer_joined").await?;
     tx.commit().await?;
     Ok(())
 }
@@ -114,7 +114,7 @@ pub async fn create_admin(pool: &PgPool, organization: &str, email: &str, name: 
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(organization_id), user_id, "organization_created").await?;
+    db::audit(&mut tx, organization_id, user_id, Deed::OrganizationCreated, None).await?;
     tx.commit().await?;
     Ok(organization_id)
 }
