@@ -70,13 +70,13 @@ test("a week is read, reviewed and traced", async () => {
     /20\s+↑\s+antes 12\s+40 huevos en 2 ovitrampas/,
   );
   const rows = page.locator("main ul.rows li");
-  expect(await rows.count()).toBe(6);
+  await until(async () => (await rows.count()) === 6);
   await page.locator("point-map[data-ready]").waitFor();
   await page.getByText("© OpenStreetMap").waitFor();
   await page.waitForTimeout(300);
   await shot(page, "m5-results", { fullPage: true });
   await withEggs.click();
-  expect(await rows.count()).toBe(2);
+  await until(async () => (await rows.count()) === 2);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar" }).click();
   await page.getByRole("link", { name: "Descargar para Excel" }).click();
