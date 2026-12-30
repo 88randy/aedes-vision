@@ -20,6 +20,7 @@ use crate::{
     centers::Centers,
     deeds::Deeds,
     developer,
+    help::{self, Help, HowTo},
     history::History,
     incidents::{IncidentDetail, Incidents},
     inventory::{Carried, LotPage, Move, Movements, QrCodes, StockPage, Supplies, SupplyPage, VoucherPage, Warehouses},
@@ -123,7 +124,7 @@ pub fn Account(
             {has_page
                 .then(|| {
                     let rel = is_away.then_some("external");
-                    view! { <a href="/cuenta" rel=rel><Icon path=PERSON />{t!("Mi cuenta")}</a> }
+                    view! { <a href="/cuenta" rel=rel><Icon path=PERSON />{t!("Mi cuenta")}</a> <a href=help::HOME rel=rel><Icon path=help::ICON />{t!("Ayuda")}</a> }
                 })}
             {other.map(|(href, name)| view! { <a href=href rel="external"><Icon path=CHANGE />{name}</a> })}
             {(several && !is_away)
@@ -152,7 +153,7 @@ fn Screens() -> impl IntoView {
     watch_names();
     let role = work().role;
     view! {
-                <Trail home="/" steps=move |path| steps(role, path) />
+                <div class="where no-print"><Trail home="/" steps=move |path| steps(role, path) /><HowTo /></div>
                 <Pages />
                 <Routes fallback=|| ()>
                     <Route path=path!("/") view=Start />
@@ -219,6 +220,7 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/personas") view=|| view! { <Only roles=PLANNERS><People /></Only> } />
                     <Route path=path!("/personas/:id") view=|| view! { <Only roles=PLANNERS><PersonPage /></Only> } />
                     <Route path=path!("/cuenta") view=AccountPage />
+                    <Route path=path!("/ayuda") view=Help />
                     <Route path=path!("/organizacion") view=|| view! { <Only roles=ADMINS><OrganizationPage /></Only> } />
                     <Route path=path!("/centros") view=|| view! { <Only roles=ADMINS><Centers /></Only> } />
                     // Not in the fallback, where the router is still reading what this changes.
@@ -362,13 +364,16 @@ pub fn places(role: Role) -> Vec<(&'static str, &'static str, &'static str, &'st
         .flat_map(|(title, icon, _, pages)| pages.into_iter().map(move |(href, name)| (icon, name, title, href)))
         .collect();
     all.push((PERSON, t!("Mi cuenta"), t!("Mi cuenta"), "/cuenta"));
+    all.push((help::ICON, t!("Ayuda"), t!("Ayuda"), help::HOME));
     all
 }
 
 /// The section and the page of an address. One is enough when both say the same.
 fn steps(role: Role, path: &str) -> Vec<Step> {
-    if path == "/cuenta" {
-        return vec![(t!("Mi cuenta").to_owned(), "/cuenta")];
+    match path {
+        "/cuenta" => return vec![(t!("Mi cuenta").to_owned(), "/cuenta")],
+        help::HOME => return vec![(t!("Ayuda").to_owned(), help::HOME)],
+        _ => {}
     }
     let mut open = sections().into_iter().filter(|(_, _, roles, _)| roles.contains(&role));
     let found = open.find_map(|(title, _, _, pages)| {

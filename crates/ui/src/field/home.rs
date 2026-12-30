@@ -18,7 +18,7 @@ use super::{
 };
 use crate::words::t;
 use crate::{
-    dates,
+    dates, help,
     map::{Mark, PointMap},
     measures::{count, distance, number},
     parts::{Icon, initials},
@@ -205,6 +205,10 @@ pub fn Home(today: Today) -> impl IntoView {
                     <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Report)>
                         <Icon path=ALERT />
                         {t!("Reportar un problema")}
+                    </button>
+                    <button class="quiet" on:click=move |_| shared.open(Screen::Help)>
+                        <Icon path=help::ICON />
+                        {t!("Ayuda")}
                     </button>
                     {working
                         .then(|| {

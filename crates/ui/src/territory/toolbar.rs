@@ -4,6 +4,7 @@ use aedes_domain::territory::Kind;
 use leptos::prelude::*;
 
 use super::{Tool, editor, order};
+use crate::help;
 use crate::parts::{Icon, Panel};
 use crate::words::t;
 
@@ -199,19 +200,7 @@ pub fn Shortcuts() -> impl IntoView {
         <Show when=move || editor.help.get()>
             <Panel title=t!("Cómo se usa el mapa") close=Callback::new(move |()| editor.help.set(false))>
                 <div class="stack">
-                    {editor
-                        .work
-                        .is_admin()
-                        .then(|| {
-                            view! {
-                                <ol class="steps">
-                                    <li>{t!("Dibuja el cuadrante: un clic en cada esquina y doble clic para terminar.")}</li>
-                                    <li>{t!("Dentro del cuadrante, dibuja sus manzanas.")}</li>
-                                    <li>{t!("Coloca los puntos de muestreo en las manzanas y los de liberación en el cuadrante.")}</li>
-                                    <li>{t!("Guarda. Hasta entonces nada cambia para los demás.")}</li>
-                                </ol>
-                            }
-                        })}
+                    {editor.work.is_admin().then(|| help::list(help::steps("/mapa", editor.work.role)))}
                     <h3>{t!("Atajos del teclado")}</h3>
                     <ul class="rows">{rows()}</ul>
                 </div>

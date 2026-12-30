@@ -2,6 +2,7 @@
 
 mod bridge;
 mod fuel;
+mod help;
 mod home;
 mod messages;
 mod pieces;
@@ -27,6 +28,7 @@ use crate::words::{self, t};
 use crate::{dates, feedback::quiet, measures::count, parts::Icon, region};
 use bridge::{call, explain};
 use fuel::Refuel;
+use help::Help;
 use home::Home;
 use messages::Messages;
 use pieces::{CODE, RECENT_MS};
@@ -44,6 +46,7 @@ enum Screen {
     Report,
     Fuel,
     Messages,
+    Help,
     Sign(FieldPaper),
     EndWorkday,
 }
@@ -61,6 +64,7 @@ enum View {
     Report,
     Fuel,
     Messages(Vec<FieldMessage>),
+    Help,
     Sign(FieldPaper),
     EndWorkday { left: usize },
 }
@@ -216,6 +220,7 @@ pub fn Field() -> impl IntoView {
         (Some(Phone::Ready(_)), Screen::Report) => View::Report,
         (Some(Phone::Ready(_)), Screen::Fuel) => View::Fuel,
         (Some(Phone::Ready(today)), Screen::Messages) => View::Messages(today.messages),
+        (Some(Phone::Ready(_)), Screen::Help) => View::Help,
         (Some(Phone::Ready(_)), Screen::Sign(paper)) => View::Sign(paper),
         (Some(Phone::Ready(today)), Screen::EndWorkday) => View::EndWorkday {
             left: today.stops.iter().filter(|s| s.done.is_none()).count()
@@ -246,6 +251,7 @@ pub fn Field() -> impl IntoView {
         View::Report => view! { <Report /> }.into_any(),
         View::Fuel => view! { <Refuel /> }.into_any(),
         View::Messages(messages) => view! { <Messages messages /> }.into_any(),
+        View::Help => view! { <Help /> }.into_any(),
         View::Sign(paper) => view! { <Sign paper /> }.into_any(),
         View::EndWorkday { left } => view! { <EndWorkday left /> }.into_any(),
     }
