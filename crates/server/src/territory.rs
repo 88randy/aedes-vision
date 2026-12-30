@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     shapes::{Position, Shape},
     territory::{
         self, Area, AreaHistory, AreaImport, Before, Decision, Draft, Item, Kind, MAX_IMPORT, MAX_IMPORT_BYTES,
@@ -115,7 +116,7 @@ async fn save(State(app): State<App>, member: Member, Json(draft): Json<Draft>) 
         None => {}
     }
     apply(&mut tx, &member, &plan, &draft).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "territory_changed").await?;
+    member.did(&mut tx, Deed::TerritoryChanged).await?;
     tx.commit().await?;
     app.look_at_streets();
     Ok(Json(SaveReport { saved: true, issues: vec![] }))
@@ -351,8 +352,8 @@ async fn area_state(
             set_active(&mut tx, &member, spot.kind, spot.id, false, Some(reason)).await?;
         }
     }
-    let action = if change.is_active { "area_restored" } else { "area_retired" };
-    db::audit(&mut tx, Some(member.organization), member.user, action).await?;
+    let deed = if change.is_active { Deed::AreaRestored } else { Deed::AreaRetired };
+    member.did_with(&mut tx, deed, "select code from area where id = $1", id).await?;
     tx.commit().await?;
     app.look_at_streets();
     Ok(Json(()))
@@ -378,7 +379,14 @@ async fn spot_state(
         return Err(ApiError::Conflict("area_retired"));
     }
     set_active(&mut tx, &member, spot.kind, id, change.is_active, Some(reason)).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "spot_changed").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::SpotChanged,
+            "select code from sampling_point where id = $1 union all select code from release_point where id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     app.look_at_streets();
     Ok(Json(()))
@@ -463,7 +471,9 @@ async fn import(State(app): State<App>, member: Member, Json(request): Json<Area
         insert_area(&mut tx, &member, &area).await?;
         insert_version(&mut tx, &member, &area, None).await?;
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "quadrants_imported").await?;
+    member
+        .did_with(&mut tx, Deed::QuadrantsImported, "select name from center where id = $1", request.center_id)
+        .await?;
     tx.commit().await?;
     Ok(Json(count))
 }

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     points::{
         CleanPoint, ImportReport, ImportRequest, MAX_IMPORT_ROWS, NewPoint, Point, PointChange, RawPoint, RowProblem,
     },
@@ -106,7 +107,9 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewPoint
     member.require_center(&mut tx, new.center_id).await?;
     db::lock_territory(&mut tx, member.organization).await?;
     let ids = insert(&mut tx, &member, new.center_id, &[point]).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "point_created").await?;
+    member
+        .did_with(&mut tx, Deed::PointCreated, "select code from sampling_point where id = $1", ids.first().copied())
+        .await?;
     tx.commit().await?;
     app.look_at_streets();
     ids.first().copied().map(Json).ok_or(ApiError::Internal("point not created"))
@@ -152,7 +155,7 @@ async fn change(
         .bind(point.name)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "point_changed").await?;
+    member.did_with(&mut tx, Deed::PointChanged, "select code from sampling_point where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -199,7 +202,9 @@ async fn import(
     let saved = request.save && problems.is_empty();
     if saved {
         insert(&mut tx, &member, request.center_id, &points).await?;
-        db::audit(&mut tx, Some(member.organization), member.user, "points_imported").await?;
+        member
+            .did_with(&mut tx, Deed::PointsImported, "select name from center where id = $1", request.center_id)
+            .await?;
         tx.commit().await?;
         app.look_at_streets();
     }

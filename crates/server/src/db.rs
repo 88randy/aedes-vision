@@ -1,6 +1,6 @@
 //! Every query that touches organization data runs in a transaction opened here.
 
-use aedes_domain::week::WeekStart;
+use aedes_domain::{deeds::Deed, week::WeekStart};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -60,32 +60,32 @@ pub async fn lock_records(conn: &mut PgConnection, person: Uuid) -> sqlx::Result
     Ok(())
 }
 
-/// Like `audit`, for what someone does to another person's access.
-pub async fn audit_person(
+/// What someone did in an organization, and to what: its code or its name as it is now.
+pub async fn audit(
     conn: &mut PgConnection,
     organization: Uuid,
     actor: Uuid,
-    action: &str,
-    email: &str,
+    deed: Deed,
+    about: Option<&str>,
 ) -> sqlx::Result<()> {
     sqlx::query(
         "insert into audit_event (id, organization_id, actor_id, action, detail)
-         values ($1, $2, $3, $4, jsonb_build_object('person', $5::text))",
+         values ($1, $2, $3, $4, jsonb_strip_nulls(jsonb_build_object('about', $5::text)))",
     )
     .bind(Uuid::now_v7())
     .bind(organization)
     .bind(actor)
-    .bind(action)
-    .bind(email)
+    .bind(deed.as_str())
+    .bind(about)
     .execute(conn)
     .await?;
     Ok(())
 }
 
-pub async fn audit(conn: &mut PgConnection, organization: Option<Uuid>, actor: Uuid, action: &str) -> sqlx::Result<()> {
-    sqlx::query("insert into audit_event (id, organization_id, actor_id, action) values ($1, $2, $3, $4)")
+/// What someone did with their own account, which belongs to no organization.
+pub async fn audit_account(conn: &mut PgConnection, actor: Uuid, action: &str) -> sqlx::Result<()> {
+    sqlx::query("insert into audit_event (id, actor_id, action) values ($1, $2, $3)")
         .bind(Uuid::now_v7())
-        .bind(organization)
         .bind(actor)
         .bind(action)
         .execute(conn)

@@ -5,6 +5,7 @@ mod board;
 mod brand;
 mod centers;
 mod dates;
+mod deeds;
 mod developer;
 mod document;
 mod entry;

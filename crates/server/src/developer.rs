@@ -5,6 +5,7 @@
 
 use aedes_domain::{
     access::{Role, SecondFactor},
+    deeds::Deed,
     developer::{Client, ClientDetail, Contact, CreatedClient, Developer as Colleague, Joining, NewClient, Team},
     people::{Invitation, NewLink, Person},
     region::Language,
@@ -119,7 +120,7 @@ async fn create(
         return Err(ApiError::Forbidden);
     }
     organizations::save(&mut tx, &new.organization).await?;
-    db::audit(&mut tx, Some(id), developer.user, "organization_created").await?;
+    db::audit(&mut tx, id, developer.user, Deed::OrganizationCreated, None).await?;
     let made = invite_as_admin(&mut tx, id, &developer, new.admin).await?;
     tx.commit().await?;
     Ok(Json(CreatedClient { id, link: app.hand_over(made).await }))
@@ -193,8 +194,8 @@ async fn set_open(app: &App, developer: &Developer, id: Uuid, is_open: bool) -> 
     .execute(&mut *tx)
     .await?;
     if changed.rows_affected() > 0 {
-        let action = if is_open { "organization_resumed" } else { "organization_suspended" };
-        db::audit(&mut tx, Some(id), developer.user, action).await?;
+        let deed = if is_open { Deed::OrganizationResumed } else { Deed::OrganizationSuspended };
+        db::audit(&mut tx, id, developer.user, deed, None).await?;
     }
     tx.commit().await?;
     Ok(Json(()))
@@ -272,7 +273,7 @@ async fn invite(State(app): State<App>, developer: Developer, Json(new): Json<Co
         "already" => return Err(ApiError::Conflict("already_developer")),
         _ => return Err(ApiError::Forbidden),
     };
-    db::audit(&mut tx, None, developer.user, "developer_added").await?;
+    db::audit_account(&mut tx, developer.user, "developer_added").await?;
     tx.commit().await?;
     let link = match token {
         Some(token) => {
@@ -308,7 +309,7 @@ async fn change_team(
     if !is_done {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, None, developer.user, action).await?;
+    db::audit_account(&mut tx, developer.user, action).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

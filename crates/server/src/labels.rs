@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     field::{MAX_LABELS, NewLabels},
     traps::LabelKind,
 };
@@ -10,7 +11,6 @@ use axum::{Json, Router, extract::State, routing::post};
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
 };
 
@@ -37,7 +37,12 @@ async fn labels(State(app): State<App>, member: Member, Json(new): Json<NewLabel
         }
     };
     let next: i32 = sqlx::query_scalar(sql).bind(member.organization).bind(count).fetch_one(&mut *tx).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "labels_created").await?;
+    let codes: Vec<String> = (next - count..next).map(|number| new.kind.code(number)).collect();
+    if let [first, .., last] = &codes[..] {
+        member.did_to(&mut tx, Deed::LabelsCreated, &format!("{first} – {last}")).await?;
+    } else {
+        member.did_to(&mut tx, Deed::LabelsCreated, &codes.concat()).await?;
+    }
     tx.commit().await?;
-    Ok(Json((next - count..next).map(|number| new.kind.code(number)).collect()))
+    Ok(Json(codes))
 }

@@ -36,6 +36,17 @@ test("an invitation arrives by email, and a forgotten password changes with anot
   await panel.getByText("Ya le enviamos el enlace por correo.").waitFor();
   await shot(ana.page, "mail1-invited");
   await panel.getByRole("button", { name: "Cerrar" }).click();
+  await ana.page.getByRole("link", { name: "Actividad" }).click();
+  const deeds = ana.page.getByRole("table");
+  await deeds
+    .getByRole("row", { name: "Invitó a una persona leo@example.test" })
+    .waitFor();
+  await deeds.getByText("Creó la organización").waitFor();
+  await ana.page
+    .getByLabel("De qué se trata")
+    .selectOption({ label: "Personas y teléfonos" });
+  await deeds.getByText("Creó la organización").waitFor({ state: "detached" });
+  await shot(ana.page, "deeds");
   await openAccount(ana.page);
   await ana.page.getByRole("link", { name: "Mi cuenta" }).click();
   await ana.page

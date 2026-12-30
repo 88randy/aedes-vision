@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     field::{Connect, Connected, Device, DeviceChange, LocationMode, NewDevice, NewDeviceCode},
     points::FieldPerson,
     text,
@@ -109,7 +110,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewDevic
     .bind(member.user)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "device_code_created").await?;
+    member.did_with(&mut tx, Deed::DeviceCodeCreated, "select name from device where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(NewDeviceCode { id, code }))
 }
@@ -131,7 +132,7 @@ async fn change(
     if updated.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "device_changed").await?;
+    member.did_with(&mut tx, Deed::DeviceChanged, "select name from device where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -146,7 +147,7 @@ async fn revoke(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     if updated.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "device_revoked").await?;
+    member.did_with(&mut tx, Deed::DeviceRevoked, "select name from device where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -174,7 +175,7 @@ async fn connect(State(app): State<App>, Json(request): Json<Connect>) -> Result
     if updated.rows_affected() == 0 {
         return Err(ApiError::InvalidLink);
     }
-    db::audit(&mut tx, Some(organization), user, "device_connected").await?;
+    db::audit(&mut tx, organization, user, Deed::DeviceConnected, None).await?;
     tx.commit().await?;
     Ok(Json(Connected { token, person_id }))
 }

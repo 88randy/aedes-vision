@@ -1,5 +1,6 @@
 use aedes_domain::{
     access::{Center, CenterPlace, Home, Role},
+    deeds::Deed,
     people::{CenterChange, NewCenter},
     text,
 };
@@ -15,7 +16,6 @@ use crate::{
     App,
     auth::Member,
     board::{Lost, free_plans},
-    db,
     error::{ApiError, Result, taken},
     organizations::known_zone,
 };
@@ -108,7 +108,7 @@ async fn create(State(app): State<App>, member: Member, Json(new): Json<NewCente
         .await
         .map_err(taken("code_taken"))?;
     let place = save_place(&mut tx, id, new.place).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "center_created").await?;
+    member.did_to(&mut tx, Deed::CenterCreated, &name).await?;
     tx.commit().await?;
     app.look_at_streets();
     Ok(Json(Center { id, code, name, is_active: true, place }))
@@ -137,7 +137,7 @@ async fn change(
         // Nobody could see or cancel them once the center is closed.
         free_plans(&mut tx, Lost::Center(id)).await?;
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "center_changed").await?;
+    member.did_with(&mut tx, Deed::CenterChanged, "select name from center where id = $1", id).await?;
     tx.commit().await?;
     app.look_at_streets();
     Ok(Json(()))

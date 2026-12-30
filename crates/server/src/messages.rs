@@ -2,6 +2,7 @@
 
 use aedes_domain::{
     access::Role,
+    deeds::Deed,
     filters::Page,
     messages::{
         Audience, FieldMessage, MESSAGE_DAYS, Message, MessagePage, NewMessage, Reachable, Recipient, SeenRecord, body,
@@ -20,7 +21,6 @@ use uuid::Uuid;
 use crate::{
     App,
     auth::Member,
-    db,
     devices::FieldDevice,
     error::{ApiError, Result, taken},
 };
@@ -118,7 +118,7 @@ async fn send(State(app): State<App>, member: Member, Json(new): Json<NewMessage
     .bind(people.iter().map(|p| p.id).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "message_sent").await?;
+    member.did(&mut tx, Deed::MessageSent).await?;
     tx.commit().await?;
     app.tell_people(member.organization, people.into_iter().map(|p| p.id).collect());
     Ok(Json(new.id))
@@ -276,7 +276,7 @@ async fn void(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> R
     if voided.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "message_voided").await?;
+    member.did(&mut tx, Deed::MessageVoided).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

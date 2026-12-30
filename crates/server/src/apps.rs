@@ -163,7 +163,7 @@ async fn upload(State(app): State<App>, developer: Developer, body: Body) -> Res
         app.photos.forget_app(id).await;
         return Err(error);
     }
-    db::audit(&mut tx, None, developer.user, "app_uploaded").await?;
+    db::audit_account(&mut tx, developer.user, "app_uploaded").await?;
     tx.commit().await?;
     Ok(Json(id))
 }
@@ -214,7 +214,7 @@ async fn finish(mut tx: db::Tx, developer: &Developer, is_done: bool, action: &s
     if !is_done {
         return Err(ApiError::NotFound);
     }
-    db::audit(&mut tx, None, developer.user, action).await?;
+    db::audit_account(&mut tx, developer.user, action).await?;
     tx.commit().await?;
     Ok(Json(()))
 }

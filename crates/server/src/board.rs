@@ -6,6 +6,7 @@ use aedes_domain::{
         Absence, AbsenceKind, Board, Change, ChangeKind, ChangeLine, CopiedWeek, CopyWeek, Free, Group, MAX_MOVES,
         Member as Person, Move, Moved, Moves, NewAbsence, Slot, Source, Work,
     },
+    deeds::Deed,
     filters::Page,
     points::MAX_WEEKS,
     releases::MAX_RELEASE,
@@ -282,7 +283,7 @@ async fn moves(State(app): State<App>, member: Member, Json(new): Json<Moves>) -
         // Someone else moved it first. Nothing is written down.
         return Err(ApiError::Conflict("plan_changed"));
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "plan_moved").await?;
+    member.did_with(&mut tx, Deed::PlanMoved, "select name from center where id = $1", new.center_id).await?;
     tx.commit().await?;
     Ok(Json(total))
 }
@@ -604,7 +605,7 @@ async fn copy(State(app): State<App>, member: Member, Json(new): Json<CopyWeek>)
             });
             insert(&mut tx, &member, new.center_id, Some(new.id), is_release, &own.collect::<Vec<_>>()).await?;
         }
-        db::audit(&mut tx, Some(member.organization), member.user, "week_copied").await?;
+        member.did_with(&mut tx, Deed::WeekCopied, "select name from center where id = $1", new.center_id).await?;
         tx.commit().await?;
     }
     Ok(Json(copied))
@@ -727,7 +728,7 @@ async fn undo(State(app): State<App>, member: Member, Path(id): Path<Uuid>) -> R
     for is_release in [false, true] {
         put_back(&mut tx, &member, center, id, is_release).await?;
     }
-    db::audit(&mut tx, Some(member.organization), member.user, "plan_undone").await?;
+    member.did_with(&mut tx, Deed::PlanUndone, "select name from center where id = $1", center).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -850,7 +851,7 @@ async fn add_absence(State(app): State<App>, member: Member, Json(new): Json<New
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "absence_added").await?;
+    member.did_with(&mut tx, Deed::AbsenceAdded, "select name from person where id = $1", new.person_id).await?;
     tx.commit().await?;
     Ok(Json(id))
 }
@@ -865,7 +866,14 @@ async fn cancel_absence(State(app): State<App>, member: Member, Path(id): Path<U
             .await?;
     require_person(&mut tx, &member, person.ok_or(ApiError::NotFound)?).await?;
     sqlx::query("update absence set cancelled_at = now() where id = $1").bind(id).execute(&mut *tx).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "absence_cancelled").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::AbsenceCancelled,
+            "select p.name from absence a join person p on p.id = a.membership_id where a.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

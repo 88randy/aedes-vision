@@ -3,6 +3,7 @@
 use aedes_domain::{
     access::Role,
     board::ChangeKind,
+    deeds::Deed,
     points::{Assignment, AssignmentsSaved, FieldPerson, MAX_IMPORT_ROWS, MAX_WEEKS, NewAssignments},
 };
 use axum::{
@@ -19,7 +20,6 @@ use crate::{
     App,
     auth::Member,
     board::{begin_change, take_out},
-    db,
     error::{ApiError, Result},
 };
 
@@ -146,7 +146,7 @@ async fn create(
     .execute(&mut *tx)
     .await?;
     let created = usize::try_from(created.rows_affected()).unwrap_or(usize::MAX);
-    db::audit(&mut tx, Some(member.organization), member.user, "visits_assigned").await?;
+    member.did_with(&mut tx, Deed::VisitsAssigned, "select name from person where id = $1", new.person_id).await?;
     tx.commit().await?;
     Ok(Json(AssignmentsSaved { created, skipped: visits.len().saturating_sub(created) }))
 }
@@ -207,7 +207,14 @@ async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
     take_out(&mut tx, &member, false, id).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "visit_cancelled").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::VisitCancelled,
+            "select p.code from assignment a join sampling_point p on p.id = a.point_id where a.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

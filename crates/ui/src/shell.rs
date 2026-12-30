@@ -18,6 +18,7 @@ use crate::{
     board::Assignments,
     brand::Brand,
     centers::Centers,
+    deeds::Deeds,
     developer,
     history::History,
     incidents::{IncidentDetail, Incidents},
@@ -171,6 +172,7 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/historial/:code?") view=|| view! { <Only roles=PLANNERS><History /></Only> } />
                     <Route path=path!("/historial/visita/:visit") view=|| view! { <Only roles=PLANNERS><ReviewPage /></Only> } />
                     <Route path=path!("/recorridos") view=|| view! { <Only roles=PLANNERS><Live /></Only> } />
+                    <Route path=path!("/actividad") view=|| view! { <Only roles=ADMINS><Deeds /></Only> } />
                     <Route path=path!("/ajustes") view=|| view! { <Only roles=ADMINS><Rules /></Only> } />
                     <Route path=path!("/asignacion") view=|| view! { <Only roles=PLANNERS><Assignments /></Only> } />
                     <Route path=path!("/visitas") view=|| view! { <Only roles=PLANNERS><Visits /></Only> } />
@@ -331,6 +333,7 @@ fn sections() -> Vec<Section> {
                 ("/centros", t!("Centros")),
                 ("/organizacion", t!("Datos generales")),
                 ("/ajustes", t!("Ajustes")),
+                ("/actividad", t!("Actividad")),
             ],
         ),
         (
@@ -460,7 +463,7 @@ const ADMINS: &[Role] = &[Role::Admin];
 
 /// Everything else belongs to a center, and has nothing to show until there is one.
 const WITHOUT_CENTER: &[&str] =
-    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes"];
+    &["/resultados", "/historial", "/personas", "/telefonos", "/centros", "/organizacion", "/ajustes", "/actividad"];
 
 /// Sends people without the role to their first screen. The server checks it as well.
 #[component]

@@ -4,6 +4,7 @@
 
 use aedes_domain::{
     access::{MIN_PASSWORD, Me, Role, SecondFactor},
+    deeds::Deed,
     people::{LinkDetails, LinkKind, LinkRequest, NewLink},
 };
 use axum::{
@@ -196,7 +197,7 @@ async fn accept_developer(app: &App, session: Result<Session>, request: LinkRequ
     if !is_accepted {
         return Err(ApiError::InvalidLink);
     }
-    db::audit(&mut tx, None, user, "developer_joined").await?;
+    db::audit_account(&mut tx, user, "developer_joined").await?;
     let answer = match session {
         // The team needs the second factor, so what is left to do can change.
         Some(session) => {
@@ -350,7 +351,7 @@ async fn join(conn: &mut PgConnection, link: &Link, user: Uuid) -> Result<()> {
     .await?;
     let membership = membership.ok_or(ApiError::Conflict("already_member"))?;
     people::replace_centers(conn, link.organization, membership, &link.person.center_ids).await?;
-    db::audit(conn, Some(link.organization), user, "person_joined").await?;
+    db::audit(conn, link.organization, user, Deed::PersonJoined, None).await?;
     Ok(())
 }
 
@@ -371,7 +372,7 @@ async fn recover(conn: &mut PgConnection, link: &Link, user: Uuid, hash: String)
         .bind(user)
         .execute(&mut *conn)
         .await?;
-    db::audit(conn, Some(link.organization), user, "account_recovered").await?;
+    db::audit(conn, link.organization, user, Deed::AccountRecovered, None).await?;
     let (token, me) = auth::open_session(conn, user).await?;
     Ok((Some(token), me))
 }

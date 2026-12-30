@@ -9,6 +9,7 @@ mod session;
 use aedes_domain::access::{
     CodeRequest, Enrollment, LoginRequest, Me, OrganizationAccess, Role, SecondFactor, SelectOrganization,
 };
+use aedes_domain::deeds::Deed;
 use axum::{
     Json, Router,
     extract::State,
@@ -68,7 +69,7 @@ async fn login(State(app): State<App>, ip: ClientIp, Json(request): Json<LoginRe
 
     let mut tx = db::begin(&app.pool, user, None).await?;
     let (token, me) = open_session(&mut tx, user).await?;
-    db::audit(&mut tx, None, user, "signed_in").await?;
+    db::audit_account(&mut tx, user, "signed_in").await?;
     attempt.succeed(&mut tx).await?;
     tx.commit().await?;
     Ok((app.cookies.set(&token), Json(me)))
@@ -93,7 +94,7 @@ async fn logout(State(app): State<App>, session: Session) -> Result<impl IntoRes
         .bind(&session.token_hash)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, None, session.user, "signed_out").await?;
+    db::audit_account(&mut tx, session.user, "signed_out").await?;
     tx.commit().await?;
     Ok((StatusCode::NO_CONTENT, app.cookies.clear()))
 }
@@ -158,7 +159,7 @@ async fn verify(
         .await?;
     let session = Session::load(&mut tx, session.user, token_hash).await?;
     let me = describe(&mut tx, &session).await?;
-    db::audit(&mut tx, None, session.user, "second_factor_verified").await?;
+    db::audit_account(&mut tx, session.user, "second_factor_verified").await?;
     attempt.succeed(&mut tx).await?;
     tx.commit().await?;
     Ok((app.cookies.set(&token), Json(me)))
@@ -188,7 +189,7 @@ async fn select_organization(
     session.organization = Some(organization);
     let me = describe(&mut tx, &session).await?;
     db::identify(&mut tx, session.user, Some(organization)).await?;
-    db::audit(&mut tx, Some(organization), session.user, "organization_selected").await?;
+    db::audit(&mut tx, organization, session.user, Deed::Entered, None).await?;
     tx.commit().await?;
     Ok(Json(me))
 }

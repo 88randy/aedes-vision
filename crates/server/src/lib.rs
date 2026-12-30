@@ -10,6 +10,7 @@ mod centers;
 mod cities;
 pub mod cleaning;
 pub mod db;
+mod deeds;
 pub mod demo;
 pub mod developer;
 mod devices;
@@ -147,6 +148,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(incidents::routes())
         .merge(messages::routes())
         .merge(notices::routes())
+        .merge(deeds::routes())
         .merge(push::routes())
         .merge(motorcycles::routes())
         .merge(signatures::routes())

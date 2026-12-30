@@ -80,7 +80,7 @@ pub async fn accept(app: &App, token: &str, hash: String, language: Language) ->
     let user = user.ok_or(ApiError::InvalidLink)?;
     db::identify(&mut tx, user, None).await?;
     replace_password(&mut tx, user, hash).await?;
-    db::audit(&mut tx, None, user, "password_recovered").await?;
+    db::audit_account(&mut tx, user, "password_recovered").await?;
     let (cookie, me) = open_session(&mut tx, user).await?;
     tx.commit().await?;
     app.tell_password_changed(&me.email, &me.display_name, language);

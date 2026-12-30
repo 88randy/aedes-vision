@@ -1,6 +1,7 @@
 //! Files of a shipment: the receipt of the courier and what the laboratory signed.
 
 use aedes_domain::{
+    deeds::Deed,
     text,
     wolbachia::{MAX_PAPERS, Paper},
 };
@@ -21,7 +22,6 @@ use super::{READERS, TESTERS, shipments::lock};
 use crate::{
     App,
     auth::Member,
-    db,
     error::{ApiError, Result},
 };
 
@@ -102,7 +102,7 @@ async fn record(app: &App, member: &Member, shipment: Uuid, name: &str, id: Uuid
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_paper_added").await?;
+    member.did_with(&mut tx, Deed::PaperAdded, "select code from pcr_shipment where id = $1", shipment).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -142,7 +142,14 @@ pub async fn void(State(app): State<App>, member: Member, Path(id): Path<Uuid>) 
         .bind(member.membership)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "pcr_paper_removed").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::PaperRemoved,
+            "select e.code from pcr_file f join pcr_shipment e on e.id = f.shipment_id where f.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }

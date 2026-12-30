@@ -3,6 +3,7 @@
 use aedes_domain::{
     access::Role,
     board::ChangeKind,
+    deeds::Deed,
     field::{FieldLot, FieldPoint, PlannedRelease},
     points::{AssignmentsSaved, MAX_IMPORT_ROWS, MAX_WEEKS},
     releases::{
@@ -224,7 +225,7 @@ async fn plan(
     .execute(&mut *tx)
     .await?;
     let created = usize::try_from(created.rows_affected()).unwrap_or(usize::MAX);
-    db::audit(&mut tx, Some(member.organization), member.user, "releases_planned").await?;
+    member.did_with(&mut tx, Deed::ReleasesPlanned, "select name from person where id = $1", new.person_id).await?;
     tx.commit().await?;
     Ok(Json(AssignmentsSaved { created, skipped: plans.len().saturating_sub(created) }))
 }
@@ -233,7 +234,14 @@ async fn cancel(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
     take_out(&mut tx, &member, true, id).await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "release_cancelled").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::ReleaseCancelled,
+            "select p.code from release_plan r join release_point p on p.id = r.point_id where r.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -263,7 +271,14 @@ async fn void(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "release_voided").await?;
+    member
+        .did_with(
+            &mut tx,
+            Deed::ReleaseVoided,
+            "select p.code from release r join release_point p on p.id = r.point_id where r.id = $1",
+            id,
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -370,7 +385,7 @@ async fn add_lot(State(app): State<App>, member: Member, Json(new): Json<NewCaps
     .bind(member.membership)
     .execute(&mut *tx)
     .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_added").await?;
+    member.did_to(&mut tx, Deed::CapsuleLotAdded, &code).await?;
     tx.commit().await?;
     Ok(Json(code))
 }
@@ -402,7 +417,7 @@ async fn set_eggs(
         .bind(eggs_per_capsule)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_eggs_set").await?;
+    member.did_with(&mut tx, Deed::CapsuleLotEggsSet, "select code from capsule_lot where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
@@ -432,7 +447,7 @@ async fn close_lot(
         .bind(reason)
         .execute(&mut *tx)
         .await?;
-    db::audit(&mut tx, Some(member.organization), member.user, "capsule_lot_closed").await?;
+    member.did_with(&mut tx, Deed::CapsuleLotClosed, "select code from capsule_lot where id = $1", id).await?;
     tx.commit().await?;
     Ok(Json(()))
 }
