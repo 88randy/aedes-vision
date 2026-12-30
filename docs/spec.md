@@ -83,7 +83,7 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - Results are written by hand or taken from the template that the laboratory fills in. Each one keeps the shipment it answers. The last one of a sample can be undone with a reason.
 - Supervisors read samples and shipments. Only the lab and admins write.
 - For each sample the lab writes how many were positive and negative. The rest was invalid and stays without a result until it is tested again, so no mosquito counts twice.
-- A wrong result is corrected by voiding the sample with a reason and adding it again. The timeline of a bag includes its samples and results.
+- A sample that should not exist is voided with a reason. The timeline of a bag includes its samples and results.
 - **Prevalence** is positive over positive and negative, by quadrant and week of collection, with the 95 % interval of Wilson. Mosquitoes without a result are shown apart. Without results it says so instead of zero.
 
 ### Incidents
