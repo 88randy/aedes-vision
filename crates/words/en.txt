@@ -2054,3 +2054,9 @@ Pide un enlace a quien administra tu organización. Con él eliges una contrase�
 Si hay una cuenta con {}, en unos minutos recibirá un enlace. Vence en 30 minutos. = If there is an account with {}, it will receive a link in a few minutes. It expires in 30 minutes.
 ¿No llega? Busca en el correo no deseado. = Nothing arrived? Look in the spam folder.
 Enviarme un enlace = Send me a link
+Te escribiremos por correo = We will write to you by email
+Ya no te escribiremos por correo = We will no longer write to you by email
+Apagar = Turn off
+Avisos por correo = Notices by email
+Te escribimos lo que no has visto aquí después de 10 minutos, y al momento lo urgente = We write what you have not seen here after 10 minutes, and urgent things at once
+Apagados. Los avisos siguen en la campana = Off. Notices are still in the bell

@@ -6,18 +6,21 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use aedes_domain::{
-    access::{Me, Recovery, SecondFactor},
+    access::{Center, Me, Recovery, SecondFactor},
+    notices::Notice,
     people::{LinkDetails, LinkKind, NewLink},
 };
-use aedes_server::{mail::Mail, router};
+use aedes_server::{letters, mail::Mail, router};
 use axum::http::StatusCode;
-use common::{Client, PASSWORD, admin, developer, person};
+use common::{Client, PASSWORD, admin, developer, join, person};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::format_description::well_known::Rfc3339;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
 };
+use uuid::Uuid;
 
 const NEW: &str = "otra frase larga de prueba";
 const ASK: &str = "/api/auth/recovery";
@@ -190,4 +193,64 @@ async fn links_of_an_admin_go_by_email(pool: PgPool) {
     let link: NewLink = broken.post("/api/people/invitations", new).await.read();
     assert!(!link.is_emailed);
     broken.post("/api/links/inspect", json!({ "token": link.token })).await.read::<LinkDetails>();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn notices_that_nobody_saw_go_by_email(pool: PgPool) {
+    let (mut boss, north) = admin(&pool, "Norte", "jefa@example.test").await;
+    admin(&pool, "Sur", "jefe@example.test").await;
+    join(&pool, north, "sol@example.test", "supervisor").await;
+    join(&pool, north, "leo@example.test", "field").await;
+    let center = boss.get("/api/centers").await.read::<Vec<Center>>()[0].id;
+    let (post, url) = Post::open().await;
+    let mail = Mail::new(&url, "Aedes <avisos@example.test>", "https://aedes.example.test", false).unwrap();
+    let app = Client::server(&pool, false).await.with_mail(Some(mail));
+    let report = |text: &str, is_urgent: bool| {
+        json!({ "id": Uuid::now_v7(), "center_id": center, "kind": "other", "description": text,
+                "is_urgent": is_urgent })
+    };
+    let mut sol = Client::new(&pool).await;
+    sol.app = router(app.clone(), None, None);
+    sol.login("sol@example.test", PASSWORD).await.read::<Me>();
+
+    // What just happened waits, in case the person is looking at the page.
+    boss.post("/api/incidents", report("Se cayó una rama", false)).await.read::<Value>();
+    assert!(letters::write(&app).await.unwrap());
+    assert!(post.letters(0).await.is_empty());
+    sqlx::query("update incident set received_at = received_at - interval '11 minutes'").execute(&pool).await.unwrap();
+    sqlx::query(
+        "update membership set notices_emailed_at = now() - interval '1 hour',
+                                       notices_seen_at = now() - interval '1 hour'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    boss.post("/api/incidents", report("Hay un perro <suelto>", true)).await.read::<Value>();
+    assert!(letters::write(&app).await.unwrap() && letters::write(&app).await.unwrap());
+    let received = post.letters(1).await;
+    // One letter with both, for the supervisor: who reported them, the field staff and the other company hear nothing.
+    assert_eq!(received.len(), 1);
+    for part in ["<sol@example.test>", "Se cay=C3=B3 una rama", "&lt;suelto&gt;", "/incidencias/I-000002"] {
+        assert!(received[0].contains(part), "{part}: {}", received[0]);
+    }
+
+    // Seen on the page, or turned off, nothing leaves.
+    boss.post("/api/incidents", report("Otra urgente", true)).await.read::<Value>();
+    let until = sol.get("/api/notices").await.read::<Vec<Notice>>()[0].at.format(&Rfc3339).unwrap();
+    sol.post("/api/notices/seen", json!({ "until": until })).await.read::<()>();
+    assert_eq!(sol.get("/api/notices/email").await.read::<Option<bool>>(), Some(true));
+    sol.put("/api/notices/email", json!(false)).await.read::<()>();
+    assert_eq!(sol.get("/api/notices/email").await.read::<Option<bool>>(), Some(false));
+    boss.post("/api/incidents", report("La última urgente", true)).await.read::<Value>();
+    assert!(letters::write(&app).await.unwrap());
+    assert_eq!(post.letters(1).await.len(), 1);
+    assert_eq!(boss.get("/api/notices/email").await.read::<Option<bool>>(), None);
+
+    // When the service fails, it goes out later.
+    sol.put("/api/notices/email", json!(true)).await.read::<()>();
+    boss.post("/api/incidents", report("Con el correo caído", true)).await.read::<Value>();
+    let broken = Mail::new("smtp://127.0.0.1:1", "avisos@example.test", "https://aedes.example.test", false).unwrap();
+    assert!(!letters::write(&app.clone().with_mail(Some(broken))).await.unwrap());
+    assert!(letters::write(&app).await.unwrap());
+    assert_eq!(post.letters(2).await.len(), 2);
 }

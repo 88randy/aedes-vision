@@ -21,6 +21,7 @@ mod incidents;
 mod inventory;
 mod lab;
 mod labels;
+pub mod letters;
 mod links;
 pub mod mail;
 mod messages;

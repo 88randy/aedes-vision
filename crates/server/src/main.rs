@@ -1,6 +1,8 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, demo, mail::Mail, photos::Photos, push, router, streets, weather, web};
+use aedes_server::{
+    App, admin, cleaning, db, demo, letters, mail::Mail, photos::Photos, push, router, streets, weather, web,
+};
 use sqlx::{
     ConnectOptions,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -117,6 +119,7 @@ async fn serve() -> Outcome {
     }
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     tokio::spawn(cleaning::keep_clean(app.clone()));
+    tokio::spawn(letters::keep_writing(app.clone()));
     tokio::spawn(weather::keep_current(app.clone()));
     tokio::spawn(streets::keep_current(app.clone()));
     let address = listen();
