@@ -12,6 +12,7 @@ const NAMES = [
   "Open-Meteo.com",
   "Wolbachia",
   "Dengue",
+  "Pyrobyte",
   "Zoom",
   "Enter",
   "Tab",
