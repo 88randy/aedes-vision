@@ -27,7 +27,7 @@ const ASK: &str = "/api/auth/recovery";
 
 /// A mail service that keeps what it receives.
 #[derive(Clone, Default)]
-struct Post(Arc<Mutex<Vec<String>>>);
+struct Post(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<(&'static str, &'static str)>>>);
 
 impl Post {
     async fn open() -> (Self, String) {
@@ -59,6 +59,7 @@ impl Post {
                     text.push_str(&line);
                     ""
                 }
+                None if self.answer(&line).is_some() => self.answer(&line).unwrap(),
                 None if line.starts_with("DATA") => {
                     letter = Some(String::new());
                     "354 go on\r\n"
@@ -68,6 +69,15 @@ impl Post {
             stream.write_all(answer.as_bytes()).await.unwrap();
             line.clear();
         }
+    }
+
+    /// What it says to the lines that have a text, like an address.
+    fn answer(&self, line: &str) -> Option<&'static str> {
+        self.1.lock().unwrap().iter().find(|(text, _)| line.contains(text)).map(|(_, answer)| *answer)
+    }
+
+    fn fails(&self, with: &[(&'static str, &'static str)]) {
+        *self.1.lock().unwrap() = with.to_vec();
     }
 
     /// Waits for this many, because nobody waits for them on the web.
@@ -129,6 +139,22 @@ async fn a_forgotten_password_changes_with_a_link(pool: PgPool) {
     again.login("luz@example.test", PASSWORD).await.fails(StatusCode::UNAUTHORIZED, "invalid_credentials");
     again.login("luz@example.test", NEW).await.read::<Me>();
     assert!(!post.letters(3).await[2].contains("/enlace#"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn whoever_uses_the_link_of_an_admin_the_owner_of_the_account_hears(pool: PgPool) {
+    let (boss, north) = admin(&pool, "Norte", "jefa@example.test").await;
+    join(&pool, north, "luz@example.test", "field").await;
+    let (post, url) = Post::open().await;
+    let mut writer = with_mail(&pool, &url).await;
+    writer.cookie = boss.cookie;
+    let luz = "select m.id from membership m join app_user u on u.id = m.user_id where u.email = 'luz@example.test'";
+    let luz: Uuid = sqlx::query_scalar(luz).fetch_one(&pool).await.unwrap();
+    let link: NewLink = writer.post(&format!("/api/people/{luz}/recovery"), json!({})).await.read();
+    let mut anyone = with_mail(&pool, &url).await;
+    anyone.post("/api/links/accept", json!({ "token": link.token, "password": NEW })).await.read::<Me>();
+    let letters = post.letters(2).await;
+    assert!(letters[1].contains("<luz@example.test>") && !letters[1].contains("/enlace#"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -253,4 +279,57 @@ async fn notices_that_nobody_saw_go_by_email(pool: PgPool) {
     assert!(!letters::write(&app.clone().with_mail(Some(broken))).await.unwrap());
     assert!(letters::write(&app).await.unwrap());
     assert_eq!(post.letters(2).await.len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bad_address_stops_nobody_and_a_failure_loses_nothing(pool: PgPool) {
+    let (mut boss, north) = admin(&pool, "Norte", "jefa@example.test").await;
+    for name in ["bad", "full", "sol", "eva"] {
+        join(&pool, north, &format!("{name}@example.test"), "supervisor").await;
+    }
+    let center = boss.get("/api/centers").await.read::<Vec<Center>>()[0].id;
+    let (post, url) = Post::open().await;
+    let mail = Mail::new(&url, "Aedes <avisos@example.test>", "https://aedes.example.test", false).unwrap();
+    let app = Client::server(&pool, false).await.with_mail(Some(mail));
+    let report = json!({ "id": Uuid::now_v7(), "center_id": center, "kind": "other", "description": "Hay un perro",
+                         "is_urgent": true });
+    boss.post("/api/incidents", report).await.read::<Value>();
+    sqlx::query("update membership set notices_emailed_at = now() - interval '1 hour'").execute(&pool).await.unwrap();
+    let told = || async {
+        sqlx::query_scalar::<_, String>(
+            "select u.email from membership m join app_user u on u.id = m.user_id
+             where m.notices_emailed_at > now() - interval '30 minutes' order by 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+
+    // The whole service refuses, for example because its password expired.
+    post.fails(&[("MAIL FROM", "550 not yours\r\n")]);
+    assert!(!letters::write(&app).await.unwrap());
+    assert!(told().await.is_empty());
+
+    // Two addresses fail, and the others receive theirs, whoever goes first.
+    post.fails(&[("bad@", "550 nobody here\r\n"), ("full@", "452 no room\r\n")]);
+    for _ in 0..200 {
+        letters::write(&app).await.unwrap();
+        if told().await == ["bad@example.test", "eva@example.test", "sol@example.test"] {
+            break;
+        }
+        // A refused address counts only when a letter for someone else goes out later.
+        sqlx::query(
+            "update membership m set notices_emailed_at = now() - interval '1 hour' from app_user u
+             where u.id = m.user_id and u.email = 'sol@example.test'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(told().await, ["bad@example.test", "eva@example.test", "sol@example.test"]);
+
+    // The full one receives it when there is room.
+    post.fails(&[]);
+    assert!(letters::write(&app).await.unwrap());
+    assert!(post.letters(1).await.last().unwrap().contains("<full@example.test>"));
 }

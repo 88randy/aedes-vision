@@ -34,6 +34,8 @@ const MOST_IN_CENTER: usize = 200;
 const MOST: usize = 2000;
 /// Changes made by another program are noticed this often, and a failure is tried again.
 const TURN: Duration = Duration::from_secs(60);
+/// After several failures.
+const LONGEST_REST: Duration = Duration::from_secs(60 * 60);
 const OLD: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 const LONGEST: Duration = Duration::from_secs(30 * 60);
 const WORLD_ZOOM: u8 = 5;
@@ -143,12 +145,18 @@ impl Streets {
 /// Without the program there is nothing to do.
 pub async fn keep_current(app: App) {
     let Some(streets) = &app.streets else { return };
+    let mut rest = TURN;
     loop {
-        if let Err(error) = update(&app).await {
-            tracing::error!(%error, "the streets were not brought");
-            streets.has_failed.store(true, Ordering::Relaxed);
-        }
-        let _ = tokio::time::timeout(TURN, streets.changed.notified()).await;
+        rest = match update(&app).await {
+            Ok(()) => TURN,
+            Err(error) => {
+                tracing::error!(%error, "the streets were not brought");
+                streets.has_failed.store(true, Ordering::Relaxed);
+                // Each try can download tens of megabytes. A person can ask for one at any time.
+                (rest * 2).min(LONGEST_REST)
+            }
+        };
+        let _ = tokio::time::timeout(rest, streets.changed.notified()).await;
     }
 }
 

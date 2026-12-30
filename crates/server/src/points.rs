@@ -138,7 +138,7 @@ async fn change(
             .await?;
     let (longitude, latitude, was_active) = before.ok_or(ApiError::NotFound)?;
     if change.is_active && !was_active {
-        territory::set_active(&mut tx, &member, Kind::Sampling, id, true, None).await?;
+        territory::set_active(&mut tx, &member, Kind::Sampling, &[id], true, None).await?;
     }
     let (from, to) = ([longitude, latitude], [point.longitude, point.latitude]);
     if from != to {
@@ -148,7 +148,7 @@ async fn change(
         territory::move_point(&mut tx, &member, id, from, to).await?;
     }
     if was_active && !change.is_active {
-        territory::set_active(&mut tx, &member, Kind::Sampling, id, false, None).await?;
+        territory::set_active(&mut tx, &member, Kind::Sampling, &[id], false, None).await?;
     }
     sqlx::query("update sampling_point set name = $2 where id = $1")
         .bind(id)

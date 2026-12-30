@@ -78,7 +78,7 @@ New phones install the last version sent to everyone, from Organización, Teléf
 
 The server downloads it by itself: the world from far away (15 MB), and the streets around each center, in any country (about 30 MB for a large city). It looks around the points of each center and the place that someone marked for it, a moment after they are saved, and once every three months for the new streets. The file is the same for every organization, and each phone keeps a copy. A center without points or a place has no streets, and the interface says so to whoever administers.
 
-It needs to reach `build.protomaps.com`. If it fails, the interface says so and it tries again every minute. The reason is in `docker compose logs server`. Without internet, leave `MAP_TOOL=` empty in `server.env` and maps show the points alone. `MAP_SOURCE` changes the address of the file with the whole world.
+It needs to reach `build.protomaps.com`. If it fails, the interface says so and it tries again, first in two minutes and then less often, up to once an hour. The reason is in `docker compose logs server`. Without internet, leave `MAP_TOOL=` empty in `server.env` and maps show the points alone. `MAP_SOURCE` changes the address of the file with the whole world.
 
 It is served without signing in, and contains only public data from OpenStreetMap.
 
@@ -119,6 +119,8 @@ Any service with SMTP works. In `server.env`:
 | `MAIL_URL`  | `smtps://USER:PASSWORD@smtp.example.org` or `smtp://…:587?tls=required`       |
 | `MAIL_FROM` | `Aedes Vision <avisos@example.org>`, an address that the service lets you use |
 | `SITE_URL`  | `https://aedes.example.org`, where the links open                             |
+
+When the service fails, notices wait for up to a day and then stay only on the web.
 
 Special characters of the user and the password go encoded, like `%40` for `@`. The server does not start when a value is wrong, and does not send without encryption. Follow what the service says about SPF, DKIM and DMARC for your domain, or the letters end in spam.
 

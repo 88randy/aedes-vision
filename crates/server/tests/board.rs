@@ -14,7 +14,7 @@ use aedes_domain::{
     week::WeekStart,
 };
 use axum::http::StatusCode;
-use common::{Client, PASSWORD, admin, connect, field_person, join};
+use common::{Client, PASSWORD, admin, blocked, connect, field_person, join};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Date, Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -380,4 +380,32 @@ async fn undoing_does_not_plan_what_nobody_can_do(pool: PgPool) {
     s.boss.put(&point, json!({ "is_active": true, "reason": "Volvieron" })).await.read::<()>();
     s.boss.post(&undo, json!({})).await.read::<()>();
     assert_eq!(s.cards().await, [(s.leo, 1, 3)]);
+}
+
+/// The board looks at the points and the people after whoever is changing them, not before.
+#[sqlx::test(migrations = "../../migrations")]
+async fn nobody_plans_with_what_is_being_retired(pool: PgPool) {
+    let mut s = setup(&pool).await;
+    let body = s.body(json!([{ "source": s.source(Work::Visit, None), "to": s.slot(s.leo, 1), "limit": null,
+                               "quantity": null }]));
+    let organization = "select organization_id::text from center limit 1";
+    let organization: String = sqlx::query_scalar(organization).fetch_one(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 1))")
+        .bind(organization)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("update sampling_point set is_active = false where id = $1")
+        .bind(s.points[0])
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let moving = s.boss.post("/api/board/moves", body);
+    let retiring = async {
+        blocked(&pool, 1).await;
+        tx.commit().await.unwrap();
+    };
+    let (moved, ()) = tokio::join!(moving, retiring);
+    assert_eq!(moved.read::<Moved>().moved, 2);
 }

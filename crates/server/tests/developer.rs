@@ -150,6 +150,8 @@ async fn an_organization_cannot_take_the_account_of_a_developer(pool: PgPool) {
     let older: NewLink = boss.post(&path, json!({})).await.read();
 
     admin::set_developer(&pool, "Eva@Norte.test", true).await.unwrap();
+    let written = "select count(*) from audit_event where action = 'developer_allowed_by_operator'";
+    assert_eq!(sqlx::query_scalar::<_, i64>(written).fetch_one(&pool).await.unwrap(), 1);
     boss.post(&path, json!({})).await.fails(StatusCode::CONFLICT, "developer_account");
     boss.post("/api/links/accept", with_password(&older.token)).await.fails(StatusCode::CONFLICT, "developer_account");
     let mut dev = developer(&pool, "dev@taller.test").await;

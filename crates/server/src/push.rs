@@ -289,6 +289,7 @@ impl App {
             To::People(one, _) | To::Signer(one, ..) | To::Everyone(Some(one)) => vec![*one],
             To::Everyone(None) => sqlx::query_scalar("select organization_ids()").fetch_all(&self.pool).await?,
         };
+        let mut broken = 0;
         for organization in organizations {
             let phones = self.phones(organization, &to).await?;
             for group in phones.chunks(TOGETHER) {
@@ -310,8 +311,14 @@ impl App {
                     }
                 }
                 if failed == group.len() {
-                    return Err("Firebase is not working".into());
+                    // One organization can have a single phone that fails. Several in a row are not a coincidence.
+                    broken += 1;
+                    if broken == 3 {
+                        return Err("Firebase is not working".into());
+                    }
+                    break;
                 }
+                broken = 0;
             }
         }
         Ok(())

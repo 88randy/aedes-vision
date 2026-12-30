@@ -247,6 +247,7 @@ pub(crate) async fn begin_change(
 
 /// One change at a time in each center. It also waits for whoever is assigning from the lists.
 async fn lock_center(conn: &mut PgConnection, member: &Member, center: Uuid) -> Result<()> {
+    db::hold_people_and_points(conn, member.organization).await?;
     member.require_center(&mut *conn, center).await?;
     let open: Option<bool> = sqlx::query_scalar("select is_active from center where id = $1 for no key update")
         .bind(center)
@@ -431,27 +432,36 @@ async fn cancel(conn: &mut PgConnection, is_release: bool, ids: &[Uuid], change:
 /// Who or what can no longer take part in the plan.
 pub enum Lost<'a> {
     Center(Uuid),
-    Point(Uuid),
-    Person { id: Uuid, stays_in: &'a [Uuid] },
+    /// Of the same kind.
+    Points {
+        is_release: bool,
+        ids: &'a [Uuid],
+    },
+    Person {
+        id: Uuid,
+        stays_in: &'a [Uuid],
+    },
 }
 
 /// Cancels what was planned from today on and nobody did. What was done keeps its plan.
 pub async fn free_plans(conn: &mut PgConnection, lost: Lost<'_>) -> Result<()> {
-    let (center, point, person, stays_in) = match lost {
-        Lost::Center(id) => (Some(id), None, None, &[][..]),
-        Lost::Point(id) => (None, Some(id), None, &[][..]),
-        Lost::Person { id, stays_in } => (None, None, Some(id), stays_in),
+    let (center, points, person, stays_in, kinds) = match lost {
+        Lost::Center(id) => (Some(id), None, None, &[][..], &[false, true][..]),
+        Lost::Points { is_release, ids } => {
+            (None, Some(ids), None, &[][..], if is_release { &[true][..] } else { &[false] })
+        }
+        Lost::Person { id, stays_in } => (None, None, Some(id), stays_in, &[false, true][..]),
     };
-    for is_release in [false, true] {
+    for is_release in kinds.iter().copied() {
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "select id from planned
              where is_release = $1 and due_on >= app_today(center_id) and ($2::uuid is null or center_id = $2)
-               and ($3::uuid is null or point_id = $3) and ($4::uuid is null or membership_id = $4)
+               and ($3::uuid[] is null or point_id = any($3)) and ($4::uuid is null or membership_id = $4)
                and not (center_id = any($5))",
         )
         .bind(is_release)
         .bind(center)
-        .bind(point)
+        .bind(points)
         .bind(person)
         .bind(stays_in)
         .fetch_all(&mut *conn)
@@ -771,10 +781,6 @@ async fn put_back(
     let mut people: Vec<Uuid> = before.iter().map(|row| row.1).collect();
     people.sort_unstable();
     people.dedup();
-    sqlx::query("select id from membership where id = any($1) order by id for share")
-        .bind(&people)
-        .execute(&mut *conn)
-        .await?;
     let still_there: i64 = sqlx::query_scalar(
         "select count(*) from membership m join membership_center c on c.membership_id = m.id and c.center_id = $2
          where m.id = any($1) and m.role = 'field' and m.is_active",

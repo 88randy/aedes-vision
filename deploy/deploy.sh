@@ -20,6 +20,10 @@ if VERSION=$new docker compose run --rm owner && start "$new"; then
   sed -i '/^VERSION=/d' .env
   echo "VERSION=$new" >> .env
   docker image prune --force > /dev/null
+  # Only this version and the one before stay on the disk.
+  image=$(VERSION=$new docker compose config --images | sed -n "s/:$new\$//p" | head -n 1)
+  docker image ls --format '{{.Repository}}:{{.Tag}}' "$image" |
+    grep -vxF -e "$image:$new" -e "$image:${previous:-$new}" | xargs -r docker image rm > /dev/null || true
   echo "version $new is in production"
   exit
 fi

@@ -45,6 +45,18 @@ pub async fn lock_territory(conn: &mut PgConnection, organization: Uuid) -> sqlx
     Ok(())
 }
 
+/// The people and the points stay as they are until the end, for whoever plans with them. Several can plan at once.
+pub async fn hold_people_and_points(conn: &mut PgConnection, organization: Uuid) -> sqlx::Result<()> {
+    for which in [0_i64, 1] {
+        sqlx::query("select pg_advisory_xact_lock_shared(hashtextextended($1, $2))")
+            .bind(organization.to_string())
+            .bind(which)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Goods of an organization move one operation at a time, so nobody takes what someone else just took.
 pub async fn lock_inventory(conn: &mut PgConnection, organization: Uuid) -> sqlx::Result<()> {
     sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 2))")

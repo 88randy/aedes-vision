@@ -102,6 +102,8 @@ sql -U postgres aedes -c "insert into _sqlx_migrations (version, description, su
 sed -i 's/encode zstd gzip/header x-test new/' caddy/Caddyfile
 ./deploy.sh 1.0.0 2> log || { cat log; exit 1; }
 curl --silent --insecure --head https://localhost/ | grep -i "x-test: new" > /dev/null
+# Versions that are not in use leave the disk.
+[ "$(docker image ls --format '{{.Tag}}' "$IMAGE")" = 1.0.0 ]
 
 step "the owner resets a password, and the server deletes what is old"
 password="otra clave larga de prueba"
