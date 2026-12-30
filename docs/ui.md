@@ -38,7 +38,7 @@ Based on "How to unslop your UI", parts 1 to 3, by @gkurttech. The users are not
 
 ## Color and icons
 
-- Grays are neutral. Main text is `--ink` and details are `--ink-soft`. Blue is the only brand color. `--action` is for what can be pressed and for what is chosen.
+- The colors are the ones of the brand: blue and cyan over slate grays, and navy at night. Main text is `--ink` and details are `--ink-soft`. `--action` is for what can be pressed and for what is chosen. `--chart` is for the bars of what was measured.
 - Color only carries meaning, and always with text or an icon. No gradients or glows.
 - Badges are for exceptions, not for every row.
 - A pulsing dot means it is happening now.

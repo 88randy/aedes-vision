@@ -18,6 +18,10 @@ pub fn Entry(children: Children) -> impl IntoView {
         <main class="entry">
             <Brand />
             <div class="stack">{children()}</div>
+            <p class="maker soft">
+                {t!("Desarrollado por")}" "
+                <a href="https://pyrobyte.com.mx" target="_blank" rel="noopener">"Pyrobyte"</a>
+            </p>
         </main>
     }
 }

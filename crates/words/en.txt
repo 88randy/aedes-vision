@@ -2046,3 +2046,4 @@ Ct dengue = Dengue Ct
 No se buscó = Not looked for
 Cuadrante {quadrant} = Quadrant {quadrant}
 Si hay varios positivos, escribe el Ct más bajo. = With several positives, write the lowest Ct.
+Desarrollado por = Developed by
