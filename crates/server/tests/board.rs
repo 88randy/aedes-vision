@@ -7,6 +7,7 @@ use aedes_domain::{
     access::{Center, Me},
     board::{Board, Change, ChangeKind, CopiedWeek, Moved, Slot, Source, Work},
     field::{BatchReport, Snapshot},
+    filters::Page,
     people::NewLink,
     points::FieldPerson,
     territory::SaveReport,
@@ -112,7 +113,12 @@ impl Setup {
     }
 
     async fn changes(&mut self) -> Vec<Change> {
-        self.boss.get(&format!("/api/board/changes?center_id={}", self.center)).await.read()
+        self.found("").await
+    }
+
+    async fn found(&mut self, filter: &str) -> Vec<Change> {
+        let path = format!("/api/board/changes?center_id={}{filter}", self.center);
+        self.boss.get(&path).await.read::<Page<Change>>().rows
     }
 
     /// Points by person and day.
@@ -154,6 +160,16 @@ async fn a_quadrant_is_handed_out_moved_and_put_back(pool: PgPool) {
     assert_eq!(line.from.as_ref().unwrap().0, "Leo");
     assert_eq!(line.to.as_ref().unwrap(), &("Ana".to_owned(), s.slot(s.ana, 3).due_on));
 
+    let quadrant = s.quadrant;
+    for (filter, expected) in [
+        (format!("&kind=moved&quadrant={quadrant}"), 1),
+        ("&kind=copied".to_owned(), 0),
+        ("&quadrant=none".to_owned(), 0),
+        (format!("&person={}", Uuid::nil()), 0),
+        ("&to=2020-01-01".to_owned(), 0),
+    ] {
+        assert_eq!(s.found(&filter).await.len(), expected, "{filter}");
+    }
     let undo = format!("/api/board/changes/{}/undo", changes[0].id);
     s.boss.post(&undo, json!({})).await.read::<()>();
     assert_eq!(s.cards().await, [(s.leo, 1, 3)]);

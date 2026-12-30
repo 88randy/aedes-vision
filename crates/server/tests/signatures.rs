@@ -7,7 +7,7 @@ use aedes_domain::{
     access::Center,
     field::{BatchReport, Snapshot},
     inventory::{Lot, Saved, Supply},
-    signatures::{PaperContent, Side, Signer, Unsigned},
+    signatures::{PaperContent, Side, Signer, UnsignedList},
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, connect, field_person, join};
@@ -50,8 +50,14 @@ async fn signers(client: &mut Client, paper: &str, folio: i32) -> Vec<Signer> {
 }
 
 async fn unsigned(client: &mut Client, center: Uuid) -> Vec<(i32, Side, Option<String>)> {
-    let papers: Vec<Unsigned> = client.get(&format!("/api/unsigned?center_id={center}")).await.read();
-    papers.into_iter().map(|p| (p.folio, p.side, p.person_name)).collect()
+    let mut papers = Vec::new();
+    for motorcycles in [false, true] {
+        let path = format!("/api/unsigned?center_id={center}&motorcycles={motorcycles}");
+        let list: UnsignedList = client.get(&path).await.read();
+        assert_eq!(list.total, list.rows.len() as i64);
+        papers.extend(list.rows.into_iter().map(|p| (p.folio, p.side, p.person_name)));
+    }
+    papers
 }
 
 async fn send(phone: &mut Client, signatures: Value) -> Vec<String> {
@@ -81,6 +87,8 @@ async fn goods_are_signed_on_the_screen_or_on_the_phone(pool: PgPool) {
     let name = signers(&mut boss, "voucher", first).await[1].name.clone();
     let waiting = |folio| (folio, Side::Receives, name.clone());
     assert_eq!(unsigned(&mut boss, north).await, [waiting(second), waiting(first)]);
+    let path = format!("/api/unsigned?center_id={north}&motorcycles=false&text={first}");
+    assert_eq!(boss.get(&path).await.read::<UnsignedList>().rows[0].folio, first);
 
     let path = format!("/api/signatures/voucher/{first}");
     let sign = |side: &str, drawing: Value| json!({ "side": side, "drawing": drawing });

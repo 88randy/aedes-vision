@@ -7,7 +7,7 @@ use aedes_domain::{
     access::Center,
     filters::Page,
     inventory::{Carrier, Lot, LotDetail, Movement, MovementKind, Saved, Stock, Supply, Warehouse},
-    signatures::Unsigned,
+    signatures::UnsignedList,
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, blocked, join};
@@ -424,7 +424,8 @@ async fn a_center_keeps_goods_in_several_warehouses(pool: PgPool) {
     assert_eq!(ledger(&format!("&warehouse_id={}", cold.id)).await, (30, 30));
 
     // Nobody else has to sign for it: only what Luis took and brought back waits.
-    let papers: Vec<Unsigned> = chief.get(&format!("/api/unsigned?center_id={c1}")).await.read();
+    let papers =
+        chief.get(&format!("/api/unsigned?center_id={c1}&motorcycles=false")).await.read::<UnsignedList>().rows;
     assert!(papers.iter().all(|p| p.person_name.is_some()));
     assert_eq!(papers.len(), 2);
 

@@ -6,6 +6,7 @@ use aedes_domain::{
         Absence, AbsenceKind, Board, Change, ChangeKind, ChangeLine, CopiedWeek, CopyWeek, Free, Group, MAX_MOVES,
         Member as Person, Move, Moved, Moves, NewAbsence, Slot, Source, Work,
     },
+    filters::Page,
     points::MAX_WEEKS,
     releases::MAX_RELEASE,
 };
@@ -24,10 +25,10 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result, taken},
+    filters::OrNone,
 };
 
 const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
-const CHANGES_SHOWN: i64 = 60;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -609,11 +610,6 @@ async fn copy(State(app): State<App>, member: Member, Json(new): Json<CopyWeek>)
     Ok(Json(copied))
 }
 
-#[derive(Deserialize)]
-struct InCenter {
-    center_id: Uuid,
-}
-
 #[derive(FromRow)]
 struct LineRow {
     change_id: Uuid,
@@ -626,21 +622,53 @@ struct LineRow {
     to_day: Option<Date>,
 }
 
+#[derive(Deserialize)]
+struct ChangeSearch {
+    center_id: Uuid,
+    /// When it was made.
+    from: Option<Date>,
+    to: Option<Date>,
+    kind: Option<ChangeKind>,
+    quadrant: Option<OrNone>,
+    /// Who lost or got the work.
+    person: Option<Uuid>,
+    after: Option<Uuid>,
+}
+
 async fn changes(
     State(app): State<App>,
     member: Member,
-    Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Vec<Change>>> {
+    Query(search): Query<ChangeSearch>,
+) -> Result<Json<Page<Change>>> {
     member.require(PLANNERS)?;
     let mut tx = member.begin(&app).await?;
-    member.require_center(&mut tx, center_id).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let quadrant = search.quadrant.unwrap_or_default();
     let changes: Vec<(Uuid, String, String, OffsetDateTime, bool)> = sqlx::query_as(
         "select c.id, c.kind::text, u.display_name, c.made_at, c.undone_at is not null
          from plan_change c join membership m on m.id = c.made_by join app_user u on u.id = m.user_id
-         where c.center_id = $1 order by c.made_at desc, c.id desc limit $2",
+                            join center_calendar o on o.center_id = c.center_id
+         where c.center_id = $1
+           and ($2::date is null or c.made_at >= $2::date::timestamp at time zone o.time_zone)
+           and ($3::date is null or c.made_at < ($3::date + 1)::timestamp at time zone o.time_zone)
+           and ($4::text is null or c.kind::text = $4)
+           and (($5::uuid is null and not $6 and $7::uuid is null)
+                or exists (select 1 from plan_change_line l
+                           where l.change_id = c.id
+                             and ($5 is null or l.quadrant_id = $5) and (not $6 or l.quadrant_id is null)
+                             and ($7 is null or $7 in (l.from_person, l.to_person))))
+           and ($8::uuid is null or (c.made_at, c.id) < (select a.made_at, a.id from plan_change a where a.id = $8))
+         order by c.made_at desc, c.id desc limit $9",
     )
-    .bind(center_id)
-    .bind(CHANGES_SHOWN)
+    .bind(search.center_id)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(search.kind.map(ChangeKind::as_str))
+    .bind(quadrant.id)
+    .bind(quadrant.none)
+    .bind(search.person)
+    .bind(search.after)
+    .bind(Page::<Change>::SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await?;
     let lines: Vec<LineRow> = sqlx::query_as(
@@ -676,7 +704,7 @@ async fn changes(
             Ok(Change { id, kind, by, at, is_undone, lines: lines_of(id) })
         })
         .collect::<Result<Vec<_>>>()
-        .map(Json)
+        .map(|changes| Json(Page::of(changes, |change| change.id)))
 }
 
 /// Puts everything of a change where it was, or nothing when part of it was already used.

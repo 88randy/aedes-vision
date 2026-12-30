@@ -2,7 +2,8 @@
 
 use aedes_domain::{
     access::Role,
-    lab::{Bag, EggCount, MAX_MARKS, Mark, NewCount, PendingBag, Photo},
+    filters::Page,
+    lab::{Bag, BagsLeft, EggCount, MAX_MARKS, Mark, NewCount, PendingBag, Photo},
     text,
 };
 use axum::{
@@ -15,7 +16,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -23,6 +24,7 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result, taken},
+    filters::OrNone,
 };
 
 const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
@@ -30,6 +32,7 @@ const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/lab/bags", get(pending))
+        .route("/lab/bags/count", get(left))
         .route("/lab/bags/{code}/receive", post(receive))
         .route("/lab/visits/{id}/return", post(give_back))
         .route("/lab/photos/{id}", get(photo))
@@ -46,36 +49,110 @@ struct InCenter {
     center_id: Uuid,
 }
 
-async fn pending(
+async fn left(
     State(app): State<App>,
     member: Member,
     Query(InCenter { center_id }): Query<InCenter>,
-) -> Result<Json<Vec<PendingBag>>> {
+) -> Result<Json<BagsLeft>> {
     member.require(COUNTERS)?;
     let mut tx = member.begin(&app).await?;
     member.require_center(&mut tx, center_id).await?;
-    let rows: Vec<(String, String, OffsetDateTime, bool)> = sqlx::query_as(
-        "select v.bag_code, p.name, v.happened_at, r.visit_id is not null
+    let (to_count, on_the_way) = sqlx::query_as(
+        "select count(r.visit_id), count(*) - count(r.visit_id)
+         from visit v left join bag_receipt r on r.visit_id = v.id
+         where v.center_id = $1 and v.result = 'collected' and v.voided_at is null
+           and not exists (select 1 from egg_count c where c.visit_id = v.id and c.voided_at is null)",
+    )
+    .bind(center_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(Json(BagsLeft { to_count, on_the_way }))
+}
+
+#[derive(Deserialize)]
+struct Search {
+    center_id: Uuid,
+    /// Already in the lab, or still on its way.
+    #[serde(default)]
+    on_the_way: bool,
+    text: Option<String>,
+    /// When it was collected.
+    from: Option<Date>,
+    to: Option<Date>,
+    eggs: Option<bool>,
+    quadrant: Option<OrNone>,
+    person: Option<Uuid>,
+    after: Option<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+struct BagRow {
+    visit_id: Uuid,
+    code: String,
+    point_code: String,
+    point_name: String,
+    collected_by: String,
+    collected_at: OffsetDateTime,
+    has_eggs: bool,
+}
+
+/// The ones that have waited the most go first.
+async fn pending(
+    State(app): State<App>,
+    member: Member,
+    Query(search): Query<Search>,
+) -> Result<Json<Page<PendingBag>>> {
+    member.require(COUNTERS)?;
+    let mut tx = member.begin(&app).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let quadrant = search.quadrant.unwrap_or_default();
+    let rows: Vec<BagRow> = sqlx::query_as(
+        "select v.id as visit_id, v.bag_code as code, p.code as point_code, p.name as point_name,
+                who.name as collected_by, v.happened_at as collected_at, coalesce(v.has_eggs, false) as has_eggs
          from visit v
+         join center_calendar o on o.center_id = v.center_id
          join sampling_point p on p.id = v.point_id
+         join person who on who.id = v.membership_id
+         left join area b on b.id = p.block_id
          left join bag_receipt r on r.visit_id = v.id
          where v.center_id = $1 and v.result = 'collected' and v.voided_at is null
            and not exists (select 1 from egg_count c where c.visit_id = v.id and c.voided_at is null)
-         order by r.received_at, v.happened_at, v.id limit 1000",
+           and (r.visit_id is null) = $2
+           and is_found($3, v.bag_code, p.code, p.name, who.name)
+           and ($4::date is null or v.happened_at >= $4::date::timestamp at time zone o.time_zone)
+           and ($5::date is null or v.happened_at < ($5::date + 1)::timestamp at time zone o.time_zone)
+           and ($6::boolean is null or coalesce(v.has_eggs, false) = $6)
+           and ($7::uuid is null or b.quadrant_id = $7) and (not $8 or b.quadrant_id is null)
+           and ($9::uuid is null or v.membership_id = $9)
+           and ($10::uuid is null
+                or (coalesce(r.received_at, v.happened_at), v.id) >
+                   (select coalesce(q.received_at, a.happened_at), a.id
+                    from visit a left join bag_receipt q on q.visit_id = a.id where a.id = $10))
+         order by coalesce(r.received_at, v.happened_at), v.id limit $11",
     )
-    .bind(center_id)
+    .bind(search.center_id)
+    .bind(search.on_the_way)
+    .bind(&search.text)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(search.eggs)
+    .bind(quadrant.id)
+    .bind(quadrant.none)
+    .bind(search.person)
+    .bind(search.after)
+    .bind(Page::<PendingBag>::SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|(code, point_name, collected_at, is_received)| PendingBag {
-                code,
-                point_name,
-                collected_at,
-                is_received,
-            })
-            .collect(),
-    ))
+    let bags = rows.into_iter().map(|row| PendingBag {
+        visit_id: row.visit_id,
+        code: row.code,
+        point_code: row.point_code,
+        point_name: row.point_name,
+        collected_by: row.collected_by,
+        collected_at: row.collected_at,
+        has_eggs: row.has_eggs,
+    });
+    Ok(Json(Page::of(bags.collect(), |bag| bag.visit_id)))
 }
 
 /// Scanning a bag receives it. Scanning it again only opens it.

@@ -7,7 +7,8 @@ use std::io::Cursor;
 
 use aedes_domain::{
     access::Center,
-    lab::{Bag, PendingBag, Photo},
+    filters::Page,
+    lab::{Bag, BagsLeft, PendingBag, Photo},
 };
 use axum::{
     body::Body,
@@ -57,6 +58,16 @@ async fn setup(pool: &PgPool, name: &str) -> (Client, Client, Uuid) {
     (boss, lab, organization)
 }
 
+/// Bags to count and bags on their way, as the numbers and the lists say.
+async fn left(lab: &mut Client, center: Uuid) -> (i64, i64) {
+    let number: BagsLeft = lab.get(&format!("/api/lab/bags/count?center_id={center}")).await.read();
+    let list = format!("/api/lab/bags?center_id={center}");
+    let to_count: Page<PendingBag> = lab.get(&list).await.read();
+    let coming: Page<PendingBag> = lab.get(&format!("{list}&on_the_way=true")).await.read();
+    assert_eq!((to_count.rows.len() as i64, coming.rows.len() as i64), (number.to_count, number.on_the_way));
+    (number.to_count, number.on_the_way)
+}
+
 fn count(bag: &Bag, photo: &Photo, marks: Value, corrects: Value) -> Value {
     json!({ "visit_id": bag.visit_id, "photo_id": photo.id, "marks": marks, "corrects": corrects })
 }
@@ -66,17 +77,16 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
     let (mut boss, mut lab, organization) = setup(&pool, "norte").await;
     bag(&pool, organization, "C1", "B-1").await;
     let center = lab.get("/api/centers").await.read::<Vec<Center>>()[0].id;
-    let list = format!("/api/lab/bags?center_id={center}");
-    assert!(!lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
+    assert_eq!(left(&mut lab, center).await, (0, 1));
 
     let opened: Bag = lab.post("/api/lab/bags/b-1/receive", json!({})).await.read();
     assert!((opened.has_eggs, opened.photo.is_none(), opened.counts.is_empty()) == (true, true, true));
-    assert!(lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
+    assert_eq!(left(&mut lab, center).await, (1, 0));
     upload(&mut lab, opened.visit_id, b"no".to_vec()).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_photo");
     // A mistyped code can be undone until there is work on the bag.
     let undo = format!("/api/lab/visits/{}/return", opened.visit_id);
     lab.post(&undo, json!({})).await.read::<()>();
-    assert!(!lab.get(&list).await.read::<Vec<PendingBag>>()[0].is_received);
+    assert_eq!(left(&mut lab, center).await, (0, 1));
     upload(&mut lab, opened.visit_id, png()).await.fails(StatusCode::NOT_FOUND, "not_found");
     lab.post("/api/lab/bags/B-1/receive", json!({})).await.read::<Bag>();
     let large = large_png();
@@ -103,7 +113,7 @@ async fn a_bag_is_received_counted_and_corrected(pool: PgPool) {
     lab.post("/api/lab/counts", count(&opened, &photo, json!(most), Value::Null))
         .await
         .fails(StatusCode::CONFLICT, "already_counted");
-    assert!(lab.get(&list).await.read::<Vec<PendingBag>>().is_empty());
+    assert_eq!(left(&mut lab, center).await, (0, 0));
 
     let counted: Bag = lab.post("/api/lab/bags/B-1/receive", json!({})).await.read();
     assert_eq!((counted.counts[0].marks.len(), counted.photo.as_ref()), (2, Some(&photo)));
@@ -152,4 +162,28 @@ async fn bags_stay_inside_their_center_and_organization(pool: PgPool) {
     let mut field = Client::new(&pool).await;
     field.login("leo@norte.test", PASSWORD).await;
     field.post("/api/lab/bags/B-1/receive", json!({})).await.fails(StatusCode::FORBIDDEN, "forbidden");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn bags_are_found_by_what_is_known_of_them(pool: PgPool) {
+    let (_, mut lab, organization) = setup(&pool, "norte").await;
+    for n in 0..Page::<PendingBag>::SIZE + 5 {
+        bag(&pool, organization, "C1", &format!("B-{n:03}")).await;
+    }
+    let center = lab.get("/api/centers").await.read::<Vec<Center>>()[0].id;
+    let list = format!("/api/lab/bags?center_id={center}&on_the_way=true");
+    let first: Page<PendingBag> = lab.get(&list).await.read();
+    let rest: Page<PendingBag> = lab.get(&format!("{list}&after={}", first.next.unwrap())).await.read();
+    assert_eq!((first.rows.len(), rest.rows.len(), rest.next), (Page::<PendingBag>::SIZE, 5, None));
+    assert!(rest.rows.iter().all(|bag| !first.rows.contains(bag)));
+    for (filter, expected) in [
+        ("&text=b-007", 1),
+        ("&text=b-007&eggs=true", 1),
+        ("&text=b-007&eggs=false", 0),
+        ("&text=b-007&quadrant=none", 1),
+        ("&to=2020-01-01", 0),
+    ] {
+        let found: Page<PendingBag> = lab.get(&format!("{list}{filter}")).await.read();
+        assert_eq!(found.rows.len(), expected, "{filter}");
+    }
 }

@@ -86,10 +86,10 @@ async fn a_week_matches_what_was_calculated_by_hand(pool: PgPool) {
     assert_eq!(last, [(date!(2025 - 12 - 28), 4, 40), (date!(2025 - 12 - 21), 1, 7), (date!(2025 - 12 - 14), 0, 0)]);
     assert_eq!((week.trend.len(), week.trend[11].totals), (12, totals));
 
-    let history: Vec<VisitHistory> = client.get("/api/history/b-9").await.read();
+    let history = client.get("/api/history/b-9").await.read::<Page<VisitHistory>>().rows;
     assert!(history[0].is_void);
     assert!(matches!(&history[0].steps.last().unwrap().what, What::Voided { reason } if reason == "Otra casa"));
-    assert!(client.get("/api/history/B-10").await.read::<Vec<VisitHistory>>().is_empty());
+    assert!(client.get("/api/history/B-10").await.read::<Page<VisitHistory>>().rows.is_empty());
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -160,7 +160,7 @@ async fn problems_appear_and_are_resolved_once(pool: PgPool) {
 
     let (mut boss, _) = (Client::new(&pool).await, ());
     boss.login("root-x@norte.test", PASSWORD).await;
-    let history: Vec<VisitHistory> = client.get("/api/history/P-1").await.read();
+    let history = client.get("/api/history/P-1").await.read::<Page<VisitHistory>>().rows;
     assert_eq!(history[0].steps.last().unwrap().what, What::Accepted { kind: ProblemKind::Far });
 }
 
@@ -214,7 +214,7 @@ async fn nothing_crosses_centers_or_organizations(pool: PgPool) {
     let file = format!("/api/results.csv?center_id={center}&from={today}&to={today}");
     south.get(&file).await.fails(StatusCode::NOT_FOUND, "not_found");
     assert_eq!(north.get(&file).await.status, StatusCode::OK);
-    assert!(south.get("/api/history/B-1").await.read::<Vec<VisitHistory>>().is_empty());
+    assert!(south.get("/api/history/B-1").await.read::<Page<VisitHistory>>().rows.is_empty());
     let void = json!({ "reason": "Prueba" });
     south.post(&format!("/api/visits/{near}/void"), void.clone()).await.fails(StatusCode::NOT_FOUND, "not_found");
     north.post(&format!("/api/visits/{far}/void"), void).await.fails(StatusCode::NOT_FOUND, "not_found");

@@ -5,6 +5,7 @@ mod common;
 
 use aedes_domain::{
     access::Center,
+    filters::Page,
     results::{VisitHistory, What},
     wolbachia::{Prevalence, SampleState, Samples, Tested},
 };
@@ -127,7 +128,7 @@ async fn invalid_mosquitoes_are_tested_again_without_counting_twice(pool: PgPool
     assert_eq!((report.quadrants[0].tested, report.quadrants[0].pending), (Tested { positive: 8, negative: 2 }, 5));
     assert_eq!((report.trend.len(), report.trend[11].1), (12, Tested { positive: 8, negative: 2 }));
 
-    let history: Vec<VisitHistory> = s.boss.get("/api/history/B-1").await.read();
+    let history = s.boss.get("/api/history/B-1").await.read::<Page<VisitHistory>>().rows;
     let tested = history[0].steps.iter().filter(|step| matches!(step.what, What::Tested { .. })).count();
     assert!(tested == 2 && history[0].steps.iter().any(|x| matches!(x.what, What::Sampled { quantity: 10, .. })));
 

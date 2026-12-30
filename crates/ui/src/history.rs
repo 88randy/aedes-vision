@@ -33,9 +33,9 @@ pub fn History() -> impl IntoView {
         name_page(code.clone());
         typed.set(code);
     });
-    let visits: Remote<Vec<VisitHistory>> = remote(work().state, move || {
+    let visits: Pages<VisitHistory> = Pages::new(work(), move || {
         let code = code.get();
-        (!code.is_empty()).then(|| format!("/api/history/{}", js_sys::encode_uri_component(&code)))
+        (!code.is_empty()).then(|| format!("/api/history/{}?", js_sys::encode_uri_component(&code)))
     });
     let trace: Remote<Option<Trace>> = remote(work().state, move || {
         let code = code.get();

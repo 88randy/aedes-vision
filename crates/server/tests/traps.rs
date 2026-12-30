@@ -139,7 +139,7 @@ async fn a_paddle_is_followed_from_the_point_to_its_count(pool: PgPool) {
 
     // Every code leads to the same story.
     for (code, visits) in [("P-1", 3), ("T-000001", 3), ("PA-000001", 2), ("B-000001", 1)] {
-        let history: Vec<VisitHistory> = s.boss.get(&format!("/api/history/{code}")).await.read();
+        let history = s.boss.get(&format!("/api/history/{code}")).await.read::<Page<VisitHistory>>().rows;
         assert_eq!(history.len(), visits, "{code}");
         let visit = history.iter().find(|v| v.visit_id == first).unwrap();
         assert_eq!((visit.paddle_code.as_deref(), visit.days), (Some("PA-000001"), Some(7)));

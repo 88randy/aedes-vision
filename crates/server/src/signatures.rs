@@ -5,7 +5,7 @@ use aedes_domain::{
     inventory::{MovementKind, Unit},
     signatures::{
         Drawing, FieldPaper, NewSignature, Paper, PaperContent, PaperLine, Side, Signature, SignatureRecord, Signer,
-        Unsigned,
+        Unsigned, UnsignedList,
     },
 };
 use axum::{
@@ -180,28 +180,56 @@ async fn sign(
     Ok(Json(()))
 }
 
-#[derive(Deserialize)]
-struct Here {
-    center_id: Uuid,
+#[derive(sqlx::FromRow)]
+struct UnsignedRow {
+    kind: String,
+    folio: i32,
+    at: OffsetDateTime,
+    side: String,
+    person_name: Option<String>,
+    total: i64,
 }
 
-async fn unsigned(State(app): State<App>, member: Member, Query(here): Query<Here>) -> Result<Json<Vec<Unsigned>>> {
+#[derive(Deserialize)]
+struct Awaiting {
+    center_id: Uuid,
+    /// Papers of motorcycles or vouchers of supplies.
+    motorcycles: bool,
+    /// A folio or a name.
+    text: Option<String>,
+}
+
+async fn unsigned(
+    State(app): State<App>,
+    member: Member,
+    Query(search): Query<Awaiting>,
+) -> Result<Json<UnsignedList>> {
     member.require(KEEPERS)?;
     let mut tx = member.begin(&app).await?;
-    member.require_center(&mut tx, here.center_id).await?;
-    let rows: Vec<(String, i32, OffsetDateTime, String, Option<String>)> = sqlx::query_as(
-        "select p.kind::text, p.folio, p.at, p.awaited_side::text, who.name
+    member.require_center(&mut tx, search.center_id).await?;
+    let rows: Vec<UnsignedRow> = sqlx::query_as(
+        "select p.kind::text, p.folio, p.at, p.awaited_side::text as side, who.name as person_name, count(*) over () as total
          from unsigned_paper p left join person who on who.id = p.awaited_id
-         where p.center_id = $1 order by p.at desc, p.folio desc limit $2",
+         where p.center_id = $1 and (p.kind <> 'voucher') = $2 and is_found($3, p.folio::text, who.name)
+         order by p.at desc, p.folio desc limit $4",
     )
-    .bind(here.center_id)
+    .bind(search.center_id)
+    .bind(search.motorcycles)
+    .bind(&search.text)
     .bind(MAX_UNSIGNED)
     .fetch_all(&mut *tx)
     .await?;
-    let read = |(kind, folio, at, of, person_name): (String, i32, OffsetDateTime, String, Option<String>)| {
-        Ok(Unsigned { paper: known(&kind)?, folio, at, side: side(&of)?, person_name })
+    let total = rows.first().map_or(0, |row| row.total);
+    let read = |row: UnsignedRow| {
+        Ok(Unsigned {
+            paper: known(&row.kind)?,
+            folio: row.folio,
+            at: row.at,
+            side: side(&row.side)?,
+            person_name: row.person_name,
+        })
     };
-    Ok(Json(rows.into_iter().map(read).collect::<Result<_>>()?))
+    Ok(Json(UnsignedList { total, rows: rows.into_iter().map(read).collect::<Result<_>>()? }))
 }
 
 pub fn known(name: &str) -> Result<Paper> {

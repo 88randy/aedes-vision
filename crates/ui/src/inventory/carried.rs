@@ -9,12 +9,14 @@ use leptos_router::{components::A, hooks::use_navigate};
 use uuid::Uuid;
 
 use super::{amount, load, read_number, unit_name, warehouses::WarehouseChoice};
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, Search},
     measures::{count, number},
-    parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, TextField, remote, work},
+    parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, TextField, matches, remote, work},
     signatures::ToSign,
 };
 
@@ -23,6 +25,15 @@ pub fn Carried() -> impl IntoView {
     let work = work();
     let carriers: Remote<Vec<Carrier>> =
         remote(work.state, move || work.center().map(|id| format!("/api/inventory/carried?center_id={id}")));
+    let [text, supply, state] = ["text", "supply", "state"].map(Filter::new);
+    let filters = Filters::new([text, supply, state]);
+    let supplies = Signal::derive(move || {
+        let lots = carriers.value().unwrap_or_default().into_iter().flat_map(|carrier| carrier.lots);
+        let mut names: Vec<_> = lots.map(|carried| carried.lot.supply_name).collect();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter().map(|name| Choice::new(&name, name.clone())).collect::<Vec<_>>()
+    });
     let closing = RwSignal::new(None::<Carrier>);
     let close = Callback::new(move |()| closing.set(None));
     view! {
@@ -41,7 +52,20 @@ pub fn Carried() -> impl IntoView {
                 }
                 .into_any();
             }
-            let people = carriers
+            let carriers = StoredValue::new(carriers);
+            let people = move || {
+                let (search, supply, state) = (text.get(), supply.get(), state.get());
+                let takes = |carrier: &&Carrier| {
+                    let is_late = carrier.lots.iter().any(|l| dates::day_of(l.since) < dates::today());
+                    matches(&search, &carrier.person_name, "")
+                        && (supply.is_empty() || carrier.lots.iter().any(|l| l.lot.supply_name == supply))
+                        && (state.is_empty() || is_late == (state == "late"))
+                };
+                let shown: Vec<_> = carriers.with_value(|all| all.iter().filter(takes).cloned().collect());
+                if shown.is_empty() {
+                    return view! { <Nothing text=t!("Ninguna persona coincide.") /> }.into_any();
+                }
+                shown
                 .into_iter()
                 .map(|carrier| {
                     let since = carrier.lots.iter().map(|l| l.since).min().map(dates::day_of);
@@ -76,8 +100,18 @@ pub fn Carried() -> impl IntoView {
                         </section>
                     }
                 })
-                .collect_view();
-            view! { <div class="stack">{people}</div> }.into_any()
+                .collect_view()
+                .into_any()
+            };
+            view! {
+                <FilterBar filters>
+                    <Search filter=text label=t!("Buscar persona") placeholder=t!("Nombre de la persona") />
+                    <Picker label=t!("Insumo") choices=supplies value=supply.value() pick=Callback::new(move |name: String| supply.set(name)) empty=t!("Todos") clears=true />
+                    <Few label=t!("Estado") filter=state any=t!("Todas") options=[("late", t!("De días anteriores")), ("today", t!("De hoy"))] />
+                </FilterBar>
+                <div class="stack">{people}</div>
+            }
+                .into_any()
         })}
         {move || closing.get().map(|carrier| view! { <CloseDay carrier close /> })}
     }

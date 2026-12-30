@@ -14,7 +14,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    filters::{Few, Filter, FilterBar, Filters, InCenter, PersonFilter, QuadrantFilter, Search},
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Period, PersonFilter, QuadrantFilter, Search},
     map::{Mark, PointMap},
     measures::{count, distance, number},
     parts::{
@@ -523,6 +523,8 @@ pub fn Lots() -> impl IntoView {
     let work = work();
     let lots: Remote<Vec<CapsuleLot>> =
         remote(work.state, move || work.center().map(|id| format!("/api/capsule-lots?center_id={id}")));
+    let [text, state, from, to] = ["text", "state", "from", "to"].map(Filter::new);
+    let filters = Filters::new([text, state, from, to]);
     let adding = RwSignal::new(false);
     let closing = RwSignal::new(None::<Uuid>);
     let counting = RwSignal::new(None::<CapsuleLot>);
@@ -539,8 +541,28 @@ pub fn Lots() -> impl IntoView {
             if lots.is_empty() {
                 return view! { <Nothing text=t!("Agrega el primer lote y las personas de campo podrán elegirlo al liberar.") /> }.into_any();
             }
-            let rows = lots.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
-            view! {
+            let lots = StoredValue::new(lots);
+            let table = move || {
+                let (search, state) = (text.get(), state.get());
+                let (first, last) = (dates::parse(&from.get()), dates::parse(&to.get()));
+                let takes = |lot: &&CapsuleLot| {
+                    let is_there = match state.as_str() {
+                        "open" => lot.closed.is_none() && lot.left() > 0,
+                        "empty" => lot.closed.is_none() && lot.left() <= 0,
+                        "closed" => lot.closed.is_some(),
+                        _ => true,
+                    };
+                    is_there
+                        && matches(&search, &lot.code, lot.strain.as_deref().unwrap_or_default())
+                        && first.is_none_or(|first| lot.made_on >= first)
+                        && last.is_none_or(|last| lot.made_on <= last)
+                };
+                let shown: Vec<_> = lots.with_value(|lots| lots.iter().filter(takes).cloned().collect());
+                if shown.is_empty() {
+                    return view! { <Nothing text=t!("Ningún lote coincide.") /> }.into_any();
+                }
+                let rows = shown.into_iter().map(|lot| view! { <LotRow lot closing counting /> }).collect_view();
+                view! {
                 <div class="table-box">
                     <table class="ledger">
                         <thead>
@@ -558,6 +580,16 @@ pub fn Lots() -> impl IntoView {
                         <tbody>{rows}</tbody>
                     </table>
                 </div>
+                }
+                    .into_any()
+            };
+            view! {
+                <FilterBar filters>
+                    <Search filter=text label=t!("Buscar lote") placeholder=t!("Lote o cepa") />
+                    <Few label=t!("Estado") filter=state options=[("open", t!("Con cápsulas")), ("empty", t!("Terminados")), ("closed", t!("Cerrados"))] />
+                    <Period from to />
+                </FilterBar>
+                {table}
             }
                 .into_any()
         })}

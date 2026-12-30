@@ -19,11 +19,13 @@ use crate::words::{self, t};
 use crate::{
     State, api,
     brand::Brand,
+    dates,
     dates::{day_of, full, moment},
     feedback::tell,
+    filters::{Few, Filter, FilterBar, Filters, Search},
     measures::{count, number},
     organization::{Fields, RegionFields},
-    parts::{Form, Icon, Nothing, Panel, Remote, Sending, TextField, initials, remote},
+    parts::{Form, Icon, Nothing, Panel, Remote, Sending, TextField, initials, matches, remote},
     people::Link,
     region,
     shell::{Account, close_menus, is_open},
@@ -111,41 +113,74 @@ fn Sections() -> impl IntoView {
 #[component]
 fn Companies() -> impl IntoView {
     let companies: Remote<Vec<Client>> = remote(state(), || Some("/api/developer/organizations".to_owned()));
+    let [text, state] = ["text", "state"].map(Filter::new);
+    let filters = Filters::new([text, state]);
     let adding = RwSignal::new(false);
     view! {
-        <header class="title">
-            <h1>{t!("Empresas")}</h1>
-            <button class="primary" on:click=move |_| adding.set(true)>{t!("Crear empresa")}</button>
-        </header>
-        {companies
-            .show(|companies| {
-                if companies.is_empty() {
-                    return view! { <Nothing text=t!("Crea la primera empresa e invita a quien la va a administrar.") /> }.into_any();
-                }
-                let rows = companies
-                    .into_iter()
-                    .map(|company| {
-                        let size = format!(
-                            "{}, {}",
-                            count(company.people as usize, t!("persona"), t!("personas")),
-                            count(company.phones as usize, t!("teléfono"), t!("teléfonos")),
-                        );
-                        view! {
-                            <li>
-                                <a class="row" href=format!("{COMPANIES}/{}", company.id)>
-                                    <span class="two"><span>{company.name.clone()}</span><span class="soft">{size}</span></span>
-                                    <span class="end">{status(&company)}</span>
-                                </a>
-                            </li>
-                        }
-                    })
-                    .collect_view();
-                view! { <ul class="rows">{rows}</ul> }.into_any()
-            })}
-        <Show when=move || adding.get()>
-            <Create close=Callback::new(move |()| adding.set(false)) />
-        </Show>
-    }
+           <header class="title">
+               <h1>{t!("Empresas")}</h1>
+               <button class="primary" on:click=move |_| adding.set(true)>{t!("Crear empresa")}</button>
+           </header>
+           {companies
+               .show(move |companies| {
+                   if companies.is_empty() {
+                       return view! { <Nothing text=t!("Crea la primera empresa e invita a quien la va a administrar.") /> }.into_any();
+                   }
+                   let companies = StoredValue::new(companies);
+                   let rows = move || {
+                       let (search, state) = (text.get(), state.get());
+                       let takes = |company: &&Client| {
+                           let is_there = match state.as_str() {
+                               "active" => company.suspended_at.is_none(),
+                               "suspended" => company.suspended_at.is_some(),
+                               "alone" => company.admins == 0,
+                               _ => true,
+                           };
+                           is_there && matches(&search, &company.name, "")
+                       };
+                       let shown: Vec<_> = companies.with_value(|all| all.iter().filter(takes).cloned().collect());
+                       if shown.is_empty() {
+                           return view! { <Nothing text=t!("Ninguna empresa coincide.") /> }.into_any();
+                       }
+                       let rows = shown
+                       .into_iter()
+                       .map(|company| {
+                           let size = format!(
+                               "{}, {}",
+                               count(company.people as usize, t!("persona"), t!("personas")),
+                               count(company.phones as usize, t!("teléfono"), t!("teléfonos")),
+                           );
+                           view! {
+                               <li>
+                                   <a class="row" href=format!("{COMPANIES}/{}", company.id)>
+                                       <span class="two"><span>{company.name.clone()}</span><span class="soft">{size}</span></span>
+                                       <span class="end">
+                                           {status(&company)}
+                                           <span class="soft">{match company.last_seen_at {
+    Some(at) => t!("Última conexión: {}", dates::moment(at)),
+    None => t!("Creada el {}", dates::full(dates::day_of(company.created_at))),
+    }}</span>
+                                       </span>
+                                   </a>
+                               </li>
+                           }
+                       })
+                       .collect_view();
+                       view! { <ul class="rows">{rows}</ul> }.into_any()
+                   };
+                   view! {
+                       <FilterBar filters>
+                           <Search filter=text label=t!("Buscar empresa") placeholder=t!("Nombre de la empresa") />
+                           <Few label=t!("Estado") filter=state any=t!("Todas") options=[("active", t!("Activas")), ("suspended", t!("En pausa")), ("alone", t!("Sin administrador"))] />
+                       </FilterBar>
+                       {rows}
+                   }
+                       .into_any()
+               })}
+           <Show when=move || adding.get()>
+               <Create close=Callback::new(move |()| adding.set(false)) />
+           </Show>
+       }
 }
 
 /// Only what is out of the ordinary.

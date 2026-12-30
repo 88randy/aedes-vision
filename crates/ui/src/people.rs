@@ -6,11 +6,13 @@ use leptos::{prelude::*, task::spawn_local};
 use uuid::Uuid;
 use wasm_bindgen_futures::JsFuture;
 
+use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api,
     feedback::tell,
-    parts::{Check, Form, Panel, Remote, Sending, TextField, initials, remote, work},
+    filters::{Few, Filter, FilterBar, Filters, Search},
+    parts::{Check, Form, Nothing, Panel, Remote, Sending, TextField, initials, matches, remote, work},
 };
 
 fn roles() -> [(Role, &'static str, &'static str); 4] {
@@ -37,6 +39,13 @@ pub fn People() -> impl IntoView {
     let everyone: Remote<Everyone> = remote(work().state, || Some("/api/people".to_owned()));
     let open = RwSignal::new(None::<Open>);
     let close = Callback::new(move |()| open.set(None));
+    let [text, role, center, state] = ["text", "role", "center", "state"].map(Filter::new);
+    let filters = Filters::new([text, role, center, state]);
+    let centers = Signal::derive(move || {
+        work().active_centers().into_iter().map(|c| Choice::new(c.id, c.name)).collect::<Vec<_>>()
+    });
+    let profiles: Vec<_> = roles().iter().map(|(role, name, _)| (role.as_str(), *name)).collect();
+    let is_role = move |of: Role| role.get().is_empty() || role.get() == of.as_str();
     view! {
         <header class="title">
             <h1>{t!("Personas")}</h1>
@@ -44,9 +53,41 @@ pub fn People() -> impl IntoView {
                 .is_admin()
                 .then(|| view! { <button class="primary" on:click=move |_| open.set(Some(Open::Invite))>{t!("Invitar persona")}</button> })}
         </header>
-        {everyone.show(move |everyone| {
-            let members = everyone
-                .members
+        <FilterBar filters>
+            <Search filter=text label=t!("Buscar persona") placeholder=t!("Nombre o correo") />
+            <Few label=t!("Perfil") filter=role options=profiles />
+            <Show when=move || centers.with(|centers| centers.len() > 1)>
+                <Picker label=t!("Centro") choices=centers value=center.value() pick=Callback::new(move |id: String| center.set(id)) empty=t!("Todos") clears=true />
+            </Show>
+            <Few label=t!("Estado") filter=state any=t!("Todas") options=[("active", t!("Con acceso")), ("inactive", t!("Sin acceso")), ("invited", t!("Invitadas"))] />
+        </FilterBar>
+        {everyone.show(move |Everyone { members, invitations }| {
+            let all = StoredValue::new((members, invitations));
+            move || {
+            let (mut members, mut invitations) = all.get_value();
+            let (search, center, state) = (text.get(), center.get(), state.get());
+            members.retain(|p| {
+                matches(&search, &p.display_name, &p.email)
+                    && is_role(p.role)
+                    && (center.is_empty() || p.role.covers_every_center() || p.center_ids.iter().any(|id| id.to_string() == center))
+                    && match state.as_str() {
+                        "active" => p.is_active,
+                        "inactive" => !p.is_active,
+                        "invited" => false,
+                        _ => true,
+                    }
+            });
+            // An invitation does not say its centers here.
+            invitations.retain(|i| {
+                matches(&search, &i.display_name, &i.email)
+                    && is_role(i.role)
+                    && center.is_empty()
+                    && matches!(state.as_str(), "" | "invited")
+            });
+            if members.is_empty() && invitations.is_empty() {
+                return view! { <Nothing text=t!("Ninguna persona coincide.") /> }.into_any();
+            }
+            let members = members
                 .into_iter()
                 .map(|person| {
                     view! {
@@ -63,8 +104,7 @@ pub fn People() -> impl IntoView {
                     }
                 })
                 .collect_view();
-            let invitations = everyone
-                .invitations
+            let invitations = invitations
                 .into_iter()
                 .map(|invitation| {
                     let edit = invitation.clone();
@@ -82,7 +122,8 @@ pub fn People() -> impl IntoView {
                     }
                 })
                 .collect_view();
-            view! { <ul class="rows">{invitations}{members}</ul> }
+            view! { <ul class="rows">{invitations}{members}</ul> }.into_any()
+            }
         })}
         {move || {
             open.get()

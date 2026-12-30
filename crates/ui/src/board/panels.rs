@@ -18,8 +18,9 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::{tell, tell_with_undo},
+    filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter},
     measures::count,
-    parts::{Form, Panel, Remote, Sending, remote, work},
+    parts::{Form, Panel, Sending, work},
 };
 
 pub fn view(desk: Desk, open: Open) -> AnyView {
@@ -505,8 +506,12 @@ fn lower_first(text: &str) -> String {
 #[component]
 fn Changes(desk: Desk, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(work().state);
-    let changes: Remote<Vec<Change>> =
-        remote(work().state, move || desk.center.get().map(|id| format!("/api/board/changes?center_id={id}")));
+    let [from, to, kind, quadrant, person] = ["from", "to", "kind", "quadrant", "person"].map(Filter::here);
+    let filters = Filters::new([from, to, kind, quadrant, person]);
+    let of = InCenter::new(&[quadrant, person]);
+    let changes: Pages<Change> = Pages::new(work(), move || {
+        desk.center.get().map(|id| format!("/api/board/changes?center_id={id}{}", filters.query()))
+    });
     let undo = move |id: Uuid| {
         sending.run(async move { api::post::<()>(&format!("/api/board/changes/{id}/undo"), &()).await }, move |()| {
             changes.reload();
@@ -535,12 +540,32 @@ fn Changes(desk: Desk, close: Callback<()>) -> impl IntoView {
     view! {
         <Panel title=t!("Cambios") close>
             <p class="message" role="alert">{sending.message}</p>
+            <div class="stack">
+            <FilterBar filters>
+                <Few
+                    label=t!("Qué se hizo")
+                    filter=kind
+                    options=[
+                        ("assigned", t!("Se asignó")),
+                        ("moved", t!("Se movió")),
+                        ("removed", t!("Se quitó")),
+                        ("copied", t!("Se repitió la semana")),
+                    ]
+                />
+                <QuadrantFilter of filter=quadrant no_map=true />
+                <PersonFilter of filter=person />
+                <Period from to />
+            </FilterBar>
             {changes.show(move |changes| {
+                if changes.is_empty() && filters.any() {
+                    return view! { <p>{t!("Ningún cambio coincide.")}</p> }.into_any();
+                }
                 if changes.is_empty() {
                     return view! { <p>{t!("Aquí aparece cada cambio, con quién lo hizo.")}</p> }.into_any();
                 }
                 view! { <ul class="rows">{changes.into_iter().map(row).collect_view()}</ul> }.into_any()
             })}
+            </div>
         </Panel>
     }
 }

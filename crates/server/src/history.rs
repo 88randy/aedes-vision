@@ -69,8 +69,13 @@ struct VisitRow {
     days: Option<i64>,
 }
 
-/// The code of anything that a visit touched. The last fifty visits are enough to see almost a year.
-async fn history(State(app): State<App>, member: Member, Path(code): Path<String>) -> Result<Json<Vec<VisitHistory>>> {
+/// The code of anything that a visit touched. Newest first.
+async fn history(
+    State(app): State<App>,
+    member: Member,
+    Path(code): Path<String>,
+    Query(After { after }): Query<After>,
+) -> Result<Json<Page<VisitHistory>>> {
     member.require(READERS)?;
     let code = text::code(&code).map_err(ApiError::Invalid)?;
     let mut tx = member.begin(&app).await?;
@@ -88,14 +93,23 @@ async fn history(State(app): State<App>, member: Member, Path(code): Path<String
                         union all
                         select ended_visit_id from paddle_stay where paddle_code = $1)
            and ($2 or v.center_id in (select center_id from membership_center where membership_id = $3))
-         order by v.happened_at desc, v.id limit 50",
+           and ($4::uuid is null or (v.happened_at, v.id) < (select a.happened_at, a.id from visit a where a.id = $4))
+         order by v.happened_at desc, v.id desc limit $5",
     )
     .bind(&code)
     .bind(member.role.covers_every_center())
     .bind(member.membership)
+    .bind(after)
+    .bind(Page::<Uuid>::SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(Json(visits(&mut tx, &ids).await?))
+    let ids = Page::of(ids, |id| *id);
+    Ok(Json(Page { rows: visits(&mut tx, &ids.rows).await?, next: ids.next }))
+}
+
+#[derive(Deserialize)]
+struct After {
+    after: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -217,7 +231,7 @@ pub async fn visits(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<VisitHi
          left join person receiver on receiver.id = r.received_by
          left join person voider on voider.id = v.voided_by
          left join paddle_found d on d.visit_id = v.id and v.result = 'collected'
-         where v.id = any($1) order by v.happened_at desc, v.id",
+         where v.id = any($1) order by v.happened_at desc, v.id desc",
     )
     .bind(ids)
     .fetch_all(&mut *conn)

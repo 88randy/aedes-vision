@@ -138,6 +138,13 @@ pub struct Unsigned {
     pub person_name: Option<String>,
 }
 
+/// The newest ones, and how many there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnsignedList {
+    pub total: i64,
+    pub rows: Vec<Unsigned>,
+}
+
 /// What the phone shows before signing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldPaper {
