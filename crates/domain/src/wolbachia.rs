@@ -1,12 +1,14 @@
 //! Mosquitoes tested one by one with PCR, and what that says about each quadrant.
 
 use serde::{Deserialize, Serialize};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 pub const MAX_IN_SAMPLE: i32 = 1000;
 /// Results saved, or samples sent, at once.
 pub const MAX_SAMPLES: usize = 500;
+/// Files kept with a shipment.
+pub const MAX_PAPERS: usize = 20;
 /// Periods that can be asked for, in weeks.
 pub const PERIODS: [u8; 3] = [4, 12, 52];
 
@@ -57,7 +59,7 @@ pub struct Sample {
     /// How many times it was tested. More than one means that some were invalid.
     pub attempts: i32,
     /// The shipment it is in while the laboratory has not answered.
-    pub shipment: Option<String>,
+    pub shipment: Option<(Uuid, String)>,
 }
 
 impl Sample {
@@ -76,7 +78,8 @@ impl Sample {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SampleState {
     New,
     Sent,
@@ -85,14 +88,159 @@ pub enum SampleState {
     Done,
 }
 
-/// What the screen of samples needs.
+/// What the forms offer to choose from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Samples {
-    /// Newest first. All the ones without a result, and the last ones with it.
-    pub samples: Vec<Sample>,
+pub struct SampleChoices {
     pub quadrants: Vec<(Uuid, String)>,
     /// Laboratories used before.
     pub laboratories: Vec<String>,
+}
+
+/// What a laboratory, or this one, said of the mosquitoes that were pending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answer {
+    pub positive: i32,
+    pub negative: i32,
+    pub invalid: i32,
+    pub tested_on: Date,
+}
+
+impl Answer {
+    pub fn mosquitoes(self) -> i32 {
+        self.positive + self.negative + self.invalid
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SampleStep {
+    Added,
+    Sent {
+        shipment_id: Uuid,
+        code: String,
+        laboratory: String,
+    },
+    /// Of a shipment that was voided later.
+    NotSent {
+        shipment_id: Uuid,
+        code: String,
+        reason: String,
+    },
+    Tested(Answer),
+    /// A result that was undone.
+    Undone {
+        reason: String,
+    },
+    Voided {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SampleMoment {
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub person_name: String,
+    pub step: SampleStep,
+}
+
+/// A sample with everything that happened to it, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SampleDetail {
+    pub sample: Sample,
+    pub is_void: bool,
+    /// The last result can be undone, unless what was left already travelled again.
+    pub can_undo: bool,
+    pub story: Vec<SampleMoment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShipmentState {
+    OnTheWay,
+    /// The laboratory has it.
+    Received,
+    /// Every sample has an answer.
+    Done,
+    Voided,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shipment {
+    pub id: Uuid,
+    pub code: String,
+    pub laboratory: String,
+    pub tracking: Option<String>,
+    pub sent_on: Date,
+    pub received_on: Option<Date>,
+    pub samples: i64,
+    pub answered: i64,
+    pub is_void: bool,
+}
+
+impl Shipment {
+    pub fn state(&self) -> ShipmentState {
+        if self.is_void {
+            ShipmentState::Voided
+        } else if self.answered == self.samples {
+            ShipmentState::Done
+        } else if self.received_on.is_some() || self.answered > 0 {
+            ShipmentState::Received
+        } else {
+            ShipmentState::OnTheWay
+        }
+    }
+}
+
+/// A sample inside a shipment, with what was answered for it there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    pub sample: Sample,
+    pub answer: Option<Answer>,
+}
+
+impl Sent {
+    /// How many mosquitoes travelled.
+    pub fn mosquitoes(&self) -> i32 {
+        self.answer.map_or_else(|| self.sample.pending(), Answer::mosquitoes)
+    }
+}
+
+/// The receipt of the courier, or what the laboratory signed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Paper {
+    pub id: Uuid,
+    pub name: String,
+    pub is_pdf: bool,
+    pub added_by: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub added_at: OffsetDateTime,
+}
+
+/// Who did something, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct By {
+    pub name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShipmentDetail {
+    pub shipment: Shipment,
+    pub center_name: String,
+    pub made: By,
+    pub received: Option<By>,
+    /// With its reason.
+    pub voided: Option<(By, String)>,
+    pub samples: Vec<Sent>,
+    pub papers: Vec<Paper>,
+}
+
+/// The day it reached the laboratory, or nothing when that was a mistake.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Arrival {
+    pub received_on: Option<Date>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +312,7 @@ impl std::ops::Add for Tested {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuadrantPrevalence {
+    pub id: Uuid,
     pub code: String,
     pub tested: Tested,
     /// Mosquitoes sampled and still without a valid result.

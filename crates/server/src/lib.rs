@@ -140,6 +140,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(territory::large_routes())
         .merge(field::sync_route())
         .merge(lab::photo_route())
+        .merge(wolbachia::upload_route())
         .merge(apps::upload_route())
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn(require_app_header))

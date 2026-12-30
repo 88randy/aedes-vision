@@ -44,7 +44,7 @@ use crate::{
     traps::{PaddlesPage, TrapsPage},
     visits::{NextStep, Visits},
     weather::Weather,
-    wolbachia::{SamplesPage, Wolbachia},
+    wolbachia::{SamplePage, SamplesPage, ShipmentPage, ShipmentPaper, ShipmentsPage, Wolbachia},
 };
 
 #[component]
@@ -202,7 +202,11 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/motos/carta/:folio") view=|| view! { <Only roles=PLANNERS><LoanPaper /></Only> } />
                     <Route path=path!("/gasolina") view=|| view! { <Only roles=PLANNERS><FuelReport /></Only> } />
                     <Route path=path!("/laboratorio") view=|| view! { <Only roles=COUNTERS><Lab /></Only> } />
-                    <Route path=path!("/muestras") view=|| view! { <Only roles=COUNTERS><SamplesPage /></Only> } />
+                    <Route path=path!("/muestras") view=|| view! { <Only roles=TESTS><SamplesPage /></Only> } />
+                    <Route path=path!("/muestras/:id") view=|| view! { <Only roles=TESTS><SamplePage /></Only> } />
+                    <Route path=path!("/envios") view=|| view! { <Only roles=TESTS><ShipmentsPage /></Only> } />
+                    <Route path=path!("/envios/:id") view=|| view! { <Only roles=TESTS><ShipmentPage /></Only> } />
+                    <Route path=path!("/envios/:id/lista") view=|| view! { <Only roles=TESTS><ShipmentPaper /></Only> } />
                     <Route path=path!("/etiquetas") view=|| view! { <Only roles=PLANNERS><Labels /></Only> } />
                     <Route path=path!("/telefonos") view=|| view! { <Only roles=ADMINS><Phones /></Only> } />
                     <Route path=path!("/personas") view=|| view! { <Only roles=PLANNERS><People /></Only> } />
@@ -266,7 +270,17 @@ fn sections() -> Vec<Section> {
             t!("Laboratorio"),
             "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
             COUNTERS,
-            vec![("/laboratorio", t!("Conteo de huevos")), ("/muestras", t!("Muestras de mosquitos"))],
+            vec![
+                ("/laboratorio", t!("Conteo de huevos")),
+                ("/muestras", t!("Muestras de mosquitos")),
+                ("/envios", t!("Envíos")),
+            ],
+        ),
+        (
+            t!("Laboratorio"),
+            "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9",
+            &[Role::Supervisor],
+            vec![("/muestras", t!("Muestras de mosquitos")), ("/envios", t!("Envíos"))],
         ),
         (
             t!("Inventario"),
@@ -435,6 +449,7 @@ fn Pages() -> impl IntoView {
 
 const PLANNERS: &[Role] = &[Role::Supervisor, Role::Admin];
 const COUNTERS: &[Role] = &[Role::Lab, Role::Admin];
+const TESTS: &[Role] = &[Role::Lab, Role::Supervisor, Role::Admin];
 const ADMINS: &[Role] = &[Role::Admin];
 
 /// Everything else belongs to a center, and has nothing to show until there is one.

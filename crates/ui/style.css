@@ -3156,6 +3156,13 @@ button.tile:hover {
   white-space: nowrap;
 }
 
+/* Both days go to the next line together. */
+.dates {
+  display: flex;
+  gap: 12px 16px;
+  align-items: flex-end;
+}
+
 .finders .field:has(> [type="search"]) {
   flex: 1 1 220px;
 }
@@ -3657,6 +3664,10 @@ main.page .opens .open {
     justify-content: flex-end;
   }
 
+  .dates {
+    flex-wrap: wrap;
+  }
+
   .finders .field:has([type="date"]) {
     flex: 1 1 130px;
   }
@@ -3693,6 +3704,9 @@ main.page .opens .open {
 }
 
 .ledger input[type="checkbox"] {
+  /* Over the link that covers its row. */
+  position: relative;
+  z-index: 1;
   display: block;
   width: 20px;
   min-height: 20px;
@@ -4701,11 +4715,13 @@ details.more > summary {
   color: var(--ink-soft);
 }
 
-.logo-box .offer {
+.offer.plain {
   margin: 0;
 }
 
-.logo-box .offer span {
+.offer.plain span {
+  min-height: 40px;
+  padding: 0 16px;
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--edge);

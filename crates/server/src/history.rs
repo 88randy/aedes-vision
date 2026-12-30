@@ -305,7 +305,7 @@ async fn later_steps(conn: &mut PgConnection, visits: &[Uuid]) -> Result<HashMap
     let tested: Vec<TestRow> = sqlx::query_as(
         "select s.visit_id, t.recorded_at, person.name, s.code, t.positive, t.negative, t.invalid
          from pcr_test t join pcr_sample s on s.id = t.sample_id join person on person.id = t.recorded_by
-         where s.visit_id = any($1) and s.voided_at is null",
+         where s.visit_id = any($1) and s.voided_at is null and t.voided_at is null",
     )
     .bind(visits)
     .fetch_all(conn)

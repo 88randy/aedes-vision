@@ -47,6 +47,12 @@ pub struct Reply {
 }
 
 impl Reply {
+    /// Of a file.
+    pub fn text(&self) -> &str {
+        assert_eq!(self.status, StatusCode::OK, "{}", self.body);
+        self.body.as_str().unwrap()
+    }
+
     pub fn read<T: DeserializeOwned>(self) -> T {
         assert_eq!(self.status, StatusCode::OK, "{}", self.body);
         serde_json::from_value(self.body).unwrap()
@@ -100,7 +106,8 @@ impl Client {
         let status = response.status();
         let tag = response.headers().get(header::ETAG).map(|tag| tag.to_str().unwrap().to_owned());
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        Reply { status, tag, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null) }
+        let text = |_| Value::String(String::from_utf8_lossy(&bytes).into_owned());
+        Reply { status, tag, body: serde_json::from_slice(&bytes).unwrap_or_else(text) }
     }
 
     pub async fn put(&mut self, path: &str, body: Value) -> Reply {

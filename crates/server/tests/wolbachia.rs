@@ -7,7 +7,10 @@ use aedes_domain::{
     access::Center,
     filters::Page,
     results::{VisitHistory, What},
-    wolbachia::{Prevalence, SampleState, Samples, Tested},
+    wolbachia::{
+        Prevalence, Sample, SampleChoices, SampleDetail, SampleState, SampleStep, Shipment, ShipmentDetail,
+        ShipmentState, Tested,
+    },
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, Seed, admin, join};
@@ -71,8 +74,23 @@ impl Setup {
         json!({ "center_id": self.center, "source": source, "stage": "adult", "collected_on": self.today, "quantity": quantity })
     }
 
-    async fn samples(&mut self) -> Samples {
-        self.boss.get(&format!("/api/pcr/samples?center_id={}", self.center)).await.read()
+    async fn samples(&mut self, filters: &str) -> Vec<Sample> {
+        let path = format!("/api/pcr/samples?center_id={}{filters}", self.center);
+        self.boss.get(&path).await.read::<Page<Sample>>().rows
+    }
+
+    async fn shipments(&mut self, filters: &str) -> Vec<Shipment> {
+        let path = format!("/api/pcr/shipments?center_id={}{filters}", self.center);
+        self.boss.get(&path).await.read::<Page<Shipment>>().rows
+    }
+
+    async fn ship(&mut self, samples: &[Uuid]) -> Uuid {
+        let shipment = self.shipment(samples);
+        self.boss.post("/api/pcr/shipments", shipment).await.read::<(Uuid, String)>().0
+    }
+
+    async fn detail(&mut self, shipment: Uuid) -> ShipmentDetail {
+        self.boss.get(&format!("/api/pcr/shipments/{shipment}")).await.read()
     }
 
     async fn prevalence(&mut self) -> Prevalence {
@@ -99,28 +117,29 @@ async fn invalid_mosquitoes_are_tested_again_without_counting_twice(pool: PgPool
     let from_quadrant = s.sample(json!({ "quadrant": s.quadrant }), 5);
     assert_eq!(s.boss.post("/api/pcr/samples", from_bag).await.read::<String>(), "W-000001");
     assert_eq!(s.boss.post("/api/pcr/samples", from_quadrant).await.read::<String>(), "W-000002");
-    let samples = s.samples().await.samples;
+    let samples = s.samples("").await;
     let (second, first) = (samples[0].id, samples[1].id);
     assert_eq!((samples[1].quadrant_code.as_str(), samples[1].bag_code.as_deref()), ("C-1", Some("B-1")));
 
     let shipment = s.shipment(&[first]);
-    assert_eq!(s.boss.post("/api/pcr/shipments", shipment.clone()).await.read::<String>(), "E-000001");
+    assert_eq!(s.boss.post("/api/pcr/shipments", shipment.clone()).await.read::<(Uuid, String)>().1, "E-000001");
     s.boss.post("/api/pcr/shipments", shipment.clone()).await.fails(StatusCode::CONFLICT, "samples_changed");
-    let samples = s.samples().await;
-    assert_eq!((samples.samples[1].state(), samples.samples[0].state()), (SampleState::Sent, SampleState::New));
-    assert_eq!(samples.laboratories, ["Lab Central"]);
+    let samples = s.samples("").await;
+    assert_eq!((samples[1].state(), samples[0].state()), (SampleState::Sent, SampleState::New));
+    let choices = s.boss.get(&format!("/api/pcr/choices?center_id={}", s.center)).await.read::<SampleChoices>();
+    assert_eq!((choices.laboratories, choices.quadrants.len()), (vec!["Lab Central".to_owned()], 1));
 
     // One wrong answer stops all of them.
     let wrong = s.tests(&[(first, 7, 1, 2), (second, 5, 1, 0)]);
     s.boss.post("/api/pcr/tests", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "result_mismatch");
     let right = s.tests(&[(first, 7, 1, 2)]);
     s.boss.post("/api/pcr/tests", right).await.read::<()>();
-    assert_eq!(s.samples().await.samples.iter().find(|x| x.id == first).unwrap().state(), SampleState::Repeat);
+    assert_eq!(s.samples("").await.iter().find(|x| x.id == first).unwrap().state(), SampleState::Repeat);
     let report = s.prevalence().await;
     assert_eq!((report.quadrants[0].tested, report.quadrants[0].pending), (Tested { positive: 7, negative: 1 }, 7));
 
     // What was invalid can travel again, and only those are answered.
-    s.boss.post("/api/pcr/shipments", shipment).await.read::<String>();
+    s.ship(&[first]).await;
     let repeated = s.tests(&[(first, 1, 1, 0)]);
     s.boss.post("/api/pcr/tests", repeated.clone()).await.read::<()>();
     s.boss.post("/api/pcr/tests", repeated).await.fails(StatusCode::CONFLICT, "samples_changed");
@@ -136,7 +155,7 @@ async fn invalid_mosquitoes_are_tested_again_without_counting_twice(pool: PgPool
     s.boss.post(&void, json!({ "reason": "Tubo equivocado" })).await.read::<()>();
     s.boss.post(&void, json!({ "reason": "Otra vez" })).await.fails(StatusCode::CONFLICT, "already_resolved");
     assert_eq!(s.prevalence().await.quadrants[0].tested, Tested::default());
-    assert_eq!(s.samples().await.samples.len(), 1);
+    assert_eq!(s.samples("").await.len(), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -158,7 +177,7 @@ async fn samples_are_checked_and_private(pool: PgPool) {
     s.boss.post("/api/pcr/samples", future).await.fails(unprocessable, "invalid_past_date");
 
     s.boss.post("/api/pcr/samples", s.sample(quadrant, 5)).await.read::<String>();
-    let id = s.samples().await.samples[0].id;
+    let id = s.samples("").await[0].id;
     let theirs = other.tests(&[(id, 5, 0, 0)]);
     other.boss.post("/api/pcr/tests", theirs).await.fails(StatusCode::CONFLICT, "samples_changed");
     let theirs = other.shipment(&[id]);
@@ -171,9 +190,124 @@ async fn samples_are_checked_and_private(pool: PgPool) {
     let mut supervisor = Client::new(&pool).await;
     supervisor.login("sup@norte.test", PASSWORD).await;
     let samples = format!("/api/pcr/samples?center_id={}", s.center);
-    supervisor.get(&samples).await.fails(StatusCode::FORBIDDEN, "forbidden");
+    assert_eq!(supervisor.get(&samples).await.read::<Page<Sample>>().rows.len(), 1);
+    let theirs = s.shipment(&[id]);
+    supervisor.post("/api/pcr/shipments", theirs).await.fails(StatusCode::FORBIDDEN, "forbidden");
     let report = format!("/api/prevalence?center_id={}&on={}&weeks=4", s.center, s.today);
     assert_eq!(supervisor.get(&report).await.read::<Prevalence>().quadrants[0].pending, 5);
     let strange = report.replace("weeks=4", "weeks=5");
     supervisor.get(&strange).await.fails(unprocessable, "invalid_period");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shipment_is_followed_and_mistakes_are_undone(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    let mut other = setup(&pool, "sur").await;
+    for quantity in [10, 5] {
+        let sample = s.sample(json!({ "quadrant": s.quadrant }), quantity);
+        s.boss.post("/api/pcr/samples", sample).await.read::<String>();
+    }
+    let ids: Vec<Uuid> = s.samples("").await.iter().rev().map(|x| x.id).collect();
+    let (first, second) = (ids[0], ids[1]);
+
+    // Voiding one that never left lets its samples travel again.
+    let wrong = s.ship(&ids).await;
+    let reason = json!({ "reason": "Era otro laboratorio" });
+    s.boss.post(&format!("/api/pcr/shipments/{wrong}/void"), reason.clone()).await.read::<()>();
+    s.boss
+        .post(&format!("/api/pcr/shipments/{wrong}/void"), reason.clone())
+        .await
+        .fails(StatusCode::CONFLICT, "already_resolved");
+    let sent = s.ship(&ids).await;
+    assert_eq!(s.detail(wrong).await.shipment.state(), ShipmentState::Voided);
+    assert_eq!(s.detail(sent).await.shipment.state(), ShipmentState::OnTheWay);
+
+    let arrival = format!("/api/pcr/shipments/{sent}/arrival");
+    let early = json!({ "received_on": s.today - Duration::days(1) });
+    s.boss.post(&arrival, early).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "received_before_sent");
+    s.boss.post(&arrival, json!({ "received_on": s.today })).await.read::<()>();
+    let received = s.detail(sent).await;
+    assert!(received.shipment.state() == ShipmentState::Received && received.received.is_some());
+    s.boss.post(&arrival, json!({ "received_on": null })).await.read::<()>();
+    assert_eq!(s.detail(sent).await.shipment.state(), ShipmentState::OnTheWay);
+
+    let template = s.boss.get(&format!("/api/pcr/shipments/{sent}/template?language=es")).await;
+    let template = template.text();
+    assert!(template.contains("W-000001,C-1,10,,,") && template.contains("W-000002,C-1,5,,,"), "{template}");
+
+    // An answer belongs to its shipment, and one that is undone goes back to wait there.
+    let tests = s.tests(&[(first, 7, 1, 2)]);
+    s.boss.post("/api/pcr/tests", tests).await.read::<()>();
+    let detail = s.detail(sent).await;
+    assert_eq!((detail.shipment.answered, detail.samples[0].mosquitoes(), detail.samples[1].answer), (1, 10, None));
+    s.boss
+        .post(&format!("/api/pcr/shipments/{sent}/void"), reason.clone())
+        .await
+        .fails(StatusCode::CONFLICT, "shipment_has_results");
+    let again = s.ship(&[first]).await;
+    let undo = format!("/api/pcr/samples/{first}/undo");
+    s.boss.post(&undo, reason.clone()).await.fails(StatusCode::CONFLICT, "sample_sent_again");
+    s.boss.post(&format!("/api/pcr/shipments/{again}/void"), reason.clone()).await.read::<()>();
+    other.boss.post(&undo, reason.clone()).await.fails(StatusCode::NOT_FOUND, "not_found");
+    s.boss.post(&undo, reason.clone()).await.read::<()>();
+    assert_eq!(s.prevalence().await.quadrants[0].tested, Tested::default());
+    assert_eq!(s.samples("&state=sent").await.len(), 2);
+
+    let tests = s.tests(&[(first, 8, 2, 0), (second, 5, 0, 0)]);
+    s.boss.post("/api/pcr/tests", tests).await.read::<()>();
+    assert_eq!(s.detail(sent).await.shipment.state(), ShipmentState::Done);
+    let story = s.boss.get(&format!("/api/pcr/samples/{first}")).await.read::<SampleDetail>();
+    assert!(story.can_undo && !story.is_void);
+    let undone = story.story.iter().filter(|m| matches!(m.step, SampleStep::Undone { .. })).count();
+    let sent_times = story.story.iter().filter(|m| matches!(m.step, SampleStep::Sent { .. })).count();
+    assert_eq!((undone, sent_times, story.story.len()), (1, 3, 9));
+
+    // Each search, alone.
+    for (filters, expected) in [
+        ("&state=done", 2),
+        ("&state=new", 0),
+        ("&stage=larva", 0),
+        ("&text=w-000002", 1),
+        (&format!("&quadrant={}", s.quadrant), 2),
+        (&format!("&from={}", s.today + Duration::days(1)), 0),
+        (&format!("&after={second}"), 1),
+    ] {
+        assert_eq!(s.samples(filters).await.len(), expected, "{filters}");
+    }
+    for (filters, expected) in [
+        ("&state=done", 1),
+        ("&state=voided", 2),
+        ("&state=on_the_way", 0),
+        ("&text=w-000002", 2),
+        ("&laboratory=Otro", 0),
+        (&format!("&to={}", s.today), 3),
+        (&format!("&after={sent}"), 1),
+    ] {
+        assert_eq!(s.shipments(filters).await.len(), expected, "{filters}");
+    }
+    other.boss.get(&format!("/api/pcr/shipments/{sent}")).await.fails(StatusCode::NOT_FOUND, "not_found");
+    other.boss.get(&format!("/api/pcr/samples/{first}")).await.fails(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn papers_stay_with_their_shipment(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    let mut other = setup(&pool, "sur").await;
+    let sample = s.sample(json!({ "quadrant": s.quadrant }), 5);
+    s.boss.post("/api/pcr/samples", sample).await.read::<String>();
+    let id = s.samples("").await[0].id;
+    let sent = s.ship(&[id]).await;
+    let path = format!("/api/pcr/shipments/{sent}/papers?name=Informe%20firmado");
+    s.boss.upload(&path, b"<html>").await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_paper");
+    other.boss.upload(&path, b"%PDF-1.7 x").await.fails(StatusCode::NOT_FOUND, "not_found");
+    s.boss.upload(&path, b"%PDF-1.7 x").await.read::<()>();
+    let papers = s.detail(sent).await.papers;
+    assert_eq!((papers.len(), papers[0].name.as_str(), papers[0].is_pdf), (1, "Informe firmado", true));
+    let paper = format!("/api/pcr/papers/{}", papers[0].id);
+    assert_eq!(s.boss.get(&paper).await.text(), "%PDF-1.7 x");
+    other.boss.get(&paper).await.fails(StatusCode::NOT_FOUND, "not_found");
+    other.boss.post(&format!("{paper}/void"), json!({})).await.fails(StatusCode::NOT_FOUND, "not_found");
+    s.boss.post(&format!("{paper}/void"), json!({})).await.read::<()>();
+    assert!(s.detail(sent).await.papers.is_empty());
+    s.boss.get(&paper).await.fails(StatusCode::NOT_FOUND, "not_found");
 }

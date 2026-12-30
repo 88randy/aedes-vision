@@ -54,13 +54,51 @@ impl Photos {
         self.uploads.try_acquire().map_err(|_| ApiError::Conflict("busy"))
     }
 
-    /// Reads the request only when there is room for it.
     pub async fn save(&self, organization: Uuid, upload: Body) -> Result<Photo> {
         let _room = self.room()?;
-        let original = tokio::time::timeout(LONGEST_UPLOAD, to_bytes(upload, MAX_PHOTO_BYTES))
-            .await
-            .map_err(|_| ApiError::Invalid("slow_upload"))?
-            .map_err(|_| ApiError::Invalid("photo_too_large"))?;
+        let original = receive(upload).await?;
+        self.save_photo(organization, original).await
+    }
+
+    /// A PDF as it came, or a photo of a paper. Says whether it is a PDF.
+    pub async fn save_paper(&self, organization: Uuid, upload: Body) -> Result<(Uuid, bool)> {
+        let _room = self.room()?;
+        let original = receive(upload).await?;
+        if !original.starts_with(b"%PDF-") {
+            let photo = self.save_photo(organization, original).await.map_err(|error| match error {
+                ApiError::Invalid("invalid_photo") => ApiError::Invalid("invalid_paper"),
+                other => other,
+            })?;
+            return Ok((photo.id, false));
+        }
+        let id = Uuid::now_v7();
+        self.store.put(&self.pdf_path(organization, id), PutPayload::from(original)).await.map_err(unavailable)?;
+        Ok((id, true))
+    }
+
+    pub async fn read_paper(&self, organization: Uuid, id: Uuid, is_pdf: bool) -> Result<Bytes> {
+        if !is_pdf {
+            return self.read(organization, id).await;
+        }
+        let found = self.store.get(&self.pdf_path(organization, id)).await.map_err(unavailable)?;
+        found.bytes().await.map_err(unavailable)
+    }
+
+    /// For a paper that no record points to.
+    pub async fn forget_paper(&self, organization: Uuid, id: Uuid, is_pdf: bool) {
+        if !is_pdf {
+            return self.forget(organization, id).await;
+        }
+        if let Err(error) = self.store.delete(&self.pdf_path(organization, id)).await {
+            tracing::error!(%error, %id, "paper without a record");
+        }
+    }
+
+    fn pdf_path(&self, organization: Uuid, id: Uuid) -> Path {
+        self.folder.clone().join(organization.to_string()).join(format!("{id}.pdf"))
+    }
+
+    async fn save_photo(&self, organization: Uuid, original: Bytes) -> Result<Photo> {
         let turn = self.turns.clone().acquire_owned().await.map_err(|_| ApiError::Internal("closed"))?;
         let cleaned = tokio::task::spawn_blocking(move || {
             let _turn = turn;
@@ -118,6 +156,14 @@ impl Photos {
         let found = self.store.get_opts(&path, options).await.map_err(unavailable)?;
         Ok(Some((size, Body::from_stream(found.into_stream()))))
     }
+}
+
+/// Reads the request, for who already has room for it.
+async fn receive(upload: Body) -> Result<Bytes> {
+    tokio::time::timeout(LONGEST_UPLOAD, to_bytes(upload, MAX_PHOTO_BYTES))
+        .await
+        .map_err(|_| ApiError::Invalid("slow_upload"))?
+        .map_err(|_| ApiError::Invalid("photo_too_large"))
 }
 
 fn unavailable(error: object_store::Error) -> ApiError {

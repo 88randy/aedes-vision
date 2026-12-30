@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { api, enterAsAdmin, open, shot, choose } from "./browser";
+import { api, choose, enterAsAdmin, open, shot, until } from "./browser";
 import { startServer } from "./server";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -84,6 +84,7 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await panel.waitFor({ state: "detached" });
   await page.unrouteAll({ behavior: "wait" });
   await add("C-3", "10");
+  await page.getByText("W-000003").waitFor();
 
   await page.getByLabel("Elegir W-000001").check();
   await page.getByLabel("Elegir W-000002").check();
@@ -92,11 +93,54 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await panel.getByLabel("Laboratorio").fill("Laboratorio estatal");
   await shot(page, "m9-ship");
   await panel.getByRole("button", { name: "Registrar envío" }).click();
-  await page.getByText("Enviada, E-000001").first().waitFor();
 
-  await page.getByLabel("Elegir W-000001").check();
-  await page.getByLabel("Elegir W-000002").check();
+  // The shipment opens. It is followed there, with its papers and the list that travels.
+  await page.getByRole("heading", { name: "E-000001" }).waitFor();
+  await page.getByText("En camino").waitFor();
+  await page.getByLabel("Agregar documento").setInputFiles({
+    name: "Guía de paquetería.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 demo"),
+  });
+  await page.getByRole("link", { name: "Guía de paquetería" }).waitFor();
+  await page.getByRole("button", { name: "Registrar llegada" }).click();
+  await shot(page, "m9-arrival");
+  await panel.getByRole("button", { name: "Registrar llegada" }).click();
+  await page.getByText("En el laboratorio").waitFor();
+  await shot(page, "m9-shipment", { fullPage: true });
+  await page.getByRole("link", { name: "Lista para imprimir" }).click();
+  await page.getByRole("heading", { name: "Envío de muestras" }).waitFor();
+  await shot(page, "m9-list", { fullPage: true });
+  await page.goBack();
+
   await page.getByRole("button", { name: "Capturar resultados" }).click();
+  const template = page.waitForEvent("download");
+  await panel.getByRole("link", { name: "Descargar plantilla" }).click();
+  const lines = (await Bun.file(await (await template).path()).text())
+    .trim()
+    .split("\n");
+  expect(lines.map((line) => line.split(",")[0]).slice(1)).toEqual([
+    "W-000001",
+    "W-000002",
+  ]);
+  const fill = (rows: string[]) =>
+    panel.getByLabel("Llenar desde un archivo").setInputFiles({
+      name: "resultados.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from([lines[0], ...rows].join("\n")),
+    });
+  await fill([
+    "W-000001,C-1,40,20,20,0",
+    "W-000002,C-2,30,99,1,",
+    "W-9,,,1,1,",
+  ]);
+  await panel.getByText("Se llenaron 1 de 2 muestras").waitFor();
+  await panel.getByText("las cantidades de W-000002 no suman 30").waitFor();
+  await panel.getByText("W-9 no está en esta lista").waitFor();
+  expect(await panel.getByLabel("W-000001, con Wolbachia").inputValue()).toBe(
+    "20",
+  );
+  await shot(page, "m9-file");
   const answer = async (code: string, positive: string, negative: string) => {
     await panel.getByLabel(`${code}, con Wolbachia`).fill(positive);
     await panel.getByLabel(`${code}, sin Wolbachia`).fill(negative);
@@ -108,9 +152,33 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await panel.getByText("3 inválidos").waitFor();
   await shot(page, "m9-results");
   await panel.getByRole("button", { name: "Guardar resultados" }).click();
+  await page.getByText("Terminado").waitFor();
+  await page.getByRole("link", { name: "W-000001" }).click();
   await page.getByText("Repetir 3 inválidos").waitFor();
+  await shot(page, "m9-sample", { fullPage: true });
+
+  // A wrong result is taken back and waits again in its shipment.
+  await page.goBack();
+  await page.getByRole("link", { name: "W-000002" }).click();
+  await page.getByRole("button", { name: "Deshacer resultado" }).click();
+  await panel.getByLabel("Motivo").fill("Era de otra muestra");
+  await panel.getByRole("button", { name: "Deshacer resultado" }).click();
+  await page.getByText("Deshizo el resultado: Era de otra muestra").waitFor();
+  await page.getByRole("link", { name: "Enviada, E-000001" }).click();
+  await page.getByRole("button", { name: "Capturar resultados" }).click();
+  await answer("W-000002", "9", "21");
+  await panel.getByRole("button", { name: "Guardar resultados" }).click();
+  await page.getByText("Terminado").waitFor();
+
+  await page.goto("/envios");
+  await page.getByRole("link", { name: "E-000001" }).waitFor();
+  await shot(page, "m9-shipments");
+  await page.goto("/muestras");
+  await page.getByText("Repetir 3 inválidos").waitFor();
+  await page.getByText("30 %, 9 de 30").waitFor();
   await shot(page, "m9-repeat");
-  await page.getByRole("button", { name: "Con resultado" }).click();
+  await page.getByLabel("Estado").selectOption("done");
+  await until(async () => (await page.getByRole("row").count()) === 2);
   await page.getByText("30 %, 9 de 30").waitFor();
 
   await page.getByRole("link", { name: "Resultados" }).click();
@@ -124,13 +192,20 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   await shot(page, "m9-small", { fullPage: true });
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBeLessThanOrEqual(390);
-  await page.goto("/muestras");
+  await page.getByRole("link", { name: "C-1" }).click();
   await page.getByText("W-000001").waitFor();
+  expect(await page.getByText("W-000002").count()).toBe(0);
   await shot(page, "m9-small-samples", { fullPage: true });
   await page.getByLabel("Elegir W-000001").check();
   await page.getByRole("button", { name: "Capturar resultados" }).click();
   await panel.getByText("De 3").waitFor();
   await shot(page, "m9-small-results");
   expect(await width()).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Escape");
+  await page.goto("/envios");
+  await page.getByRole("link", { name: "E-000001" }).click();
+  await page.getByText("Terminado").waitFor();
+  await shot(page, "m9-small-shipment", { fullPage: true });
+  expect(await width()).toBeLessThanOrEqual(390);
   expect(problems).toEqual([]);
-}, 60_000);
+}, 90_000);
