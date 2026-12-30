@@ -58,7 +58,7 @@ async fn an_announcement_reaches_one_organization_or_everyone(pool: PgPool) {
     // Sent again after losing the answer.
     dev.post(ANNOUNCEMENTS, everyone.clone()).await.read::<()>();
     let one = json!({ "id": Uuid::now_v7(), "client_id": north_id, "body": "Solo para Norte" });
-    dev.post(ANNOUNCEMENTS, one).await.read::<()>();
+    dev.post(ANNOUNCEMENTS, one.clone()).await.read::<()>();
     for (body, status, code) in [
         (json!({ "id": Uuid::now_v7(), "client_id": null, "body": " a " }), 422, "invalid_message"),
         (json!({ "id": Uuid::now_v7(), "client_id": Uuid::now_v7(), "body": "Hola" }), 404, "not_found"),
@@ -89,6 +89,19 @@ async fn an_announcement_reaches_one_organization_or_everyone(pool: PgPool) {
     dev.post(&format!("{ANNOUNCEMENTS}/{id}/void"), json!({})).await.read::<()>();
     assert!(told(&mut south).await.is_empty() && inbox(&mut phone).await.len() == 1);
     assert!(dev.get(ANNOUNCEMENTS).await.read::<Vec<Announcement>>()[1].voided_at.is_some());
+
+    // Each organization knows what was told only to it, once, and nothing about the ones for everybody.
+    dev.post(ANNOUNCEMENTS, one.clone()).await.read::<()>();
+    for _ in 0..2 {
+        dev.post(&format!("{ANNOUNCEMENTS}/{}/void", one["id"].as_str().unwrap()), json!({})).await.read::<()>();
+    }
+    let done: Vec<(Uuid, String)> = sqlx::query_as(
+        "select organization_id, action from audit_event where action like 'message_%' order by created_at, action",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(done, [(north_id, "message_sent".to_owned()), (north_id, "message_voided".to_owned())]);
 
     // Nobody else writes to everyone.
     north.post(ANNOUNCEMENTS, everyone).await.fails(StatusCode::FORBIDDEN, "forbidden");

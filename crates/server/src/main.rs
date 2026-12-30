@@ -85,8 +85,13 @@ async fn serve() -> Outcome {
     let pool = PgPoolOptions::new()
         .max_connections(20)
         .acquire_timeout(Duration::from_secs(5))
-        // Compiling a query takes longer than running any of these.
-        .connect_with(required("DATABASE_URL")?.parse::<PgConnectOptions>()?.options([("jit", "off")]))
+        // Compiling a query takes longer than running any of these. And after five uses PostgreSQL may keep one plan
+        // for every value, which with filters that can be empty reads whole tables.
+        .connect_with(
+            required("DATABASE_URL")?
+                .parse::<PgConnectOptions>()?
+                .options([("jit", "off"), ("plan_cache_mode", "force_custom_plan")]),
+        )
         .await?;
     db::check_role(&pool).await?;
     let secure_cookies = enabled("SECURE_COOKIES", true)?;

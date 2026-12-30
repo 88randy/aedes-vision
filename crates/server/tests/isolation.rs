@@ -19,6 +19,10 @@ async fn set(conn: &mut PgConnection, key: &str, value: &str) {
     sqlx::query("select set_config($1, $2, true)").bind(key).bind(value).execute(conn).await.unwrap();
 }
 
+async fn set_for_session(conn: &mut PgConnection, key: &str, value: &str) {
+    sqlx::query("select set_config($1, $2, false)").bind(key).bind(value).execute(conn).await.unwrap();
+}
+
 async fn seed(pool: &PgPool, name: &str) -> Org {
     let org = Org { id: Uuid::now_v7(), center: Uuid::now_v7(), membership: Uuid::now_v7(), user: Uuid::now_v7() };
     let mut tx = pool.begin().await.unwrap();
@@ -254,6 +258,42 @@ async fn every_table_is_protected_or_known_to_be_global(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(unprotected, global);
+}
+
+/// Read for each row, the organization costs more than the query itself.
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_policy_reads_the_organization_once(pool: PgPool) {
+    let slow: Vec<String> = sqlx::query_scalar(
+        "select tablename || '.' || policyname from pg_policies
+         where schemaname = 'public' and qual = '(organization_id = app_organization_id())'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(slow.is_empty(), "write (select app_organization_id()) in {slow:?}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn nobody_enters_the_development_team_by_writing_tables(pool: PgPool) {
+    let open: Vec<String> = sqlx::query_scalar(
+        "select oid::regprocedure::text from pg_proc
+         where prosecdef and pronamespace = 'public'::regnamespace
+           and not coalesce(array_to_string(proconfig, ' ') like '%, pg_temp', false)",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(open.is_empty(), "a temporary table can fool {open:?}");
+
+    let mut conn = app(&pool).await;
+    let user = Uuid::now_v7();
+    set_for_session(&mut conn, "app.user_id", &user.to_string()).await;
+    let team =
+        "insert into app_user (id, email, display_name, can_create_organizations) values ($1, 'x@x.test', 'X', true)";
+    let refused = sqlx::query(team).bind(user).execute(&mut conn).await.unwrap_err();
+    assert_eq!(refused.as_database_error().unwrap().code().as_deref(), Some("42501"));
+    let person = "insert into app_user (id, email, display_name) values ($1, 'x@x.test', 'X')";
+    sqlx::query(person).bind(user).execute(&mut conn).await.unwrap();
 }
 
 #[sqlx::test(migrations = "../../migrations")]
