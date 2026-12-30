@@ -623,7 +623,7 @@ fn a_message_is_read_once_without_signal() {
     let message = |body: &str, is_seen| FieldMessage {
         id: Uuid::now_v7(),
         body: body.into(),
-        sent_by: "Ana".into(),
+        sent_by: Some("Ana".into()),
         at: NOW,
         is_seen,
     };

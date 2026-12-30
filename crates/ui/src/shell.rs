@@ -29,6 +29,7 @@ use crate::{
     measures::number,
     messages::{MessageDetail, Messages},
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
+    notices::Bell,
     organization::{Logo, OrganizationPage},
     palette::Palette,
     parts::{Icon, MAP, Shape, Skeleton, Work, initials, work},
@@ -69,6 +70,7 @@ pub fn Shell(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <button class="square menu" popovertarget="sections" aria-label=t!("Menú")><Icon path="M4 7h16M4 12h16M4 17h16" /></button>
                     <strong class="brand"><Logo />{name}</strong>
                     <Palette />
+                    <Bell />
                     <Sections />
                     <Account state me role=role_name(shared.role) other />
                 </div>
@@ -411,7 +413,7 @@ fn Sections() -> impl IntoView {
 
 /// A menu that opens over the page is done once something in it was chosen.
 pub fn close_menus() {
-    for menu in ["#sections:popover-open", "#account:popover-open"] {
+    for menu in ["#sections:popover-open", "#account:popover-open", "#notices:popover-open"] {
         let menu = document().query_selector(menu).ok().flatten();
         if let Some(menu) = menu.and_then(|menu| menu.dyn_into::<HtmlElement>().ok()) {
             let _ = menu.hide_popover();

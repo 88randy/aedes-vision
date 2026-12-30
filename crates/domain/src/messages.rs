@@ -84,7 +84,8 @@ pub struct MessagePage {
 pub struct FieldMessage {
     pub id: Uuid,
     pub body: String,
-    pub sent_by: String,
+    /// Nobody when it comes from the development team.
+    pub sent_by: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
     pub is_seen: bool,

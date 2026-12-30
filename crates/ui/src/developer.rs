@@ -1,5 +1,6 @@
 //! The panel of the development team: the organizations, who enters them first, and the team itself.
 
+mod announcements;
 mod versions;
 
 use aedes_domain::{
@@ -35,6 +36,7 @@ use crate::{
 pub const HOME: &str = "/desarrollo";
 const COMPANIES: &str = "/desarrollo/empresas";
 const VERSIONS: &str = "/desarrollo/versiones";
+const NOTICES: &str = "/desarrollo/avisos";
 const TEAM: &str = "/desarrollo/equipo";
 
 /// Whoever also works in an organization goes from one place to the other from the menu of the account.
@@ -76,6 +78,7 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
                     <Route path=path!("/desarrollo/empresas/:id") view=Company />
                     <Route path=path!("/desarrollo/versiones") view=versions::Versions />
                     <Route path=path!("/desarrollo/versiones/:id") view=versions::Version />
+                    <Route path=path!("/desarrollo/avisos") view=announcements::Announcements />
                     <Route path=path!("/desarrollo/equipo") view=TeamPage />
                     <Route path=path!("/*any") view=|| view! { <Redirect path=COMPANIES /> } />
                 </Routes>
@@ -85,7 +88,8 @@ pub fn DeveloperPanel(state: RwSignal<State>, me: Me) -> impl IntoView {
 }
 
 fn steps(path: &str) -> Vec<Step> {
-    let pages = [(t!("Empresas"), COMPANIES), (t!("Versiones"), VERSIONS), (t!("Equipo"), TEAM)];
+    let pages =
+        [(t!("Empresas"), COMPANIES), (t!("Versiones"), VERSIONS), (t!("Avisos"), NOTICES), (t!("Equipo"), TEAM)];
     pages.into_iter().filter(|(_, href)| is_open(path, href)).map(|(name, href)| (name.to_owned(), href)).collect()
 }
 
@@ -95,6 +99,7 @@ fn Sections() -> impl IntoView {
     let links = [
         (COMPANIES, t!("Empresas"), "M4 20V6l8-3v17M12 9h8v11M2 20h20M7 9v.1M7 13v.1M16 13v.1"),
         (VERSIONS, t!("Versiones"), "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 15V9M9.5 11.5 12 9l2.5 2.5"),
+        (NOTICES, t!("Avisos"), "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 21h4"),
         (
             TEAM,
             t!("Equipo"),

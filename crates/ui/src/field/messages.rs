@@ -21,6 +21,7 @@ pub fn Unread(messages: Vec<FieldMessage>) -> impl IntoView {
 fn Card(message: FieldMessage) -> impl IntoView {
     let shared = shared();
     let FieldMessage { id, body, sent_by, at, is_seen } = message;
+    let sent_by = sent_by.unwrap_or_else(|| t!("Equipo de desarrollo").to_owned());
     let see = move |_| {
         shared.run(async move { call("see_message", &json!({ "today": dates::today(), "message": id })).await });
     };
