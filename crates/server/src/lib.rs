@@ -22,6 +22,7 @@ mod inventory;
 mod lab;
 mod labels;
 mod links;
+pub mod mail;
 mod messages;
 mod motorcycles;
 mod notices;
@@ -59,6 +60,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 
 use auth::{Cookies, secrets::Vault};
 use error::{ApiError, Result};
+use mail::Mail;
 use photos::Photos;
 use push::Push;
 use streets::Streets;
@@ -75,6 +77,7 @@ pub struct App {
     weather: Option<Service>,
     streets: Option<Arc<Streets>>,
     push: Option<Arc<Push>>,
+    mail: Option<Mail>,
 }
 
 impl App {
@@ -88,6 +91,7 @@ impl App {
             weather: None,
             streets: None,
             push: None,
+            mail: None,
         }
     }
 
@@ -101,6 +105,10 @@ impl App {
 
     pub fn with_push(self, push: Option<Push>) -> Self {
         Self { push: push.map(Arc::new), ..self }
+    }
+
+    pub fn with_mail(self, mail: Option<Mail>) -> Self {
+        Self { mail, ..self }
     }
 
     pub fn tells_phones(&self) -> bool {

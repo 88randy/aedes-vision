@@ -40,9 +40,21 @@ services:
       PHOTOS_URL: file:///photos
       # Free only for trying it out. Production has its own copy.
       WEATHER_URL: https://api.open-meteo.com/v1/forecast
+      # Nothing leaves this computer: every email stays in the page of the next service.
+      MAIL_URL: smtp://mail:1025
+      MAIL_FROM: Aedes Vision <avisos@example.test>
+      SITE_URL: http://localhost:${PORT:-8080}
     ports: ["127.0.0.1:${PORT:-8080}:8080"]
     volumes: ["photos:/photos", "map:/files", "./firebase:/firebase:ro"]
-    depends_on: { owner: { condition: service_completed_successfully } }
+    depends_on:
+      owner: { condition: service_completed_successfully }
+      mail: { condition: service_started }
+
+  # The emails, in http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.35.1
+    environment: { MP_SMTP_AUTH_ACCEPT_ANY: 1, MP_SMTP_AUTH_ALLOW_INSECURE: 1 }
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
 
 configs:
   roles:

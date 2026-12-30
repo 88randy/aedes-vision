@@ -199,7 +199,7 @@ fn Invite(everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
     // With a single center there is nothing to decide.
     let only = work.active_centers();
     let centers = RwSignal::new(if only.len() == 1 { only.iter().map(|c| c.id).collect() } else { Vec::new() });
-    let link = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<NewLink>);
     let submit = move || {
         let body = NewInvitation {
             email: email.get_untracked(),
@@ -209,16 +209,16 @@ fn Invite(everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
         };
         let request = async move { api::post::<NewLink>("/api/people/invitations", &body).await };
         sending.run(request, move |new| {
-            link.set(Some(new.token));
+            link.set(Some(new));
             everyone.reload();
         });
     };
     view! {
         <Panel title=t!("Invitar persona") close>
             {move || match link.get() {
-                Some(token) => {
+                Some(link) => {
                     let days = t!("El enlace sirve una vez y vence en 7 días.");
-                    view! { <Link token text=t!("Envía este enlace a {}. {days}", name.get_untracked()) /> }.into_any()
+                    view! { <Link link text=t!("Envía este enlace a {}. {days}", name.get_untracked()) /> }.into_any()
                 }
                 None => view! {
                     <Form sending action=t!("Crear invitación") submit>
@@ -234,10 +234,15 @@ fn Invite(everyone: Remote<Everyone>, close: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-pub fn Link(token: String, text: String) -> impl IntoView {
+pub fn Link(link: NewLink, text: String) -> impl IntoView {
     let copied = RwSignal::new(false);
     // After the # so that it never reaches server logs.
-    let url = format!("{}/enlace#{token}", window().location().origin().unwrap_or_default());
+    let url = format!("{}/enlace#{}", window().location().origin().unwrap_or_default(), link.token);
+    let text = if link.is_emailed {
+        t!("Ya le enviamos el enlace por correo. Si no le llega, cópialo y envíaselo tú.").to_owned()
+    } else {
+        text
+    };
     let copy = {
         let url = url.clone();
         move |_| {
@@ -262,7 +267,7 @@ pub fn Edit(person: Person, done: Callback<()>, close: Callback<()>) -> impl Int
     let role = RwSignal::new(person.role);
     let centers = RwSignal::new(person.center_ids);
     let active = RwSignal::new(person.is_active);
-    let link = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<NewLink>);
     let id = person.id;
     let submit = move || {
         let body = PersonChange {
@@ -279,17 +284,17 @@ pub fn Edit(person: Person, done: Callback<()>, close: Callback<()>) -> impl Int
     };
     let recover = move |_| {
         let request = async move { api::post::<NewLink>(&format!("/api/people/{id}/recovery"), &()).await };
-        sending.run(request, move |new| link.set(Some(new.token)));
+        sending.run(request, move |new| link.set(Some(new)));
     };
     let was_active = person.is_active;
     view! {
             <Panel title=person.display_name.clone() close>
                 {move || match link.get() {
-                    Some(token) => {
+                    Some(link) => {
                         let text = t!(
     "Envía este enlace a la persona para que elija una contraseña nueva. Sirve una vez y vence en 1 día."
     );
-                        view! { <Link token text=text.to_owned() /> }.into_any()
+                        view! { <Link link text=text.to_owned() /> }.into_any()
                     }
                     None => view! {
                         <Form sending action=t!("Guardar cambios") submit>

@@ -56,10 +56,10 @@ async fn change_password(
     if change.current.len() > MAX_PASSWORD_BYTES {
         return Err(ApiError::Invalid("wrong_password"));
     }
-    let (email, stored): (String, String) = {
+    let (email, name, stored): (String, String, String) = {
         let mut tx = db::begin(&app.pool, session.user, None).await?;
         sqlx::query_as(
-            "select u.email, c.password_hash from app_user u join user_credential c on c.user_id = u.id where u.id = $1",
+            "select u.email, u.display_name, c.password_hash from app_user u join user_credential c on c.user_id = u.id where u.id = $1",
         )
         .bind(session.user)
         .fetch_one(&mut *tx)
@@ -87,6 +87,7 @@ async fn change_password(
     db::audit(&mut tx, None, session.user, "password_changed").await?;
     attempt.succeed(&mut tx).await?;
     tx.commit().await?;
+    app.tell_password_changed(&email, &name, change.language);
     Ok(Json(()))
 }
 

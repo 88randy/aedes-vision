@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, demo, photos::Photos, push, router, streets, weather, web};
+use aedes_server::{App, admin, cleaning, db, demo, mail::Mail, photos::Photos, push, router, streets, weather, web};
 use sqlx::{
     ConnectOptions,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -104,10 +104,14 @@ async fn serve() -> Outcome {
     });
     let push =
         optional("FIREBASE_DIR").map(|folder| push::Push::read(folder.as_ref(), push::GOOGLE)).transpose()?.flatten();
+    let mail = optional("MAIL_URL")
+        .map(|url| Mail::new(&url, &required("MAIL_FROM")?, &required("SITE_URL")?, secure_cookies))
+        .transpose()?;
     let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos)
         .with_weather(service)
         .with_streets(streets)
-        .with_push(push);
+        .with_push(push)
+        .with_mail(mail);
     if app.tells_phones() {
         tracing::info!("phones hear at once through Firebase");
     }

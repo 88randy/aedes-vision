@@ -1,11 +1,19 @@
 //! Everything a person sees before working: sign in, second factor and organization.
 
-use aedes_domain::access::{CodeRequest, Enrollment, LoginRequest, Me, SecondFactor, SelectOrganization};
+use aedes_domain::access::{
+    CodeRequest, Enrollment, LoginRequest, Me, Recovery, RecoveryRequest, SecondFactor, SelectOrganization,
+};
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use serde::Serialize;
 
-use crate::words::{ChooseLanguage, t};
-use crate::{State, api, brand::Brand, parts::Sending, qr::Qr, shell::leave};
+use crate::words::{ChooseLanguage, language, t};
+use crate::{
+    State, api,
+    brand::Brand,
+    parts::{Form, Sending, TextField},
+    qr::Qr,
+    shell::leave,
+};
 
 /// Every form here answers with who the person is now.
 fn send(sending: Sending, state: RwSignal<State>, path: &'static str, body: impl Serialize + 'static) {
@@ -34,6 +42,8 @@ pub fn SignIn(
     let form = Sending::new(state);
     let email = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());
+    let forgot = RwSignal::new(false);
+    let title = StoredValue::new(title);
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         send(
@@ -43,28 +53,81 @@ pub fn SignIn(
             LoginRequest { email: email.get_untracked(), password: password.get_untracked() },
         );
     };
+    let sign_in = move || {
+        view! {
+            <Entry>
+                <h1>{title.get_value()}</h1>
+                <form class="stack" on:submit=submit>
+                    <div class="field">
+                        <label for="email">{t!("Correo")}</label>
+                        <input id="email" type="email" autocomplete="username" required bind:value=email />
+                    </div>
+                    <div class="field">
+                        <label for="password">{t!("Contraseña")}</label>
+                        <input
+                            id="password"
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                            bind:value=password
+                        />
+                    </div>
+                    <p class="message" role="alert">{form.message}</p>
+                    <button class="primary" disabled=form.busy>{t!("Entrar")}</button>
+                </form>
+                <button class="quiet" on:click=move |_| forgot.set(true)>{t!("¿Olvidaste tu contraseña?")}</button>
+                <div class="language"><ChooseLanguage /></div>
+            </Entry>
+        }
+    };
+    move || {
+        if forgot.get() {
+            let back = Callback::new(move |()| forgot.set(false));
+            view! { <Forgot state email back /> }.into_any()
+        } else {
+            sign_in().into_any()
+        }
+    }
+}
+
+/// Asks for a link. The answer never says whether the account exists.
+#[component]
+fn Forgot(state: RwSignal<State>, email: RwSignal<String>, back: Callback<()>) -> impl IntoView {
+    let sending = Sending::new(state);
+    let by_email = RwSignal::new(None::<bool>);
+    let is_sent = RwSignal::new(false);
+    spawn_local(async move {
+        let answer = api::get::<Recovery>("/api/auth/recovery").await;
+        by_email.set(Some(answer.is_ok_and(|recovery| recovery.by_email)));
+    });
+    let submit = move || {
+        let body = RecoveryRequest { email: email.get_untracked(), language: language() };
+        sending.run(async move { api::post::<()>("/api/auth/recovery", &body).await }, move |()| is_sent.set(true));
+    };
     view! {
         <Entry>
-            <h1>{title}</h1>
-            <form class="stack" on:submit=submit>
-                <div class="field">
-                    <label for="email">{t!("Correo")}</label>
-                    <input id="email" type="email" autocomplete="username" required bind:value=email />
-                </div>
-                <div class="field">
-                    <label for="password">{t!("Contraseña")}</label>
-                    <input
-                        id="password"
-                        type="password"
-                        autocomplete="current-password"
-                        required
-                        bind:value=password
-                    />
-                </div>
-                <p class="message" role="alert">{form.message}</p>
-                <button class="primary" disabled=form.busy>{t!("Entrar")}</button>
-            </form>
-            <div class="language"><ChooseLanguage /></div>
+            <h1>{t!("Recupera tu contraseña")}</h1>
+            {move || match (by_email.get(), is_sent.get()) {
+                (None, _) => ().into_any(),
+                (Some(false), _) => view! {
+                    <p>{t!("Pide un enlace a quien administra tu organización. Con él eliges una contraseña nueva.")}</p>
+                }
+                .into_any(),
+                (_, true) => view! {
+                    <div class="stack" role="status">
+                        <p>{t!("Si hay una cuenta con {}, en unos minutos recibirá un enlace. Vence en 30 minutos.", email.get_untracked())}</p>
+                        <p class="soft">{t!("¿No llega? Busca en el correo no deseado.")}</p>
+                    </div>
+                }
+                .into_any(),
+                (Some(true), false) => view! {
+                    <Form sending action=t!("Enviarme un enlace") submit>
+                        <TextField label=t!("Correo") value=email kind="email" complete="username" />
+                    </Form>
+                }
+                .into_any(),
+            }}
+            <button class="quiet" on:click=move |_| back.run(())>{t!("Volver")}</button>
         </Entry>
     }
 }

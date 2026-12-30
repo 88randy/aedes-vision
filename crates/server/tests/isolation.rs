@@ -237,6 +237,7 @@ async fn every_table_is_protected_or_known_to_be_global(pool: PgPool) {
         "app_version_target",
         "developer_invitation",
         "login_attempt",
+        "password_reset",
         "session",
         "user_credential",
     ];

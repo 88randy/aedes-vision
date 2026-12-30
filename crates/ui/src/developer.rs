@@ -223,7 +223,7 @@ fn Create(close: Callback<()>) -> impl IntoView {
     view! {
         <Panel title=t!("Crear empresa") close=leave>
             {move || match created.get() {
-                Some(new) => view! { <Invited token=new.token name=name.get_untracked() /> }.into_any(),
+                Some(new) => view! { <Invited link=new.link name=name.get_untracked() /> }.into_any(),
                 None => view! {
                     <Form sending action=t!("Crear empresa") submit>
                         <RegionFields fields is_brief=true />
@@ -241,9 +241,9 @@ fn Create(close: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-fn Invited(token: String, name: String) -> impl IntoView {
+fn Invited(link: NewLink, name: String) -> impl IntoView {
     let days = t!("El enlace sirve una vez y vence en 7 días.");
-    view! { <Link token text=t!("Envía este enlace a {}. {days}", name) /> }
+    view! { <Link link text=t!("Envía este enlace a {}. {days}", name) /> }
 }
 
 #[derive(Clone)]
@@ -390,24 +390,24 @@ fn Who(name: String, email: String, #[prop(optional)] badge: &'static str) -> im
 fn Invite(title: &'static str, path: String, done: Callback<()>, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(state());
     let (name, email) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
-    let link = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<NewLink>);
     let path = StoredValue::new(path);
     let submit = move || {
         let body = Contact { email: email.get_untracked(), display_name: name.get_untracked() };
         let path = path.get_value();
         sending.run(async move { api::post::<Joining>(&path, &body).await }, move |new| {
             done.run(());
-            if new.token.is_none() {
+            if new.link.is_none() {
                 close.run(());
                 tell(t!("Ya tenía cuenta, así que entró al equipo"));
             }
-            link.set(new.token);
+            link.set(new.link);
         });
     };
     view! {
         <Panel title close>
             {move || match link.get() {
-                Some(token) => view! { <Invited token name=name.get_untracked() /> }.into_any(),
+                Some(link) => view! { <Invited link name=name.get_untracked() /> }.into_any(),
                 None => view! {
                     <Form sending action=t!("Crear invitación") submit>
                         <TextField label=t!("Nombre") value=name />
@@ -456,20 +456,20 @@ fn Confirm(
 #[component]
 fn Recover(person: Person, path: String, close: Callback<()>) -> impl IntoView {
     let sending = Sending::new(state());
-    let link = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<NewLink>);
     let path = StoredValue::new(format!("{path}/admins/{}/recovery", person.id));
     let submit = move || {
         let path = path.get_value();
-        sending.run(async move { api::post::<NewLink>(&path, &()).await }, move |new| link.set(Some(new.token)));
+        sending.run(async move { api::post::<NewLink>(&path, &()).await }, move |new| link.set(Some(new)));
     };
     view! {
         <Panel title=person.display_name close>
             {move || match link.get() {
-                Some(token) => {
+                Some(link) => {
                     let text = t!(
                         "Envía este enlace a la persona para que elija una contraseña nueva. Sirve una vez y vence en 1 día."
                     );
-                    view! { <Link token text=text.to_owned() /> }.into_any()
+                    view! { <Link link text=text.to_owned() /> }.into_any()
                 }
                 None => view! {
                     <Form sending action=t!("Crear enlace para recuperar la cuenta") submit>

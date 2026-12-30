@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::{
     access::{CenterPlace, Role},
     inventory::CarriedLot,
+    region::Language,
     signatures::{Paper, Side},
 };
 
@@ -120,6 +121,9 @@ pub struct Account {
 pub struct PasswordChange {
     pub current: String,
     pub new: String,
+    /// To write that it changed.
+    #[serde(default)]
+    pub language: Language,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,6 +145,9 @@ pub struct PersonChange {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewLink {
     pub token: String,
+    /// It already left for the email of the person.
+    #[serde(default)]
+    pub is_emailed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +155,8 @@ pub struct NewLink {
 pub enum LinkKind {
     Invitation,
     Recovery,
+    /// The person asked for it, and it changes only the password.
+    Password,
     /// Joining the development team, which is no organization.
     Developer,
 }
@@ -155,7 +164,7 @@ pub enum LinkKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkDetails {
     pub kind: LinkKind,
-    /// Empty when it is for the development team.
+    /// Empty when it is of no organization.
     pub organization: String,
     pub email: String,
     pub display_name: String,
@@ -168,4 +177,7 @@ pub struct LinkRequest {
     pub token: String,
     #[serde(default)]
     pub password: Option<String>,
+    /// To write that the password changed.
+    #[serde(default)]
+    pub language: Language,
 }

@@ -10,7 +10,7 @@ use leptos_router::hooks::use_params_map;
 
 use crate::parts::Nothing;
 use crate::trail::name_page;
-use crate::words::{ChooseLanguage, t};
+use crate::words::{ChooseLanguage, language, t};
 use crate::{
     State, api, dates,
     feedback::tell,
@@ -303,7 +303,7 @@ fn ChangePassword(account: Remote<Account>, close: Callback<()>) -> impl IntoVie
     let sending = Sending::new(work().state);
     let (current, new) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
     let submit = move || {
-        let body = PasswordChange { current: current.get_untracked(), new: new.get_untracked() };
+        let body = PasswordChange { current: current.get_untracked(), new: new.get_untracked(), language: language() };
         sending.run(async move { api::post::<()>("/api/me/password", &body).await }, move |()| {
             account.reload();
             close.run(());
