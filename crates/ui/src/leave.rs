@@ -102,9 +102,13 @@ pub fn LeaveGuard(
     let navigate = use_navigate();
     let go = move || {
         let Some(way) = asked.get_untracked() else { return };
-        leaving.set_value(true);
+        // A link can end in this same page, which then stays and keeps asking.
+        leaving.set_value(!matches!(way, Way::Link(_)));
         match way {
-            Way::Link(href) => navigate(&href, Default::default()),
+            Way::Link(href) => {
+                asked.set(None);
+                navigate(&href, Default::default());
+            }
             Way::Close(close) => close.run(()),
             Way::Back => {
                 let _ = window().history().and_then(|history| history.back());

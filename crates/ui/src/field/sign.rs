@@ -37,7 +37,7 @@ pub fn ToSign(papers: Vec<FieldPaper>) -> impl IntoView {
                 let name = title(&paper);
                 view! {
                     <li>
-                        <button class="row" on:click=move |_| shared.open(Screen::Sign(paper.clone()))>
+                        <button class="row" disabled=shared.busy on:click=move |_| shared.open(Screen::Sign(paper.clone()))>
                             <span class="two"><span>{name}</span><span class="soft">{about}</span></span>
                         </button>
                     </li>

@@ -206,14 +206,14 @@ pub fn Home(today: Today) -> impl IntoView {
                         <Icon path=ALERT />
                         {t!("Reportar un problema")}
                     </button>
-                    <button class="quiet" on:click=move |_| shared.open(Screen::Help)>
+                    <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::Help)>
                         <Icon path=help::ICON />
                         {t!("Ayuda")}
                     </button>
                     {working
                         .then(|| {
                             view! {
-                                <button class="quiet" on:click=move |_| shared.open(Screen::EndWorkday)>
+                                <button class="quiet" disabled=shared.busy on:click=move |_| shared.open(Screen::EndWorkday)>
                                     <Icon path=END />
                                     {t!("Terminar jornada")}
                                 </button>
@@ -425,7 +425,7 @@ fn Row(task: Task, lots: StoredValue<Vec<FieldLot>>) -> impl IntoView {
         });
     };
     view! {
-        <button class="row" on:click=open>
+        <button class="row" disabled=shared.busy on:click=open>
             <span class=look aria-hidden="true"><Icon path=icon /></span>
             <span class="two">
                 <span>{name}</span>

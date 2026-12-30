@@ -97,7 +97,7 @@ fn Form(plan: Uuid, planned: i32, lots: Vec<FieldLot>, rejected: Option<ReleaseD
         .map(|l| {
             let left = number(usize::try_from(l.left).unwrap_or(0));
             let text = t!("{}, quedan {left}", l.code);
-            view! { <option value=l.id.to_string() selected=move || lot.get() == Some(l.id)>{text}</option> }
+            view! { <option value=l.id.to_string() prop:selected=move || lot.get() == Some(l.id)>{text}</option> }
         })
         .collect_view();
     let is = move |value| Signal::derive(move || made.get() == Some(value));

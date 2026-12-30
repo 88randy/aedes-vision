@@ -160,7 +160,7 @@ pub fn Version() -> impl IntoView {
     let path = Signal::derive(move || format!("{APPS}/{}", params.read().get("id").unwrap_or_default()));
     let detail: Remote<AppVersionDetail> = remote(state(), move || Some(path.get()));
     // Phones answer on their own.
-    if let Ok(timer) = set_interval_with_handle(move || detail.reload(), std::time::Duration::from_secs(15)) {
+    if let Ok(timer) = set_interval_with_handle(move || detail.refresh(), std::time::Duration::from_secs(15)) {
         on_cleanup(move || timer.clear());
     }
     let open = RwSignal::new(None::<Open>);

@@ -44,9 +44,10 @@ pub fn Report() -> impl IntoView {
     let is_ready = move || kind.get().is_some() && description.get().trim().chars().count() >= 3;
     let save = move |_| {
         let Some(kind) = kind.get_untracked() else { return };
+        // Before waiting: with the back button of the phone this screen may no longer be here.
+        let (description, is_urgent) = (description.get_untracked(), is_urgent.get_untracked());
         shared.run(async move {
             let location = place.now().await;
-            let (description, is_urgent) = (description.get_untracked(), is_urgent.get_untracked());
             let incident = SaveIncident { kind, description, is_urgent, location };
             call::<()>("report", &json!({ "today": dates::today(), "incident": incident })).await?;
             shared.finish().await;

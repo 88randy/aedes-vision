@@ -45,7 +45,12 @@ enum Shown {
 pub fn TrapsPage() -> impl IntoView {
     let work = work();
     let traps: Remote<Traps> = remote(work.state, move || work.center().map(|id| format!("/api/traps?center_id={id}")));
-    let filter = RwSignal::new(Shown::There);
+    let part = Filter::new("show");
+    let filter = Memo::new(move |_| match part.get().as_str() {
+        "empty" => Shown::Empty,
+        "gone" => Shown::Gone,
+        _ => Shown::There,
+    });
     let [text, quadrant, eggs, end] = ["text", "quadrant", "eggs", "end"].map(Filter::new);
     let filters = Filters::new([text, quadrant, eggs, end]);
     let of = InCenter::new(&[quadrant]);
@@ -94,7 +99,11 @@ pub fn TrapsPage() -> impl IntoView {
                     Shown::Gone => gone.len(),
                 });
                 view! {
-                    <button class="tile" class:warn=move || { value == Shown::Empty && total() > 0 } aria-pressed=move || (filter.get() == value).to_string() on:click=move |_| filter.set(value)>
+                    <button class="tile" class:warn=move || { value == Shown::Empty && total() > 0 } aria-pressed=move || (filter.get() == value).to_string() on:click=move |_| part.set(match value {
+                        Shown::There => "",
+                        Shown::Empty => "empty",
+                        Shown::Gone => "gone",
+                    })>
                         <strong>{move || number(total())}</strong>
                         <span>{text}</span>
                     </button>

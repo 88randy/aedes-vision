@@ -144,13 +144,13 @@ pub fn Few(
     let id = format!("filter-{}", filter.name);
     let options = options
         .into_iter()
-        .map(|(value, text)| view! { <option value=value selected=move || filter.get() == value>{text}</option> })
+        .map(|(value, text)| view! { <option value=value prop:selected=move || filter.get() == value>{text}</option> })
         .collect_view();
     view! {
         <div class="field">
             <label for=id.clone()>{label}</label>
             <select id=id on:change=move |event| filter.set(event_target_value(&event))>
-                <option value="" selected=move || filter.get().is_empty()>{any}</option>
+                <option value="" prop:selected=move || filter.get().is_empty()>{any}</option>
                 {options}
             </select>
         </div>

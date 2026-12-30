@@ -102,7 +102,8 @@ pub fn Incidents() -> impl IntoView {
                 view! { <Table shown /> }.into_any()
             })}
         {move || {
-            let people = work.incidents.value().filter(|_| adding.get())?.people;
+            // Who can take care of it is optional, so a list that did not arrive stops nobody.
+            let people = adding.get().then(|| work.incidents.value().map(|i| i.people).unwrap_or_default())?;
             Some(view! { <NewOne people close=Callback::new(move |()| adding.set(false)) /> })
         }}
     }

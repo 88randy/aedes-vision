@@ -17,6 +17,7 @@ use crate::picker::{Choice, Picker};
 use crate::words::t;
 use crate::{
     api, dates,
+    filters::{Filter, Search},
     measures::{number, whole},
     parts::{CenterChoice, Form, Panel, Remote, Sending, Shape, TextField, matches, work},
     qr::Qr,
@@ -24,7 +25,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy, PartialEq)]
-enum Filter {
+enum Need {
     All,
     Low,
     Soon,
@@ -74,12 +75,12 @@ impl Shelf {
         self.lots.iter().filter(|l| expiry(l.lot.expires_on, today) == Expiry::Expired).map(|l| l.here).sum()
     }
 
-    fn passes(&self, filter: Filter, stock: &Stock) -> bool {
+    fn passes(&self, filter: Need, stock: &Stock) -> bool {
         match filter {
-            Filter::All => true,
-            Filter::Low => self.is_low,
-            Filter::Soon => self.has(Expiry::Soon, stock.today),
-            Filter::Expired => self.has(Expiry::Expired, stock.today),
+            Need::All => true,
+            Need::Low => self.is_low,
+            Need::Soon => self.has(Expiry::Soon, stock.today),
+            Need::Expired => self.has(Expiry::Expired, stock.today),
         }
     }
 }
@@ -90,15 +91,30 @@ pub fn StockPage() -> impl IntoView {
     let stock = load();
     let source = stock;
     let entering = RwSignal::new(false);
-    let filter = RwSignal::new(Filter::All);
-    let search = RwSignal::new(String::new());
-    let by_lot = RwSignal::new(false);
-    let warehouse = RwSignal::new(None::<Uuid>);
-    // The warehouses of another center are other ones.
-    Effect::new(move |_| {
-        work.center();
-        warehouse.set(None);
+    let [need, search, by, place] = ["show", "text", "by", "warehouse"].map(Filter::new);
+    let filter = Memo::new(move |_| match need.get().as_str() {
+        "low" => Need::Low,
+        "soon" => Need::Soon,
+        "expired" => Need::Expired,
+        _ => Need::All,
     });
+    let by_lot = Memo::new(move |_| by.get() == "lot");
+    // The warehouses of another center are other ones.
+    Effect::new(move |before: Option<Option<Uuid>>| {
+        let center = work.center();
+        if before.flatten().is_some_and(|before| Some(before) != center) {
+            place.set("");
+        }
+        center
+    });
+    let warehouse = RwSignal::new(place.value().get_untracked().parse::<Uuid>().ok());
+    Effect::new(move |_| {
+        let chosen = warehouse.get().map(|id| id.to_string()).unwrap_or_default();
+        if chosen != place.value().get_untracked() {
+            place.set(chosen);
+        }
+    });
+    Effect::new(move |_| warehouse.set(place.get().parse().ok()));
     let typed = RwSignal::new(String::new());
     let navigate = use_navigate();
     let found = Callback::new(move |code: String| {
@@ -127,22 +143,27 @@ pub fn StockPage() -> impl IntoView {
             }
             let tally = |wanted| shelves.iter().filter(|s| s.passes(wanted, &stock)).count();
             let tiles = [
-                (Filter::All, t!("Insumos"), tally(Filter::All)),
-                (Filter::Low, t!("Con poca existencia"), tally(Filter::Low)),
-                (Filter::Soon, t!("Por vencer"), tally(Filter::Soon)),
-                (Filter::Expired, t!("Vencidos"), tally(Filter::Expired)),
+                (Need::All, t!("Insumos"), tally(Need::All)),
+                (Need::Low, t!("Con poca existencia"), tally(Need::Low)),
+                (Need::Soon, t!("Por vencer"), tally(Need::Soon)),
+                (Need::Expired, t!("Vencidos"), tally(Need::Expired)),
             ]
                 .map(|(value, text, total)| {
                     let tone = match value {
-                        Filter::Low | Filter::Soon if total > 0 => "tile warn",
-                        Filter::Expired if total > 0 => "tile bad",
+                        Need::Low | Need::Soon if total > 0 => "tile warn",
+                        Need::Expired if total > 0 => "tile bad",
                         _ => "tile",
                     };
                     view! {
                         <button
                             class=tone
                             aria-pressed=move || (filter.get() == value).to_string()
-                            on:click=move |_| filter.set(value)
+                            on:click=move |_| need.set(match value {
+                                Need::All => "",
+                                Need::Low => "low",
+                                Need::Soon => "soon",
+                                Need::Expired => "expired",
+                            })
                         >
                             <strong>{number(total)}</strong>
                             <span>{text}</span>
@@ -156,9 +177,9 @@ pub fn StockPage() -> impl IntoView {
                     let lots: Vec<_> = shown
                         .flat_map(|s| s.lots.iter())
                         .filter(|l| match filter.get() {
-                            Filter::Soon => expiry(l.lot.expires_on, stock.today) == Expiry::Soon,
-                            Filter::Expired => expiry(l.lot.expires_on, stock.today) == Expiry::Expired,
-                            Filter::All | Filter::Low => true,
+                            Need::Soon => expiry(l.lot.expires_on, stock.today) == Expiry::Soon,
+                            Need::Expired => expiry(l.lot.expires_on, stock.today) == Expiry::Expired,
+                            Need::All | Need::Low => true,
                         })
                         .filter(|l| {
                             matches(&search, &l.lot.code, &l.lot.supply_name)
@@ -186,16 +207,13 @@ pub fn StockPage() -> impl IntoView {
                 <div class="tiles" role="group" aria-label=t!("Mostrar")>{tiles}</div>
                 <div class="finders">
                     <Scan label=t!("Escanea un código QR") action=t!("Abrir") value=typed found message="" focus=true />
-                    <div class="field">
-                        <label for="supply-search">{t!("Buscar")}</label>
-                        <input id="supply-search" type="search" placeholder=t!("Insumo o lote") bind:value=search />
-                    </div>
+                    <Search filter=search label=t!("Buscar") placeholder=t!("Insumo o lote") />
                     <WarehouseChoice stock=source chosen=warehouse all=true />
                     <div class="chips" role="group" aria-label=t!("Ver por")>
-                        <button class="chip" aria-pressed=move || (!by_lot.get()).to_string() on:click=move |_| by_lot.set(false)>
+                        <button class="chip" aria-pressed=move || (!by_lot.get()).to_string() on:click=move |_| by.set("")>
                             {t!("Por insumo")}
                         </button>
-                        <button class="chip" aria-pressed=move || by_lot.get().to_string() on:click=move |_| by_lot.set(true)>
+                        <button class="chip" aria-pressed=move || by_lot.get().to_string() on:click=move |_| by.set("lot")>
                             {t!("Por lote")}
                         </button>
                     </div>

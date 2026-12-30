@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium } from "playwright";
-import { enterAsAdmin, open, shot, menu, picked } from "./browser";
+import { enterAsAdmin, open, shot, menu, picked, until } from "./browser";
 import { startPhone } from "./phone";
 import { startServer } from "./server";
 import { team } from "./team";
@@ -77,6 +77,12 @@ test("a problem is reported without signal, solved and answered", async () => {
     .waitFor({ state: "detached" });
   await page.getByRole("row", { name: /I-000001/ }).waitFor();
   await page.getByRole("button", { name: "Quitar filtros" }).click();
+  // What a list shows as chosen is what it looks for.
+  const kind = page.getByLabel("De qué se trata");
+  for (const wanted of ["Zona insegura", "Todos", "Zona insegura"])
+    await kind.selectOption(wanted);
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await until(async () => (await kind.inputValue()) === "");
   await page.getByRole("row", { name: /I-000002/ }).waitFor();
 
   await page.getByRole("link", { name: "I-000001" }).click();

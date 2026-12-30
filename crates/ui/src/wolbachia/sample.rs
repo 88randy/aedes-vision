@@ -1,6 +1,9 @@
 //! One sample and everything that happened to it.
 
-use aedes_domain::wolbachia::{SampleDetail, SampleMoment, SampleStep};
+use aedes_domain::{
+    access::Role,
+    wolbachia::{SampleDetail, SampleMoment, SampleStep},
+};
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
 use uuid::Uuid;
@@ -77,7 +80,13 @@ fn Detail(page: SampleDetail, open: RwSignal<Option<Open>>, writes: bool) -> imp
         _ => view! { <span class=tone>{state}</span> }.into_any(),
     };
     let bag = sample.bag_code.clone().map(|bag| {
-        view! { <dd class="soft">{t!("De la bolsa")} " " <a class="code" href=format!("/historial/{bag}")>{bag.clone()}</a></dd> }
+        // The laboratory does not have the history.
+        let code = if work().role == Role::Lab {
+            view! { <span class="code">{bag}</span> }.into_any()
+        } else {
+            view! { <a class="code" href=format!("/historial/{bag}")>{bag.clone()}</a> }.into_any()
+        };
+        view! { <dd class="soft">{t!("De la bolsa")} " " {code}</dd> }
     });
     let steps = story.into_iter().map(|moment| view! { <Step moment /> }).collect_view();
     let (dengue_tone, dengue) = dengue_text(sample.dengue);

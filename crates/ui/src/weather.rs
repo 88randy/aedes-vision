@@ -508,7 +508,7 @@ fn Effect(
                 1 => t!("de una semana antes").to_owned(),
                 n => t!("de {n} semanas antes"),
             };
-            view! { <option value=n.to_string() selected=move || lag.get() == n>{text}</option> }
+            view! { <option value=n.to_string() prop:selected=move || lag.get() == n>{text}</option> }
         })
         .collect_view();
     let charts = move || {

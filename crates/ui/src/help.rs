@@ -117,7 +117,7 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
         ],
         "/entregas" => vec![
             t!("Aquí está lo que cada persona tiene en sus manos."),
-            t!("Al final del día presiona Cerrar día: escribe qué usó, qué regresó y qué se perdió."),
+            t!("Al final del día presiona Cerrar su día: escribe qué usó, qué regresó y qué se perdió."),
         ],
         "/movimientos" => vec![
             t!("Todo lo que entró y salió, en orden. Abre un folio para ver su vale, firmarlo o imprimirlo."),
@@ -156,6 +156,9 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("Agrega los puntos uno por uno, en el mapa, o todos juntos desde Excel con la plantilla."),
             t!("Un punto que ya no se usa se desactiva. Su historial se conserva."),
         ],
+        "/mapa" => vec![t!("Aquí están los cuadrantes, las manzanas y los puntos. Toca uno para ver sus datos.")],
+        "/cuadrantes" => vec![t!("Abre un cuadrante para ver cómo ha cambiado.")],
+        "/puntos" => vec![t!("Busca un punto por su código o su nombre. Administración los agrega y los cambia.")],
         "/ovitrampas" => vec![
             t!("Muestra qué ovitrampa está en cada punto. El teléfono la registra al escanear su etiqueta."),
             t!("Si ya estaba puesta, regístrala aquí. Si se quitó, presiona Ya no está."),
@@ -308,7 +311,7 @@ mod tests {
 
     #[test]
     fn every_page_says_how_it_is_used() {
-        for role in [Role::Admin, Role::Lab] {
+        for role in [Role::Admin, Role::Supervisor, Role::Lab] {
             for (.., page) in shell::places(role) {
                 assert!(page == HOME || !steps(page, role).is_empty(), "{page}");
             }

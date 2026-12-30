@@ -126,6 +126,7 @@ test("supplies arrive, go out with a person and the day adds up", async () => {
   ]);
   await shot(page, "i4-stock");
   await page.getByRole("button", { name: "Por lote" }).click();
+  await until(async () => (await names.first().innerText()) !== "Papeletas");
   expect(await names.allInnerTexts()).toEqual([
     "L-000002",
     "L-000003",

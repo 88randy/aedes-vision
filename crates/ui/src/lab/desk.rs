@@ -325,6 +325,10 @@ impl Desk {
 
     /// Answers whether the key means something here.
     fn key(self, event: &ev::KeyboardEvent, wish: Callback<Wish>) -> bool {
+        // The pointer holds a mark by its place in the list, which these keys would change.
+        if self.gesture.with_untracked(|gesture| !matches!(gesture, None | Some(Gesture::Pan { .. }))) {
+            return true;
+        }
         let key = event.key().to_lowercase();
         if event.ctrl_key() || event.meta_key() {
             let is_ours = self.can_change && (key == "z" || key == "y");
