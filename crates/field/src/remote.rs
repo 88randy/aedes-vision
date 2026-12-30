@@ -11,6 +11,7 @@ use aedes_domain::{
     access::ErrorBody,
     app::{AppReport, AppUpdate},
     field::{Batch, BatchReport, Connect, Connected},
+    push::{PushApp, PushId},
 };
 use serde::{
     Serialize,
@@ -37,6 +38,8 @@ pub trait Remote: Send + Sync {
     fn next_app(&self, session: &Session, has: &AppReport) -> Result<Option<AppUpdate>, RemoteError>;
     /// Downloads it, continuing like the map. Only a file identical to the one announced is kept.
     fn app(&self, session: &Session, next: &AppUpdate, to: &Path) -> Result<(), RemoteError>;
+    /// Says where Firebase finds this phone, and hears its project if the server has one.
+    fn push(&self, session: &Session, id: &PushId) -> Result<Option<PushApp>, RemoteError>;
 }
 
 /// Over a slow network. What was received stays for the next attempt.
@@ -142,6 +145,10 @@ impl Remote for Http {
             }
         }
         keep(&part, to, hex(&hash.finalize()) == next.sha256)
+    }
+
+    fn push(&self, session: &Session, id: &PushId) -> Result<Option<PushApp>, RemoteError> {
+        self.post(&format!("{}/api/field/push", session.server), Some(&session.token), id)
     }
 }
 

@@ -1,6 +1,6 @@
 use std::{env, error::Error, io::Read, net::SocketAddr, path::Path, time::Duration};
 
-use aedes_server::{App, admin, cleaning, db, demo, photos::Photos, router, streets, weather, web};
+use aedes_server::{App, admin, cleaning, db, demo, photos::Photos, push, router, streets, weather, web};
 use sqlx::{
     ConnectOptions,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -102,9 +102,15 @@ async fn serve() -> Outcome {
         let source = optional("MAP_SOURCE").unwrap_or_else(|| streets::SOURCE.to_owned());
         streets::Streets::new(tool.into(), source, files.into())
     });
+    let push =
+        optional("FIREBASE_DIR").map(|folder| push::Push::read(folder.as_ref(), push::GOOGLE)).transpose()?.flatten();
     let app = App::new(pool, secret_key(&required("SECRET_KEY")?)?, secure_cookies, behind_proxy, photos)
         .with_weather(service)
-        .with_streets(streets);
+        .with_streets(streets)
+        .with_push(push);
+    if app.tells_phones() {
+        tracing::info!("phones hear at once through Firebase");
+    }
     let web = env::var("WEB_DIR").ok().map(|directory| web::load(directory.as_ref())).transpose()?;
     tokio::spawn(cleaning::keep_clean(app.clone()));
     tokio::spawn(weather::keep_current(app.clone()));

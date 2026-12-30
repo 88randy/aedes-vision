@@ -8,6 +8,7 @@ use aedes_domain::{
         WarehouseChange,
     },
     results::Reason,
+    signatures::Paper,
     text,
 };
 use axum::{
@@ -587,6 +588,9 @@ async fn operate(State(app): State<App>, member: Member, Json(operation): Json<O
     }
     let folio = mover.folio(&mut tx).await?;
     tx.commit().await?;
+    if let Some(folio) = folio {
+        app.tell_signer(member.organization, Paper::Voucher, folio);
+    }
     Ok(Json(Saved { folio }))
 }
 
@@ -656,6 +660,9 @@ async fn close(State(app): State<App>, member: Member, Json(closing): Json<Closi
     }
     let folio = explained.folio(&mut tx).await?;
     tx.commit().await?;
+    if let Some(folio) = folio {
+        app.tell_signer(member.organization, Paper::Voucher, folio);
+    }
     Ok(Json(Saved { folio }))
 }
 

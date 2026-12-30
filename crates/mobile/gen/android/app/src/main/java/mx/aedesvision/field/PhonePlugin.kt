@@ -61,6 +61,20 @@ class InstallArgs {
     var ask = false
 }
 
+@InvokeArg
+class NoticeArgs {
+    lateinit var about: String
+}
+
+@InvokeArg
+class ListenArgs {
+    lateinit var projectId: String
+    lateinit var appId: String
+    lateinit var apiKey: String
+    lateinit var senderId: String
+    lateinit var heard: Channel
+}
+
 /** What only Android can do. The other side is `phone.rs`. */
 @TauriPlugin(
     permissions = [
@@ -131,18 +145,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         val asks = invoke.parseArgs(RouteArgs::class.java).ask
         when {
             !asks -> routeAllowed(invoke)
-            hasLocation(activity) -> routeLocationAllowed(invoke)
-            else -> requestPermissionForAlias("location", invoke, "routeLocationAllowed")
-        }
-    }
-
-    @PermissionCallback
-    fun routeLocationAllowed(invoke: Invoke) {
-        val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        if (asks && hasLocation(activity) && getPermissionState("notifications") != PermissionState.GRANTED) {
-            requestPermissionForAlias("notifications", invoke, "routeAllowed")
-        } else {
-            routeAllowed(invoke)
+            hasLocation(activity) -> routeAllowed(invoke)
+            else -> requestPermissionForAlias("location", invoke, "routeAllowed")
         }
     }
 
@@ -165,6 +169,32 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun stopRoute(invoke: Invoke) {
         activity.stopService(Intent(activity, RouteService::class.java))
+        invoke.resolve()
+    }
+
+    /** Before Android 13 nobody asks. */
+    @Command
+    fun allowNotices(invoke: Invoke) {
+        val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        if (asks && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", invoke, "noticesAnswered")
+        } else {
+            invoke.resolve()
+        }
+    }
+
+    @PermissionCallback
+    fun noticesAnswered(invoke: Invoke) = invoke.resolve()
+
+    @Command
+    fun tell(invoke: Invoke) {
+        Notices.show(activity, invoke.parseArgs(NoticeArgs::class.java).about)
+        invoke.resolve()
+    }
+
+    @Command
+    fun listen(invoke: Invoke) {
+        Push.listen(activity, invoke.parseArgs(ListenArgs::class.java))
         invoke.resolve()
     }
 
@@ -201,16 +231,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         untilLeft = invoke
     }
 
-    /** Whether the person is looking at the app. */
-    @Volatile
-    private var isSeen = true
-
-    override fun onRestart(activity: AppCompatActivity) {
-        isSeen = true
+    init {
+        Notices.appIsSeen(activity)
     }
 
+    override fun onResume(activity: AppCompatActivity) = Notices.appIsSeen(activity)
+
     override fun onStop(activity: AppCompatActivity) {
-        isSeen = false
+        Notices.isAppSeen = false
         untilLeft?.resolve()
         untilLeft = null
     }
@@ -219,7 +247,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun install(invoke: Invoke) {
         val args = invoke.parseArgs(InstallArgs::class.java)
-        Thread { Installer(activity) { isSeen }.install(File(args.path), args.ask) { invoke.resolve(JSObject().put("problem", it)) } }.start()
+        Thread { Installer(activity) { Notices.isAppSeen }.install(File(args.path), args.ask) { invoke.resolve(JSObject().put("problem", it)) } }.start()
     }
 }
 

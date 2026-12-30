@@ -19,6 +19,7 @@
     </queries>
 
     <application
+        android:name=".FieldApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction"
         android:icon="@mipmap/ic_launcher"
@@ -41,6 +42,17 @@
             android:name=".RouteService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Firebase waits until the server says which project to use. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <provider
           android:name="androidx.core.content.FileProvider"

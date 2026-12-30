@@ -41,7 +41,7 @@ services:
       # Free only for trying it out. Production has its own copy.
       WEATHER_URL: https://api.open-meteo.com/v1/forecast
     ports: ["127.0.0.1:${PORT:-8080}:8080"]
-    volumes: ["photos:/photos", "map:/files"]
+    volumes: ["photos:/photos", "map:/files", "./firebase:/firebase:ro"]
     depends_on: { owner: { condition: service_completed_successfully } }
 
 configs:

@@ -121,6 +121,10 @@ impl Remote for Arc<Fake> {
         std::fs::write(to, "app").unwrap();
         self.answer(())
     }
+
+    fn push(&self, _: &Session, _: &PushId) -> std::result::Result<Option<PushApp>, RemoteError> {
+        self.answer(None)
+    }
 }
 
 struct Setup {
@@ -645,6 +649,33 @@ fn a_message_is_read_once_without_signal() {
     let sent = s.sent().seen;
     assert_eq!((sent.len(), sent[0].message_id, sent[0].device_time), (1, s.today().messages[0].id, NOW));
     assert_eq!(s.today().waiting, 0);
+}
+
+#[test]
+fn each_thing_that_arrives_is_news_once() {
+    let s = setup();
+    assert_eq!(s.field.news(), Ok(None));
+    let message = |is_seen| FieldMessage { id: Uuid::now_v7(), body: "Hoy".into(), sent_by: None, at: NOW, is_seen };
+    let arrive = |messages: Vec<FieldMessage>| {
+        s.server.messages.lock().unwrap().extend(messages);
+        s.field.sync().unwrap();
+        s.field.news().unwrap()
+    };
+    assert_eq!(arrive(vec![message(true)]), None);
+    assert_eq!(arrive(vec![message(false)]), Some(News::Message));
+    assert_eq!(arrive(vec![]), None);
+    assert_eq!(arrive(vec![message(false)]), Some(News::Message));
+
+    let content = PaperContent::Voucher { lines: Vec::new() };
+    let paper = FieldPaper { folio: 7, at: NOW, side: Side::Receives, other_name: "Ana".into(), content };
+    *s.server.papers.lock().unwrap() = vec![paper];
+    assert_eq!(arrive(vec![message(false)]), Some(News::Paper));
+    assert_eq!(arrive(vec![]), None);
+    // Signing and reading bring no news.
+    let sign = SignPaper { paper: Paper::Voucher, folio: 7, drawing: Drawing(vec![vec![(0, 0), (400, 90)]]) };
+    s.field.sign(sign, TODAY, NOW).unwrap();
+    s.field.see_message(s.today().messages[1].id, TODAY, NOW).unwrap();
+    assert_eq!(s.field.news(), Ok(None));
 }
 
 #[test]

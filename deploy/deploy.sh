@@ -5,6 +5,8 @@ set -eu
 cd "$(dirname "$0")"
 new=${1:?which version}
 touch .env
+# Docker would create it for root.
+mkdir -p firebase
 previous=$(sed -n 's/^VERSION=//p' .env)
 
 start() {

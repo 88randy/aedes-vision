@@ -3,7 +3,10 @@
 mod phone;
 
 use std::{
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -13,12 +16,12 @@ use aedes_field::{Field, Http};
 use tauri::{AppHandle, Manager, State, async_runtime::spawn_blocking, ipc::Response};
 use time::OffsetDateTime;
 
-use phone::Phone;
+use phone::{Heard, Phone};
 
 /// Between two sendings when nothing new happens.
 const REST: Duration = Duration::from_secs(60);
 
-/// Between two questions about the next version.
+/// Between two questions about the next version and about Firebase.
 const APP_REST: Duration = Duration::from_secs(15 * 60);
 
 /// Empty while the storage opens, and without a field when it could not be opened.
@@ -29,6 +32,46 @@ impl Core {
     fn field(&self) -> Result<&Field<Http>, String> {
         self.0.wait().as_ref().ok_or_else(|| "storage".to_owned())
     }
+}
+
+/// What Firebase said, which only makes everything arrive sooner.
+#[derive(Default)]
+struct Push {
+    /// Where it finds this phone.
+    id: Mutex<Option<String>>,
+    /// The person already has a notice of what the next sending brings.
+    has_told: AtomicBool,
+}
+
+/// Tells the server where Firebase finds this phone, as soon as both are known.
+fn follow_push(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let Ok(field) = core.field() else { return };
+    let id = app.state::<Push>().id.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Ok(Some(project)) = field.register_push(id) else { return };
+    let handle = app.clone();
+    app.state::<Phone>().listen(&project, move |heard| {
+        let push = handle.state::<Push>();
+        match heard {
+            Heard::Registered { id } => {
+                let before = push.id.lock().unwrap_or_else(PoisonError::into_inner).replace(id.clone());
+                if before.as_ref() != Some(&id) {
+                    let app = handle.clone();
+                    thread::spawn(move || {
+                        if let Ok(field) = app.state::<Core>().field() {
+                            let _ = field.register_push(Some(id));
+                        }
+                    });
+                }
+            }
+            Heard::News { told } => {
+                push.has_told.store(told, Ordering::SeqCst);
+                if let Some(Some(field)) = handle.state::<Core>().0.get() {
+                    field.wake();
+                }
+            }
+        }
+    });
 }
 
 /// When the route may start. Android only allows it while the app is on screen.
@@ -65,6 +108,16 @@ fn follow_route(app: &AppHandle, start: Start) {
 async fn call(app: AppHandle, name: String, args: String) -> Result<String, String> {
     let work = move || {
         let answer = app.state::<Core>().field()?.call_text(&name, &args);
+        match name.as_str() {
+            // It belongs to another person now.
+            "connect" if answer.is_ok() => {
+                let app = app.clone();
+                thread::spawn(move || follow_push(&app));
+            }
+            // The day begins, so it is clear what the notices are for.
+            "start_workday" if answer.is_ok() => app.state::<Phone>().allow_notices(),
+            _ => {}
+        }
         follow_route(&app, if name == "start_workday" { Start::Asking } else { Start::IfAllowed });
         answer
     };
@@ -111,6 +164,7 @@ fn follow_versions(app: &AppHandle) {
     let core = app.state::<Core>().inner().clone();
     let Ok(field) = core.field() else { return };
     loop {
+        follow_push(app);
         if let Some(status) = app.state::<Phone>().status() {
             // Without signal it tries again later.
             let _ = field.check_app(&status.name, status.code).and_then(|()| field.download_app(!status.metered));
@@ -154,8 +208,16 @@ fn work(app: AppHandle) {
     let Ok(field) = core.field() else { return };
     loop {
         // Without signal it tries again later; the screens show what is waiting.
-        let _ = field.sync();
+        let is_current = field.sync().is_ok();
         follow_route(&app, Start::No);
+        if is_current {
+            let has_told = app.state::<Push>().has_told.swap(false, Ordering::SeqCst);
+            if let Ok(Some(news)) = field.news()
+                && !has_told
+            {
+                app.state::<Phone>().tell(news);
+            }
+        }
         field.wait(REST);
     }
 }
@@ -166,6 +228,7 @@ pub fn run() {
         .plugin(tauri_plugin_barcode_scanner::init())
         .plugin(phone::plugin())
         .manage(Core::default())
+        .manage(Push::default())
         .setup(|app| {
             let app = app.handle().clone();
             let (versions, leaving) = (app.clone(), app.clone());

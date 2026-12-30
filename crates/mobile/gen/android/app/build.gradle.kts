@@ -85,6 +85,7 @@ rust {
 dependencies {
     // Brings the model of the scanner. Without this line the phone downloads it, and the field has no signal.
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
