@@ -6,9 +6,10 @@ mod common;
 use aedes_domain::{
     access::Center,
     field::{BatchReport, Snapshot},
+    filters::Page,
     inventory::{Carrier, Lot, Saved, Supply},
     results::VisitHistory,
-    traps::{End, Paddles, Trace, Traps},
+    traps::{End, PaddleRow, Trace, Traps},
 };
 use axum::http::StatusCode;
 use common::{Client, PASSWORD, admin, connect, counted, field_person, join};
@@ -79,10 +80,9 @@ impl Setup {
         self.boss.get(&format!("/api/trace/{code}")).await.read::<Option<Trace>>().unwrap()
     }
 
-    async fn paddles(&mut self) -> Paddles {
-        let today = OffsetDateTime::now_utc().date();
-        let path = format!("/api/paddles?center_id={}&from={}&to={today}", self.center, today - Duration::days(90));
-        self.boss.get(&path).await.read()
+    async fn paddles(&mut self, filter: &str) -> Vec<PaddleRow> {
+        let path = format!("/api/paddles?center_id={}{filter}", self.center);
+        self.boss.get(&path).await.read::<Page<PaddleRow>>().rows
     }
 }
 
@@ -111,10 +111,25 @@ async fn a_paddle_is_followed_from_the_point_to_its_count(pool: PgPool) {
     assert_eq!((row.found.visits, row.found.counted, row.found.positive, row.found.eggs), (2, 1, 1, 12));
     assert!((row.found.days.unwrap() - 7.0).abs() < 0.01);
 
-    let paddles = s.paddles().await.rows;
+    let paddles = s.paddles("").await;
     let said: Vec<_> = paddles.iter().map(|p| (p.code.as_deref(), p.ended_by, p.eggs)).collect();
     assert_eq!(said, [(Some("PA-000002"), None, None), (Some("PA-000001"), Some(End::Collected), Some(12))]);
     assert!(paddles.iter().all(|p| p.trap_code.as_deref() == Some("T-000001")));
+
+    let person = s.person;
+    for (filter, codes) in [
+        ("&state=there", vec!["PA-000002"]),
+        ("&state=collected&eggs=12", vec!["PA-000001"]),
+        ("&eggs=13", vec![]),
+        ("&eggs=0", vec![]),
+        ("&days=7&text=pa-000001", vec!["PA-000001"]),
+        ("&days=30", vec![]),
+        ("&text=t-000001&quadrant=none", vec!["PA-000002", "PA-000001"]),
+        (&format!("&person={person}&state=missed"), vec![]),
+    ] {
+        let found = s.paddles(filter).await;
+        assert_eq!(found.iter().filter_map(|p| p.code.as_deref()).collect::<Vec<_>>(), codes, "{filter}");
+    }
 
     // The phone knows what it will find.
     let snapshot: Snapshot = s.phone.get("/api/field/snapshot").await.read();
@@ -177,7 +192,7 @@ async fn labels_are_not_mixed_up_or_used_twice(pool: PgPool) {
     }
     // A phone without this version says nothing about the paddle, and nothing is made up.
     s.visit(0, 1, json!({ "result": "collected", "has_eggs": false, "bag_code": "B-1" })).await;
-    assert!(s.paddles().await.rows.iter().all(|p| p.until.is_some()));
+    assert!(s.paddles("").await.iter().all(|p| p.until.is_some()));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

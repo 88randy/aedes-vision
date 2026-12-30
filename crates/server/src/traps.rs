@@ -2,12 +2,13 @@
 
 use aedes_domain::{
     access::Role,
+    filters::Page,
     inventory::Unit,
     region::Language,
     text,
     traps::{
-        Counting, EmptyPoint, End, LabelKind, PaddleRow, Paddles, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps,
-        UsedTotal, Yield,
+        Counting, EmptyPoint, End, LabelKind, PaddleRow, Stay, Trace, TracedPoint, TrapNote, TrapRow, Traps, UsedTotal,
+        Yield,
     },
 };
 use axum::{
@@ -18,7 +19,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -26,12 +27,11 @@ use crate::{
     auth::Member,
     db,
     error::{ApiError, Result},
+    filters::OrNone,
     sheet::{ENOUGH, hours, plain, sheet},
 };
 
 const READERS: &[Role] = &[Role::Supervisor, Role::Admin];
-/// Enough for a screen. The file has the rest.
-const SHOWN: usize = 1_000;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -216,6 +216,7 @@ async fn note(State(app): State<App>, member: Member, Json(note): Json<TrapNote>
 
 #[derive(sqlx::FromRow)]
 struct PaddleLine {
+    id: Uuid,
     code: Option<String>,
     point_code: String,
     point_name: String,
@@ -231,6 +232,7 @@ struct PaddleLine {
 impl From<PaddleLine> for PaddleRow {
     fn from(row: PaddleLine) -> Self {
         Self {
+            id: row.id,
             code: row.code,
             point_code: row.point_code,
             point_name: row.point_name,
@@ -248,7 +250,7 @@ impl From<PaddleLine> for PaddleRow {
 macro_rules! select_paddles {
     ($rest:literal) => {
         concat!(
-            "select d.paddle_code as code, p.code as point_code, p.name as point_name, s.trap_code,
+            "select d.id, d.paddle_code as code, p.code as point_code, p.name as point_name, s.trap_code,
                     person.name as person_name, d.since, d.until, d.ended_by::text, v.bag_code, c.eggs
              from paddle_stay d
              join sampling_point p on p.id = d.point_id
@@ -263,56 +265,103 @@ macro_rules! select_paddles {
     };
 }
 
+/// How the stay of a paddle ended, or that it goes on.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Ended {
+    There,
+    Collected,
+    /// Without a bag: the ovitrap was damaged, lost, taken away or changed.
+    Missed,
+}
+
+impl Ended {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::There => "there",
+            Self::Collected => "collected",
+            Self::Missed => "missed",
+        }
+    }
+}
+
 #[derive(Deserialize)]
-struct Period {
+struct Search {
     center_id: Uuid,
-    from: Date,
-    to: Date,
+    /// When it was placed.
+    from: Option<Date>,
+    to: Option<Date>,
+    text: Option<String>,
+    state: Option<Ended>,
+    /// At least this many days at the point.
+    days: Option<i32>,
+    /// Counted with at least this many, or with none when it is zero.
+    eggs: Option<i32>,
+    quadrant: Option<OrNone>,
+    person: Option<Uuid>,
+    after: Option<Uuid>,
     /// Of the words in the file.
     #[serde(default)]
     language: Language,
 }
 
-/// Placed in these days, and all the ones still waiting.
-async fn read(app: &App, member: &Member, period: &Period, limit: usize) -> Result<Vec<PaddleRow>> {
+/// The last ones placed first.
+async fn read(app: &App, member: &Member, search: &Search, limit: usize) -> Result<Vec<PaddleRow>> {
     member.require(READERS)?;
-    let valid = (2000..2200).contains(&period.from.year()) && (2000..2200).contains(&period.to.year());
-    if !valid || period.to < period.from || period.to - period.from > Duration::days(366) {
-        return Err(ApiError::Invalid("invalid_period"));
-    }
     let mut tx = member.begin(app).await?;
-    member.require_center(&mut tx, period.center_id).await?;
+    member.require_center(&mut tx, search.center_id).await?;
+    let quadrant = search.quadrant.unwrap_or_default();
     let rows: Vec<PaddleLine> = sqlx::query_as(select_paddles!(
         "join center_calendar o on o.center_id = d.center_id
+         left join area b on b.id = p.block_id
          where d.center_id = $1
-           and (d.until is null or (d.since >= $2::date::timestamp at time zone o.time_zone
-                                    and d.since < ($3::date + 1)::timestamp at time zone o.time_zone))
-         order by d.since desc, d.id limit $4"
+           and ($2::date is null or d.since >= $2::date::timestamp at time zone o.time_zone)
+           and ($3::date is null or d.since < ($3::date + 1)::timestamp at time zone o.time_zone)
+           and is_found($4, d.paddle_code, s.trap_code, p.code, p.name, v.bag_code)
+           and case $5::text when 'there' then d.until is null when 'collected' then d.ended_by = 'collected'
+                             when 'missed' then d.ended_by <> 'collected' else true end
+           and ($6::integer is null or coalesce(d.until, now()) - d.since >= make_interval(days => $6))
+           and ($7::integer is null or c.eggs >= $7 and ($7 > 0 or c.eggs = 0))
+           and ($8::uuid is null or b.quadrant_id = $8) and (not $9 or b.quadrant_id is null)
+           and ($10::uuid is null or d.membership_id = $10)
+           and ($11::uuid is null
+                or (d.since, d.id) < (select a.happened_at, a.id from visit a where a.id = $11))
+         order by d.since desc, d.id desc limit $12"
     ))
-    .bind(period.center_id)
-    .bind(period.from)
-    .bind(period.to)
+    .bind(search.center_id)
+    .bind(search.from)
+    .bind(search.to)
+    .bind(&search.text)
+    .bind(search.state.map(Ended::as_str))
+    .bind(search.days)
+    .bind(search.eggs)
+    .bind(quadrant.id)
+    .bind(quadrant.none)
+    .bind(search.person)
+    .bind(search.after)
     .bind(limit as i64)
     .fetch_all(&mut *tx)
     .await?;
     Ok(rows.into_iter().map(PaddleRow::from).collect())
 }
 
-async fn paddles(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Json<Paddles>> {
-    let mut rows = read(&app, &member, &period, SHOWN + 1).await?;
-    let is_cut = rows.len() > SHOWN;
-    rows.truncate(SHOWN);
-    Ok(Json(Paddles { rows, is_cut }))
+async fn paddles(
+    State(app): State<App>,
+    member: Member,
+    Query(search): Query<Search>,
+) -> Result<Json<Page<PaddleRow>>> {
+    let rows = read(&app, &member, &search, Page::<PaddleRow>::SIZE + 1).await?;
+    Ok(Json(Page::of(rows, |paddle| paddle.id)))
 }
 
 /// A file for people, so its words are in the language on screen.
-async fn export(State(app): State<App>, member: Member, Query(period): Query<Period>) -> Result<Response> {
-    let say = |es, en| period.language.pick(es, en);
-    let rows = read(&app, &member, &period, ENOUGH).await?;
+async fn export(State(app): State<App>, member: Member, Query(search): Query<Search>) -> Result<Response> {
+    let say = |es, en| search.language.pick(es, en);
+    let rows = read(&app, &member, &search, ENOUGH).await?;
     let now = OffsetDateTime::now_utc();
     let mut tx = member.begin(&app).await?;
-    let placed = hours(&mut tx, period.center_id, rows.iter().map(|r| Some(r.since)).collect()).await?;
-    let ended = hours(&mut tx, period.center_id, rows.iter().map(|r| r.until).collect()).await?;
+    let placed = hours(&mut tx, search.center_id, rows.iter().map(|r| Some(r.since)).collect()).await?;
+    let ended = hours(&mut tx, search.center_id, rows.iter().map(|r| r.until).collect()).await?;
     db::audit(&mut tx, Some(member.organization), member.user, "paddles_exported").await?;
     tx.commit().await?;
     let header = [

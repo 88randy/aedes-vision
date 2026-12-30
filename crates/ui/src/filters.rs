@@ -273,6 +273,10 @@ impl<T: Clone + Send + Sync + DeserializeOwned> Pages<T> {
         pages
     }
 
+    pub fn reload(self) {
+        self.first.reload();
+    }
+
     pub fn show<V: IntoView + 'static>(self, view: impl Fn(Vec<T>) -> V + Send + 'static) -> impl IntoView {
         self.first.show_after(Shape::Table, move |first| {
             let others = self.others.get().1;
