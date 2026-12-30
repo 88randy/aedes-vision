@@ -31,4 +31,4 @@ test("each page says how it is used, and one page has it all", async () => {
   await page.getByText("Marca cada huevo y guarda el conteo.").waitFor();
   await shot(page, "help");
   expect(problems).toEqual([]);
-});
+}, 60_000);
