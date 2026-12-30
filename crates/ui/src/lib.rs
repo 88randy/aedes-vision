@@ -23,6 +23,7 @@ mod map;
 mod measures;
 mod messages;
 mod motorcycles;
+mod notices;
 mod organization;
 mod palette;
 mod parts;

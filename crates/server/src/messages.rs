@@ -286,11 +286,16 @@ pub async fn sent_to(conn: &mut PgConnection, person: Uuid) -> Result<Vec<FieldM
         .bind(person)
         .execute(&mut *conn)
         .await?;
-    let rows: Vec<(Uuid, String, String, OffsetDateTime, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool)> = sqlx::query_as(
         "select m.id, m.body, author.name, m.created_at, r.seen_at is not null
          from message_recipient r join message m on m.id = r.message_id join person author on author.id = m.created_by
          where r.membership_id = $1 and m.voided_at is null and m.created_at > now() - make_interval(days => $2)
-         order by m.created_at desc, m.id desc limit $3",
+         union all
+         select a.id, a.body, null, a.created_at,
+                exists (select 1 from announcement_seen s where s.announcement_id = a.id and s.membership_id = who.id)
+         from announcement a join membership who on who.id = $1 and who.created_at <= a.created_at
+         where a.created_at > now() - make_interval(days => $2)
+         order by 4 desc, 1 desc limit $3",
     )
     .bind(person)
     .bind(MESSAGE_DAYS)
@@ -310,6 +315,19 @@ pub async fn receive(conn: &mut PgConnection, device: &FieldDevice, seen: &SeenR
          where m.id = r.message_id and r.message_id = $1 and r.membership_id = $2 and r.seen_at is null",
     )
     .bind(seen.message_id)
+    .bind(device.membership)
+    .bind(seen.device_time)
+    .bind(offset)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "insert into announcement_seen (announcement_id, organization_id, membership_id, seen_at)
+         select id, $2, $3, least(now(), greatest(created_at, $4::timestamptz - make_interval(secs => $5)))
+         from announcement where id = $1
+         on conflict do nothing",
+    )
+    .bind(seen.message_id)
+    .bind(device.organization)
     .bind(device.membership)
     .bind(seen.device_time)
     .bind(offset)

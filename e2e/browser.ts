@@ -60,7 +60,11 @@ export async function shot(
   options: { fullPage?: boolean } = {},
 ) {
   if (SHOTS)
-    await page.screenshot({ path: `${SHOTS}/${name}.png`, ...options });
+    await page.screenshot({
+      path: `${SHOTS}/${name}.png`,
+      animations: "disabled",
+      ...options,
+    });
 }
 
 export async function signIn(page: Page, email: string, password = PASSWORD) {

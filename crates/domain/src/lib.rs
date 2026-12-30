@@ -9,6 +9,7 @@ pub mod inventory;
 pub mod lab;
 pub mod messages;
 pub mod motorcycles;
+pub mod notices;
 pub mod people;
 pub mod phone;
 pub mod points;

@@ -111,6 +111,11 @@ A code is read with a scanner that types, with the camera of the device, or by h
 - For each person the web tells whether the message has not arrived, was received by a phone, or was read and when. Someone without a connected phone receives it when they connect one.
 - A message can be withdrawn. It leaves the phones and stays on the web with who had read it. An admin sees every message, a supervisor the ones they sent.
 
+### Notices
+
+- The bell of the web tells each person what they should know and did not do themselves: an incident reported in their centers, one that was assigned to them, what happened with one they reported or are in charge of, and what the development team writes. It shows the last 30 days, and opening it is enough to have seen it.
+- The development team writes notices to one organization or to all of them. They show behind the bell on the web, and on the first screen of the phone like a message. The team sees how many people saw one, never who, and can withdraw it.
+
 ### Signatures
 
 - Vouchers of the inventory and papers of motorcycles, also when the motorcycle comes back, are signed by drawing with a finger, a pen or a mouse. They can be printed at any time: with the signature, or with an empty line to sign by hand.
@@ -173,7 +178,7 @@ Production is one container behind Caddy, with PostgreSQL and photos outside. Se
 
 ## Data model
 
-`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `message`, `message_recipient`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `pcr_file`, `track_point`, `signature`, `audit_event`, `developer_invitation`, `app_version`, `app_version_target`.
+`organization`, `center`, `app_user`, `membership`, `membership_center`, `session`, `device`, `access_link`, `area`, `area_version`, `sampling_point`, `release_point`, `spot_change`, `assignment`, `workday`, `visit`, `visit_supply`, `trap_note`, `bag_receipt`, `egg_count`, `photo`, `accepted_problem`, `plan_change`, `absence`, `supply`, `supply_lot`, `stock_movement`, `capsule_lot`, `release_plan`, `release`, `incident`, `incident_event`, `message`, `message_recipient`, `announcement`, `announcement_seen`, `motorcycle`, `motorcycle_loan`, `motorcycle_service`, `fuel_load`, `weather_day`, `pcr_sample`, `pcr_shipment`, `pcr_shipment_sample`, `pcr_test`, `pcr_file`, `track_point`, `signature`, `audit_event`, `developer_invitation`, `app_version`, `app_version_target`.
 
 - An area is a quadrant or a block. Each change of its shape is a new version, and earlier ones are kept.
 - A sampling point has at most one ovitrap at a time. The point and the ovitrap have their own QR, and either opens the visit.

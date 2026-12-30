@@ -175,6 +175,9 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          values ($1, $1, $2, 'rest', now(), now(), $2) returning $3",
         "insert into message (id, organization_id, body, created_by) values ($1, $1, 'Hola', $2) returning $3",
         "insert into message_recipient (message_id, organization_id, membership_id) values ($1, $1, $2) returning $3",
+        "insert into announcement (id, organization_id, body, created_by) values ($1, $1, 'Hola', $3) returning $2",
+        "insert into announcement_seen (announcement_id, organization_id, membership_id, seen_at)
+         values ($1, $1, $2, now()) returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)
