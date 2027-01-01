@@ -1,6 +1,7 @@
 //! Two applications with the same pieces: the web and the phone.
 
 mod api;
+mod blocks;
 mod board;
 mod brand;
 mod centers;
