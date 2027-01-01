@@ -493,6 +493,8 @@ pub struct Establishment {
     pub established_on: Option<Date>,
     /// Weeks in a row above the threshold, counting back from the last one with enough mosquitoes.
     pub weeks_above: i32,
+    /// What was tested on the last week that has mosquitoes, so the situation can be read on its own.
+    pub last: Tested,
 }
 
 impl Establishment {
@@ -504,6 +506,12 @@ impl Establishment {
             started_on: None,
             established_on: None,
             weeks_above: 0,
+            last: weeks
+                .iter()
+                .map(|(_, tested)| *tested)
+                .filter(|tested| tested.total() > 0)
+                .next_back()
+                .unwrap_or_default(),
         };
         let enough: Vec<(Date, bool)> = weeks
             .iter()

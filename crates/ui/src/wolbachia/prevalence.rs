@@ -193,7 +193,7 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
                     <tr>
                         <th scope="col">{t!("Cuadrante")}</th>
                         <th scope="col">{t!("Situación")}</th>
-                        <th scope="col">{t!("Con Wolbachia")}</th>
+                        <th scope="col">{t!("Con Wolbachia, en el periodo")}</th>
                         <th scope="col" class="figures">{t!("Analizados")}</th>
                         <th scope="col" class="figures">{t!("Sin resultado")}</th>
                         <th scope="col" class="figures">{t!("Liberados")}</th>
@@ -242,10 +242,15 @@ fn Row(quadrant: QuadrantPrevalence, looked: bool, rule: Rule, last_week: Date) 
     let establishment = quadrant.establishment;
     let (name, tone) = standing_name(establishment.standing);
     let since = explain(&establishment, rule);
-    let measured = match establishment.weeks_since(last_week) {
+    let when = match establishment.weeks_since(last_week) {
         Some(0) => t!("Esta semana").to_owned(),
         Some(weeks) => t!("Hace {}", count(whole(weeks.into()), t!("semana"), t!("semanas"))),
         None => t!("Nunca").to_owned(),
+    };
+    // The share of the period is not the share of the last week, and the situation follows the weeks.
+    let measured = match establishment.last.prevalence() {
+        Some(share) => t!("{}, {} de {} mosquitos", when, percent(share), number(whole(establishment.last.total()))),
+        None => when,
     };
     let old = establishment.is_stale(last_week, rule);
     let methods = quadrant
@@ -271,7 +276,7 @@ fn Row(quadrant: QuadrantPrevalence, looked: bool, rule: Rule, last_week: Date) 
                         view! { <p class="soft">{methods.clone()}{warning}</p> }
                     })}
             </td>
-            <td data-label=t!("Con Wolbachia")>
+            <td data-label=t!("Con Wolbachia, en el periodo")>
                 {share}
                 {(tested.total() > 0).then(|| view! { <p class="soft">{range(tested)}</p> })}
             </td>
