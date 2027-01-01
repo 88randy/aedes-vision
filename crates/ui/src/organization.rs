@@ -2,7 +2,7 @@
 
 use aedes_domain::{
     access::Me,
-    region::{Country, Language, Organization, OrganizationChange, Progress, Region, Units, time_zone},
+    region::{AreaUnit, Country, Language, Organization, OrganizationChange, Progress, Region, Units, time_zone},
     week::WeekStart,
 };
 use leptos::prelude::*;
@@ -147,6 +147,8 @@ pub fn RegionFields(
     let set = move |change: fn(&mut Region, String)| Callback::new(move |value| chosen.update(|r| change(r, value)));
     let units = [("metric", t!("Kilómetros, litros y °C")), ("imperial", t!("Millas, galones y °F"))];
     let starts = [("0", t!("Domingo")), ("1", t!("Lunes"))];
+    let surfaces =
+        [("hectare", t!("Hectáreas (una manzana)")), ("square_kilometer", t!("Kilómetros cuadrados (un cuadrante)"))];
     let named = |options: [(&str, &str); 2]| options.map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
     let country = read(|r| r.country.clone());
     let zones = Memo::new(move |_| zone_choices(&country.get(), chosen.with(|r| r.time_zone.clone())));
@@ -179,6 +181,13 @@ pub fn RegionFields(
             options=named(units)
             value=read(|r| r.units.as_str().to_owned())
             change=set(|r, value| r.units = Units::parse(&value).unwrap_or(r.units))
+        />
+        <Short
+            id="area-unit"
+            label=t!("Superficie en los reportes")
+            options=named(surfaces)
+            value=read(|r| r.area_unit.as_str().to_owned())
+            change=set(|r, value| r.area_unit = AreaUnit::parse(&value).unwrap_or(r.area_unit))
         />
         <Short
             id="week-start"

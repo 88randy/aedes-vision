@@ -16,7 +16,7 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{AreaMap, AreaMark, center_map},
-    measures::{number, short},
+    measures::{area_unit, number, per_surface, short},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, remote, work},
     results::Bars,
 };
@@ -125,7 +125,7 @@ fn Found(
 fn Summary(report: Report) -> impl IntoView {
     let density = report
         .points_per_km2()
-        .map(|per| t!("{} por km²", short(per)))
+        .map(|per| t!("{} por {}", per_surface(per), area_unit()))
         .unwrap_or_else(|| t!("Sin superficie").to_owned());
     let density = if report.loose_points > 0 {
         t!("{}, {} trampas sin manzana", density, number(whole(report.loose_points.into())))
@@ -250,7 +250,7 @@ fn Ground(areas: Vec<AreaMonitoring>, today: Date, paint: RwSignal<Paint>, outli
         }
     });
     let focus = Signal::derive(String::new);
-    let choice = |which: Paint, label: &'static str| {
+    let choice = |which: Paint, label: String| {
         view! {
             <button
                 class=move || if paint.get() == which { "ghost chosen" } else { "ghost" }
@@ -264,8 +264,8 @@ fn Ground(areas: Vec<AreaMonitoring>, today: Date, paint: RwSignal<Paint>, outli
     view! {
         <section class="stack">
             <div class="actions">
-                {choice(Paint::Density, t!("Trampas por km²"))}
-                {choice(Paint::Waited, t!("Semanas desde la última lectura"))}
+                {choice(Paint::Density, t!("Trampas por {}", area_unit()))}
+                {choice(Paint::Waited, t!("Semanas desde la última lectura").to_owned())}
             </div>
             <AreaMap areas=marks focus />
             <p class="soft">
@@ -286,7 +286,7 @@ fn Areas(areas: Vec<AreaMonitoring>, report: Report, is_admin: bool, open: RwSig
         .into_iter()
         .map(|area| {
             let id = area.id;
-            let density = area.points_per_km2().map(short).unwrap_or_else(|| t!("—").to_owned());
+            let density = area.points_per_km2().map(per_surface).unwrap_or_else(|| t!("—").to_owned());
             let real = area
                 .median_interval_days
                 .map(|days| t!("{} días", number(whole(days.into()))))
@@ -299,7 +299,7 @@ fn Areas(areas: Vec<AreaMonitoring>, report: Report, is_admin: bool, open: RwSig
             };
             let (code, km2, points, stale) = (
                 area.code.clone(),
-                short(area.area_km2()),
+                per_surface(area.area_km2()),
                 number(whole(area.points.into())),
                 number(whole(area.stale_points.into())),
             );
@@ -336,9 +336,9 @@ fn Areas(areas: Vec<AreaMonitoring>, report: Report, is_admin: bool, open: RwSig
                 <thead>
                     <tr>
                         <th scope="col">{t!("Cuadrante")}</th>
-                        <th scope="col" class="figures">{t!("km²")}</th>
+                        <th scope="col" class="figures">{area_unit()}</th>
                         <th scope="col" class="figures">{t!("Trampas")}</th>
-                        <th scope="col" class="figures">{t!("Trampas por km²")}</th>
+                        <th scope="col" class="figures">{t!("Trampas por {}", area_unit())}</th>
                         <th scope="col">{t!("Fase")}</th>
                         <th scope="col" class="figures">{t!("Se busca leer cada")}</th>
                         <th scope="col" class="figures">{t!("Se lee cada")}</th>

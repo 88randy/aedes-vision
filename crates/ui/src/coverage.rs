@@ -15,7 +15,7 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{AreaMap, AreaMark, center_map},
-    measures::{number, short},
+    measures::{area_unit, number, per_surface, short},
     parts::{CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, remote, work},
     releases::skip_name,
     results::Bars,
@@ -138,14 +138,16 @@ fn Summary(report: Report) -> impl IntoView {
         }
     };
     let density = |value: Option<f64>, what: &'static str| {
-        value.map(|value| t!("{} {} por km²", short(value), what)).unwrap_or_else(|| t!("Sin superficie").to_owned())
+        value
+            .map(|value| t!("{} {} por {}", per_surface(value), what, area_unit()))
+            .unwrap_or_else(|| t!("Sin superficie").to_owned())
     };
     let untouched = report.untouched();
     view! {
         <dl class="figures">
             {figure(
                 t!("Superficie del centro"),
-                t!("{} km²", short(report.total_km2())),
+                t!("{} {}", per_surface(report.total_km2()), area_unit()),
                 t!("{} cuadrantes, {} sin punto de liberación", number(report.quadrants().count()), number(untouched)),
             )}
             {figure(
@@ -332,13 +334,13 @@ fn Areas(areas: Vec<AreaCoverage>, today: Date, is_admin: bool, open: RwSignal<O
                 .as_ref()
                 .map(|people| t!("{}, {}", people.source.clone(), people.year.to_string()))
                 .unwrap_or_default();
-            let density = area.points_per_km2().map(short).unwrap_or_else(|| t!("—").to_owned());
-            let (code, km2, points) =
-                (area.code.clone(), short(area.area_km2()), number(whole(area.active_release_points.into())));
+            let density = area.points_per_km2().map(per_surface).unwrap_or_else(|| t!("—").to_owned());
+            let (code, size, points) =
+                (area.code.clone(), per_surface(area.area_km2()), number(whole(area.active_release_points.into())));
             view! {
                 <tr>
                     <th scope="row">{code}</th>
-                    <td class="figures">{km2}</td>
+                    <td class="figures">{size}</td>
                     <td class="figures">{points}</td>
                     <td class="figures">{density}</td>
                     <td class="figures">{reached}</td>
@@ -367,9 +369,9 @@ fn Areas(areas: Vec<AreaCoverage>, today: Date, is_admin: bool, open: RwSignal<O
                 <thead>
                     <tr>
                         <th scope="col">{t!("Cuadrante")}</th>
-                        <th scope="col" class="figures">{t!("km²")}</th>
+                        <th scope="col" class="figures">{area_unit()}</th>
                         <th scope="col" class="figures">{t!("Puntos")}</th>
-                        <th scope="col" class="figures">{t!("Puntos por km²")}</th>
+                        <th scope="col" class="figures">{t!("Puntos por {}", area_unit())}</th>
                         <th scope="col" class="figures">{t!("Con punto")}</th>
                         <th scope="col" class="figures">{t!("Con muestreo")}</th>
                         <th scope="col" class="figures">{t!("Sin liberar")}</th>
@@ -383,7 +385,7 @@ fn Areas(areas: Vec<AreaCoverage>, today: Date, is_admin: bool, open: RwSignal<O
         </div>
         <p class="soft">
             {t!(
-                "Los km² salen de la forma con la que se dibujó cada cuadrante. Los habitantes y las viviendas se capturan a mano, siempre con su fuente y su año."
+                "La superficie sale de la forma con la que se dibujó cada cuadrante. Los habitantes y las viviendas se capturan a mano, siempre con su fuente y su año."
             )}
         </p>
     }

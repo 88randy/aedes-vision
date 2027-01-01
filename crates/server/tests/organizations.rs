@@ -8,7 +8,7 @@ use aedes_domain::{
     board::Board,
     field::Snapshot,
     inventory::Stock,
-    region::{Language, Organization, Region, Units},
+    region::{AreaUnit, Language, Organization, Region, Units},
     results::Settings,
     week::WeekStart,
 };
@@ -28,6 +28,7 @@ fn colombia() -> Region {
         time_zone: "America/Bogota".into(),
         language: Language::Es,
         units: Units::Metric,
+        area_unit: AreaUnit::Hectare,
         currency: "COP".into(),
         week_start: WeekStart::Monday,
     }
@@ -47,6 +48,7 @@ async fn the_region_reaches_every_person_and_phone(pool: PgPool) {
         time_zone: "Asia/Calcutta".into(),
         language: Language::En,
         units: Units::Imperial,
+        area_unit: AreaUnit::SquareKilometer,
         currency: "INR".into(),
         week_start: WeekStart::Monday,
     };

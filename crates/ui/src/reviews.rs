@@ -400,7 +400,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 )}
                 {row(
                     "density-gap",
-                    t!("Avisar cuando dos zonas comparadas difieran en trampas por km² más de"),
+                    t!("Avisar cuando dos zonas comparadas difieran en trampas por superficie más de"),
                     "%",
                     density_gap,
                     ("1", "100"),

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use aedes_domain::{
     access::Home,
-    region::{Country, Language, Region, Units},
+    region::{AreaUnit, Country, Language, Region, Units},
     week::WeekStart,
 };
 use time::{OffsetDateTime, UtcOffset};
@@ -101,6 +101,10 @@ fn place(region: &Region, home: Option<Home>) {
 
 pub fn units() -> Units {
     read(|local| local.region.units)
+}
+
+pub fn area_unit() -> AreaUnit {
+    read(|local| local.region.area_unit)
 }
 
 pub fn is_imperial() -> bool {
