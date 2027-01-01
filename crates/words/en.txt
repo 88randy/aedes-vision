@@ -2505,7 +2505,6 @@ La fase dice cada cuántos días se busca leer sus trampas; los días se cambian
 Una trampa sin leer por más tiempo del que pide su fase aparece en la lista de rezagadas. = A trap unread for longer than its phase asks for shows up in the list of traps left behind.
 La app no decide cuántas trampas debe haber: solo muestra las que hay y cómo se leen. = The app does not decide how many traps there should be: it only shows the ones there are and how they are read.
 {}, {} trampas sin manzana = {}, {} traps with no block
-Bajó {} lugares = Fell {} places
 Cada ovitrampa cuenta una vez por semana, con todos los huevos que dejó. Lo anulado no cuenta. Una manzana sin ninguna ovitrampa revisada no entra en los promedios de la semana. = Each ovitrap counts once a week, with every egg it left. Voided records do not count. A block with no ovitrap reviewed is left out of the week's averages.
 Contra la semana pasada = Against last week
 Esta semana no se revisó ninguna ovitrampa en este centro. No hay indicadores que calcular. = No ovitrap was reviewed in this center this week. There is nothing to work out.
@@ -2529,7 +2528,6 @@ Revisadas = Reviewed
 Semana epidemiológica = Epidemiological week
 Sin dato = No figure
 Solo las manzanas con huevos = Only the blocks with eggs
-Subió {} lugares = Climbed {} places
 Todas las manzanas revisadas = Every reviewed block
 Vigilancia con ovitrampas, por manzana = Ovitrap surveillance, block by block
 {} con huevos = {} with eggs
@@ -2545,3 +2543,7 @@ Las manzanas revisadas son las que tuvieron al menos una ovitrampa revisada esa 
 Una manzana sin revisar no cuenta como cero: queda fuera de los promedios y se lista aparte. = A block nobody reviewed is not a zero: it stays out of the averages and is listed apart.
 Las manzanas se ordenan por los huevos de la semana, que la guía usa como riesgo relativo. = Blocks are ordered by the week's eggs, which the guide uses as the relative risk.
 El botón de imprimir deja la hoja lista para entregar o guardar en PDF. = The print button leaves the sheet ready to hand in or to keep as a PDF.
+Subió {} = Climbed {}
+Bajó {} = Fell {}
+lugar = place
+lugares = places

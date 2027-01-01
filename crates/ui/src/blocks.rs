@@ -8,7 +8,7 @@ use crate::words::t;
 use crate::{
     dates,
     document::{Document, PrintButton},
-    measures::{number, short, whole},
+    measures::{count, number, short, whole},
     parts::{CenterChoice, Nothing, Remote, Shape, Stepper, remote, work},
     region,
     results::Bars,
@@ -125,12 +125,11 @@ fn Figures(week: Indicators, guide: bool) -> impl IntoView {
     let tile = move |label: &'static str, short_name: &'static str, value: Option<String>, detail: String| {
         view! {
             <div class="figure">
-                <dt>
-                    {label}
-                    {guide.then(|| view! { <span class="soft">{format!(" {short_name}")}</span> })}
-                </dt>
+                <dt>{label}</dt>
                 <dd><strong>{value.unwrap_or_else(none)}</strong></dd>
-                <dd class="soft">{detail}</dd>
+                <dd class="soft">
+                    {if guide && !short_name.is_empty() { format!("{short_name} · {detail}") } else { detail }}
+                </dd>
             </div>
         }
     };
@@ -222,10 +221,12 @@ fn Ranking(ranking: Vec<Ranked>, guide: bool) -> impl IntoView {
             let moved = match one.moved() {
                 Some(0) => view! { <span class="soft">{t!("Igual")}</span> }.into_any(),
                 Some(places) if places < 0 => {
-                    view! { <span class="tag bad">{t!("Subió {} lugares", whole(-places))}</span> }.into_any()
+                    let places = count(usize::try_from(-places).unwrap_or(0), t!("lugar"), t!("lugares"));
+                    view! { <span class="tag bad">{t!("Subió {}", places)}</span> }.into_any()
                 }
                 Some(places) => {
-                    view! { <span class="tag good">{t!("Bajó {} lugares", whole(places))}</span> }.into_any()
+                    let places = count(usize::try_from(places).unwrap_or(0), t!("lugar"), t!("lugares"));
+                    view! { <span class="tag good">{t!("Bajó {}", places)}</span> }.into_any()
                 }
                 None => view! { <span class="soft">{t!("Nueva")}</span> }.into_any(),
             };
