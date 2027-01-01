@@ -170,6 +170,7 @@ deeds! {
         AreaRetired "area_retired"
         StudyAreaSet "study_area_set"
         PeopleSet "people_set"
+        PhaseSet "phase_set"
         AreaRestored "area_restored"
         SpotChanged "spot_changed"
         QuadrantsImported "quadrants_imported"

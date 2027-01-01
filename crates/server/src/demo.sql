@@ -360,6 +360,13 @@ begin
         people_source = 'Censo de ejemplo', people_year = 2020
         where a.organization_id = org and a.kind = 'quadrant'
           and a.id in (select id from demo_area where b = 0 and q % 3 = 2);
+    -- The monitoring phase of each quadrant, which says how often its traps mean to be read.
+    update area a set phase = 'releasing'
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 0);
+    update area a set phase = 'after'
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 1);
     -- Thirty weeks: alike before the releases, and fewer in the treated zone afterwards.
     insert into dengue_week (id, organization_id, area_id, week_start, epi_year, epi_week, cases, local_cases,
                              hospitalised, deaths, residents, source, case_kind, as_of, created_by)

@@ -11,6 +11,7 @@ pub mod incidents;
 pub mod inventory;
 pub mod lab;
 pub mod messages;
+pub mod monitoring;
 pub mod motorcycles;
 pub mod notices;
 pub mod people;

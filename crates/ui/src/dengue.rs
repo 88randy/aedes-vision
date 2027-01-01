@@ -127,7 +127,7 @@ fn Found(
     is_admin: bool,
     open: RwSignal<Option<Open>>,
 ) -> impl IntoView {
-    let Report { zone: shown, control: against, municipality, places, municipality_name } = report;
+    let Report { zone: shown, control: against, municipality, places, municipality_name, effort } = report;
     if places.is_empty() {
         return view! {
             <Nothing text=t!(
@@ -175,6 +175,24 @@ fn Found(
             {choices(zone, false, t!("Zona con liberaciones"))}
             {choices(control, true, t!("Zona de comparación"))}
         </div>
+        {effort
+            .unfair_gap()
+            .map(|gap| {
+                let (one, other) = (
+                    effort.zone_per_km2.map(short).unwrap_or_default(),
+                    effort.control_per_km2.map(short).unwrap_or_default(),
+                );
+                view! {
+                    <p class="notice">
+                        {t!(
+                            "Las dos zonas no se vigilan igual: {} trampas por km² contra {}, una diferencia de {} %. Compara las curvas con cuidado; la diferencia de casos puede venir del esfuerzo de monitoreo.",
+                            one,
+                            other,
+                            short(gap * 100.0),
+                        )}
+                    </p>
+                }
+            })}
         {shown
             .as_ref()
             .map(|series| view! { <Summary series=series.clone() other=against.clone() /> })}
