@@ -114,22 +114,20 @@ fn Found(
 #[component]
 fn Summary(report: Report) -> impl IntoView {
     let missing = report.without_people();
-    let people = match (report.total_residents(), missing) {
-        (Some(people), 0) => t!("{} habitantes", number(whole(people))),
-        (Some(people), missing) => {
-            t!("{} habitantes, faltan {} cuadrantes", number(whole(people)), number(missing))
-        }
-        (None, _) => t!("Sin habitantes capturados").to_owned(),
-    };
+    let people = report
+        .total_residents()
+        .map(|people| t!("{} habitantes", number(whole(people))))
+        .unwrap_or_else(|| t!("Sin habitantes capturados").to_owned());
     let homes = report
         .total_households()
         .map(|homes| t!("{} viviendas", number(whole(homes))))
         .unwrap_or_else(|| t!("Sin viviendas capturadas").to_owned());
+    let homes = if missing == 0 { homes } else { t!("{}. Faltan {} cuadrantes", homes, number(missing)) };
     let kept = report
         .median_interval_days()
-        .map(|days| t!("{} días entre rondas", number(whole(days.into()))))
+        .map(|days| t!("{} días", number(whole(days.into()))))
         .unwrap_or_else(|| t!("Sin dos rondas aún").to_owned());
-    let planned = t!("Se busca cada {} días", number(whole(report.release_every_days.into())));
+    let planned = t!("Entre rondas. Se busca cada {} días", number(whole(report.release_every_days.into())));
     let figure = |title: &str, value: String, note: String| {
         view! {
             <div class="figure">
