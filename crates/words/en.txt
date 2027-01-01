@@ -2394,3 +2394,4 @@ Los casos se capturan por semana, como los comparte la autoridad de salud, o se 
 El archivo nacional llega por municipio, no por cuadrante: sirve de contexto y de línea base. = The national file comes by municipality, not by quadrant: it gives context and a baseline.
 La app pone las dos series lado a lado; no dice cuánto del cambio se debe a Wolbachia. = The app puts the two series side by side; it does not say how much of the change is due to Wolbachia.
 Semanas guardadas: {}. Al {} = Weeks saved: {}. As of {}
+Sin definir = Not set yet

@@ -321,7 +321,11 @@ fn Places(
     let rows = places
         .into_iter()
         .map(|area| {
-            let role = if area.is_control { t!("Comparación") } else { t!("Liberaciones") };
+            let role = match (area.is_control, area.releases_start_on.is_some()) {
+                (true, _) => t!("Comparación"),
+                (false, true) => t!("Liberaciones"),
+                (false, false) => t!("Sin definir"),
+            };
             let started = area.releases_start_on.map(dates::day).unwrap_or_else(|| t!("—").to_owned());
             let people = area.residents.map_or_else(|| t!("Falta").to_owned(), |people| number(whole(people.into())));
             let id = area.id;
@@ -442,7 +446,12 @@ fn WeekForm(places: Vec<StudyArea>, done: Callback<()>, close: Callback<()>) -> 
         .into_iter()
         .map(|place| view! { <option value=place.id.to_string()>{place.code}</option> })
         .collect_view();
-    let kinds = CaseKind::ALL.map(|one| view! { <option value=one.as_str()>{kind_name(one)}</option> }).collect_view();
+    let kinds = CaseKind::ALL
+        .map(|one| {
+            let is_default = one == CaseKind::ProbableOrConfirmed;
+            view! { <option value=one.as_str() selected=is_default>{kind_name(one)}</option> }
+        })
+        .collect_view();
     let submit = move || {
         let date = |value: String| Date::parse(&value, &time::format_description::well_known::Iso8601::DATE).ok();
         let (Some(area), Some(day)) = (area.get_untracked(), date(day.get_untracked())) else {
@@ -552,6 +561,15 @@ fn ImportForm(done: Callback<()>, close: Callback<()>) -> impl IntoView {
 pub fn MunicipalityField(value: RwSignal<String>) -> impl IntoView {
     let found = RwSignal::new(Vec::<MunicipalityName>::new());
     let search = RwSignal::new(String::new());
+    // What was saved is a key; its name comes from the same list, so the field opens with it written.
+    let saved = value.get_untracked();
+    if !saved.is_empty() {
+        spawn_local(async move {
+            if let Ok(names) = api::get::<Vec<MunicipalityName>>(&format!("/api/municipalities?q={saved}")).await {
+                found.set(names);
+            }
+        });
+    }
     let name_of = move |key: &str| {
         found.with(|found| found.iter().find(|one| one.key == key).map(|one| format!("{}, {}", one.name, one.state)))
     };

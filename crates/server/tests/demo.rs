@@ -34,6 +34,12 @@ async fn the_example_fills_one_organization_once(pool: PgPool) {
     assert!(count("select count(*) from dengue_week where municipality is not null").await >= 30);
     assert_eq!(count("select count(*) from area where is_control and releases_start_on is not null").await, 0);
     assert!(count("select count(*) from area where releases_start_on is not null").await > 0);
+    assert!(count("select count(*) from area where is_control").await > 0, "every center has a control zone");
+    assert_eq!(
+        count("select count(distinct center_id) from area where is_control").await,
+        count("select count(*) from center").await,
+        "every center has a control zone"
+    );
     let empty = "select count(*) from capsule_lot l
                  where l.quantity < (select coalesce(sum(r.quantity), 0) from release r where r.lot_id = l.id)";
     assert_eq!(count(empty).await, 0, "no lot released more capsules than it had");

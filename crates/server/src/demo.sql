@@ -354,10 +354,10 @@ begin
     update center set municipality = '09015' where organization_id = org;
     update area a set releases_start_on = base - 70, residents = 9800
         where a.organization_id = org and a.kind = 'quadrant'
-          and a.id in (select quadrant_id from demo_spot where q % 3 = 0);
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 0);
     update area a set is_control = true, residents = 11200
         where a.organization_id = org and a.kind = 'quadrant'
-          and a.id in (select quadrant_id from demo_spot where q % 3 = 2);
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 2);
     -- Thirty weeks: alike before the releases, and fewer in the treated zone afterwards.
     insert into dengue_week (id, organization_id, area_id, week_start, epi_year, epi_week, cases, local_cases,
                              hospitalised, deaths, residents, source, case_kind, as_of, created_by)
@@ -367,10 +367,11 @@ begin
         from generate_series(29, 0, -1) w (n)
         join area a on a.organization_id = org and a.kind = 'quadrant' and a.residents is not null
         cross join lateral (
+            -- A season that repeats every five and a half weeks, so both windows of the
+            -- comparison hold about the same season: what changes is the zone, not the calendar.
             select greatest(0, round(
-                case when a.is_control then 9 + 4 * sin(w.n / 3.0)
-                     when w.n >= 10 then 10 + 4 * sin(w.n / 3.0)
-                     else 3 + 1.5 * sin(w.n / 3.0) end))::integer as cases) x;
+                case when a.is_control or w.n >= 10 then 10 + 3 * sin(2 * pi() * w.n / 5.5)
+                     else 3 + 1 * sin(2 * pi() * w.n / 5.5) end))::integer as cases) x;
     -- And the municipality, as the national open data publishes it: cases only, by municipality.
     insert into dengue_week (id, organization_id, municipality, week_start, epi_year, epi_week, cases, hospitalised,
                              deaths, source, case_kind, as_of, created_by)
