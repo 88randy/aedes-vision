@@ -1,7 +1,7 @@
 // The same screens in English, on the web and on the phone.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Browser, chromium, type Page } from "playwright";
-import { api, open, shot } from "./browser";
+import { api, open, openAccount, shot } from "./browser";
 import { startPhone } from "./phone";
 import { PASSWORD, startServer } from "./server";
 import { totp } from "./totp";
@@ -137,11 +137,14 @@ test("everything is in the language of the person", async () => {
   await page.locator(".measures").waitFor();
 
   // The person chooses, over the organization.
-  await page.goto("/cuenta");
-  const language = page.getByLabel("Language");
-  await language.selectOption("");
+  await openAccount(page);
+  await page.getByLabel("Language").selectOption("");
+  await page.locator("button.account").waitFor();
+  await openAccount(page);
   await page.getByLabel("Idioma").selectOption("en");
-  await language.waitFor();
+  await page.locator("button.account").waitFor();
+  await openAccount(page);
+  await page.getByLabel("Language").waitFor();
 
   // The files are in the same language.
   const today = new Date().toISOString().slice(0, 10);

@@ -12,7 +12,8 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 use crate::feedback::tell;
-use crate::words::t;
+use crate::look::ChooseTheme;
+use crate::words::{ChooseLanguage, t};
 use crate::{
     State, api,
     board::Assignments,
@@ -130,6 +131,11 @@ pub fn Account(
             {(several && !is_away)
                 .then(|| view! { <button on:click=switch><Icon path=CHANGE />{t!("Cambiar organización")}</button> })}
             <button on:click=move |_| leave(state)><Icon path=LEAVE />{t!("Salir")}</button>
+            // Choosing here must not close the menu, to see the change while choosing.
+            <div class="looks" on:click=|event| event.stop_propagation()>
+                <ChooseTheme />
+                <ChooseLanguage nothing=t!("De la organización") />
+            </div>
             // The development panel already has it at the top.
             {(!is_away).then(|| view! { <Brand wide=true /> })}
         </div>

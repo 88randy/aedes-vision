@@ -21,6 +21,7 @@ mod labels;
 mod leave;
 mod link;
 mod live;
+mod look;
 mod map;
 mod measures;
 mod messages;

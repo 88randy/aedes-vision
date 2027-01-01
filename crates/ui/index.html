@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>Aedes Vision</title>
+    <script>
+      // Before the first paint, so nobody sees the other theme.
+      const theme = localStorage.getItem("theme");
+      if (theme) document.documentElement.dataset.theme = theme;
+    </script>
     <link data-trunk rel="rust" data-bin="aedes-ui" data-wasm-opt="z" />
     <link data-trunk rel="css" href="style.css" />
     <link data-trunk rel="icon" href="assets/icon.svg" />
