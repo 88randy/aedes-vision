@@ -346,7 +346,8 @@ async fn each_role_only_changes_what_it_should(pool: PgPool) {
     let planners: &[&str] = &["admin", "supervisor"];
     let counters: &[&str] = &["admin", "lab"];
     let count = json!({ "visit_id": id, "photo_id": id, "marks": [] });
-    let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "release_every_days": 7, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo.",
+    let settings = json!({ "max_distance_m": 1, "max_clock_min": 1, "max_bag_hours": 1, "route_days": 1, "release_every_days": 7, "density_gap_percent": 30,
+        "reading": { "before_days": 7, "releasing_days": 7, "after_days": 14, "established_days": 28 }, "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo.",
         "wolbachia": { "threshold": 60, "periods": 3, "sample_size": 22, "stale_weeks": 8 } });
     let organization_change = json!({ "name": "Norte", "region": Region::default() });
     let contact = json!({ "email": "x@example.test", "display_name": "X" });

@@ -37,6 +37,7 @@ fn says(deed: Deed) -> &'static str {
         Deed::InvitationCancelled => t!("Canceló una invitación"),
         Deed::PersonJoined => t!("Aceptó su invitación"),
         Deed::PersonChanged => t!("Cambió los permisos de una persona"),
+        Deed::PhaseSet => t!("Cambió la fase de monitoreo de un cuadrante"),
         Deed::RecoveryLinkCreated => t!("Creó un enlace para recuperar una cuenta"),
         Deed::AccountRecovered => t!("Recuperó su cuenta con un enlace"),
         Deed::DeviceCodeCreated => t!("Registró un teléfono"),

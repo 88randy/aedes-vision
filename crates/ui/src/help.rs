@@ -46,6 +46,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El mapa pinta cada cuadrante por manzanas con punto o por semanas desde la última liberación."),
             t!("Lo omitido se desglosa por motivo. El ritmo de las rondas se cambia en Organización, Ajustes."),
         ],
+        "/monitoreo" => vec![
+            t!("Dice cuántas trampas hay por km², qué tanto se leen y qué tan seguido."),
+            t!("Cada cuadrante tiene una fase: antes de liberar, liberando, después de liberar o establecido."),
+            t!("La fase dice cada cuántos días se busca leer sus trampas; los días se cambian en Organización, Ajustes."),
+            t!("Una trampa sin leer por más tiempo del que pide su fase aparece en la lista de rezagadas."),
+            t!("La app no decide cuántas trampas debe haber: solo muestra las que hay y cómo se leen."),
+        ],
         "/clima" => vec![
             t!("El clima llega solo. Elige qué ver en el mapa: temperatura, lluvia o viento."),
             t!("Elige un día o presiona el botón de reproducir para ver toda la semana."),

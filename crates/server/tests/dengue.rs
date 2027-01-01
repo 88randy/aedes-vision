@@ -190,3 +190,60 @@ async fn only_an_admin_writes_cases(pool: PgPool) {
     assert_eq!(other.post("/api/dengue/weeks", week).await.status, StatusCode::FORBIDDEN);
     assert_eq!(other.get(&format!("/api/dengue?center_id={}", one.center)).await.status, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_comparison_says_when_one_zone_carries_more_traps_than_the_other(pool: PgPool) {
+    let mut one = setup(&pool, "efecto").await;
+    one.save(one.zone, 1, 10).await;
+    one.save(one.control, 1, 10).await;
+    // A block in each zone, with three ovitraps in the treated one and one in its control.
+    for (n, (quadrant, traps)) in [(one.zone, 3), (one.control, 1)].into_iter().enumerate() {
+        let block = Uuid::now_v7();
+        sqlx::query(
+            "insert into area (id, organization_id, center_id, kind, quadrant_id, code)
+             values ($1, $2, $3, 'block', $4, $5)",
+        )
+        .bind(block)
+        .bind(one.organization)
+        .bind(one.center)
+        .bind(quadrant)
+        .bind(format!("M-{}", n + 1))
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into area_version (organization_id, area_id, revision, shape, area_m2, perimeter_m, created_by)
+             select $1, $2, 1, '[]', 1, 1, m.id from membership m where m.organization_id = $1 order by m.id limit 1",
+        )
+        .bind(one.organization)
+        .bind(block)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for trap in 0..traps {
+            sqlx::query(
+                "insert into sampling_point (id, organization_id, center_id, block_id, code, name, latitude,
+                                             longitude)
+                 values (gen_random_uuid(), $1, $2, $3, $4, 'Ovitrampa', 19, -99)",
+            )
+            .bind(one.organization)
+            .bind(one.center)
+            .bind(block)
+            .bind(format!("OV-{}-{trap}", n + 1))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+    let report = one
+        .boss
+        .get(&format!("/api/dengue?center_id={}&area_id={}&control_id={}", one.center, one.zone, one.control))
+        .await
+        .read::<Report>();
+    let effort = report.effort;
+    assert_eq!(effort.gap_percent, 30, "what the organization calls a material difference");
+    let (zone, control) = (effort.zone_per_km2.unwrap(), effort.control_per_km2.unwrap());
+    assert!((zone / control - 3.0).abs() < 1e-6, "the treated zone carries three times the traps");
+    assert!((effort.unfair_gap().unwrap() - 2.0 / 3.0).abs() < 1e-9);
+    assert_eq!(report.zone.as_ref().unwrap().place, Place::Area(one.zone), "the figures are still shown");
+}

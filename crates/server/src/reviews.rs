@@ -4,6 +4,7 @@ use aedes_domain::{
     access::Role,
     deeds::Deed,
     filters::Page,
+    monitoring::Frequency,
     results::{AcceptProblem, Problem, ProblemKind, Reason, Review, Settings},
     text,
 };
@@ -236,14 +237,28 @@ async fn void(
 async fn settings(State(app): State<App>, member: Member) -> Result<Json<Settings>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    let (max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, release_every_days) =
-        sqlx::query_as(
-            "select max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, release_every_days
+    let (
+        max_distance_m,
+        max_clock_min,
+        max_bag_hours,
+        route_days,
+        work_days,
+        loan_terms,
+        release_every_days,
+        before_days,
+        releasing_days,
+        after_days,
+        established_days,
+        density_gap_percent,
+    ) = sqlx::query_as(
+        "select max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms,
+                release_every_days, read_before_days, read_releasing_days, read_after_days,
+                read_established_days, density_gap_percent
          from organization where organization_id = $1",
-        )
-        .bind(member.organization)
-        .fetch_one(&mut *tx)
-        .await?;
+    )
+    .bind(member.organization)
+    .fetch_one(&mut *tx)
+    .await?;
     let wolbachia = crate::wolbachia::read_rule(&mut tx).await?;
     Ok(Json(Settings {
         max_distance_m,
@@ -253,6 +268,8 @@ async fn settings(State(app): State<App>, member: Member) -> Result<Json<Setting
         work_days,
         loan_terms,
         release_every_days,
+        reading: Frequency { before_days, releasing_days, after_days, established_days },
+        density_gap_percent,
         wolbachia,
     }))
 }
@@ -266,7 +283,9 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     sqlx::query(
         "update organization set max_distance_m = $2, max_clock_min = $3, max_bag_hours = $4, route_days = $5,
                 loan_terms = $6, work_days = $7, wolbachia_threshold = $8, wolbachia_periods = $9,
-                wolbachia_sample_size = $10, wolbachia_stale_weeks = $11, release_every_days = $12
+                wolbachia_sample_size = $10, wolbachia_stale_weeks = $11, release_every_days = $12,
+                read_before_days = $13, read_releasing_days = $14, read_after_days = $15,
+                read_established_days = $16, density_gap_percent = $17
          where organization_id = $1",
     )
     .bind(member.organization)
@@ -281,6 +300,11 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     .bind(new.wolbachia.sample_size)
     .bind(new.wolbachia.stale_weeks)
     .bind(new.release_every_days)
+    .bind(new.reading.before_days)
+    .bind(new.reading.releasing_days)
+    .bind(new.reading.after_days)
+    .bind(new.reading.established_days)
+    .bind(new.density_gap_percent)
     .execute(&mut *tx)
     .await?;
     member.did(&mut tx, Deed::SettingsChanged).await?;

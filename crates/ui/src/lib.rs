@@ -27,6 +27,7 @@ mod look;
 mod map;
 mod measures;
 mod messages;
+mod monitoring;
 mod motorcycles;
 mod notices;
 mod organization;

@@ -28,6 +28,7 @@ pub mod letters;
 mod links;
 pub mod mail;
 mod messages;
+mod monitoring;
 mod motorcycles;
 mod notices;
 mod organizations;
@@ -156,6 +157,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(signatures::routes())
         .merge(wolbachia::routes())
         .merge(coverage::routes())
+        .merge(monitoring::routes())
         .merge(dengue::routes())
         .merge(weather::routes())
         .merge(streets::routes())

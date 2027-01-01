@@ -173,19 +173,22 @@ async fn limits_belong_to_each_organization(pool: PgPool) {
     let center = north.get("/api/centers").await.read::<Vec<Center>>()[0].id;
     let list = format!("/api/problems/count?center_id={center}");
     assert!(north.get(&list).await.read::<i64>() == 0);
-    let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7,
+    let strict = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7, "density_gap_percent": 30,
+        "reading": { "before_days": 7, "releasing_days": 7, "after_days": 14, "established_days": 28 },
         "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo.",
         "wolbachia": { "threshold": 50, "periods": 2, "sample_size": 30, "stale_weeks": 4 } });
     north.put("/api/settings", strict.clone()).await.read::<()>();
     assert_eq!(north.get("/api/settings").await.body, strict);
     assert_eq!(south.get("/api/settings").await.body["max_clock_min"], 10);
     assert_eq!(north.get(&list).await.read::<i64>(), 1);
-    let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7,
+    let wrong = json!({ "max_distance_m": 0, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7, "density_gap_percent": 30,
+        "reading": { "before_days": 7, "releasing_days": 7, "after_days": 14, "established_days": 28 },
         "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo.",
         "wolbachia": { "threshold": 60, "periods": 3, "sample_size": 22, "stale_weeks": 8 } });
     north.put("/api/settings", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");
     // A target of 120 % is nobody's target.
-    let impossible = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7,
+    let impossible = json!({ "max_distance_m": 50, "max_clock_min": 1, "max_bag_hours": 24, "route_days": 30, "release_every_days": 7, "density_gap_percent": 30,
+        "reading": { "before_days": 7, "releasing_days": 7, "after_days": 14, "established_days": 28 },
         "work_days": [1], "loan_terms": "Cuido la moto.\n\nLa devuelvo.",
         "wolbachia": { "threshold": 120, "periods": 3, "sample_size": 22, "stale_weeks": 8 } });
     north.put("/api/settings", impossible).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");

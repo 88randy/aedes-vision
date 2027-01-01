@@ -33,6 +33,7 @@ use crate::{
     live::Live,
     measures::number,
     messages::{MessageDetail, Messages},
+    monitoring::Monitoring,
     motorcycles::{FuelReport, LoanPaper, MotorcycleDetail, Motorcycles},
     notices::Bell,
     organization::{Logo, OrganizationPage},
@@ -169,6 +170,7 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
                     <Route path=path!("/dengue") view=|| view! { <Only roles=PLANNERS><Dengue /></Only> } />
                     <Route path=path!("/cobertura") view=|| view! { <Only roles=PLANNERS><Coverage /></Only> } />
+                    <Route path=path!("/monitoreo") view=|| view! { <Only roles=PLANNERS><Monitoring /></Only> } />
                     <Route path=path!("/clima") view=|| view! { <Only roles=PLANNERS><Weather /></Only> } />
                     <Route path=path!("/reporte") view=|| view! { <Only roles=PLANNERS><ReportPage /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
@@ -258,6 +260,7 @@ fn sections() -> Vec<Section> {
                 ("/wolbachia", "Wolbachia"),
                 ("/dengue", t!("Dengue")),
                 ("/cobertura", t!("Cobertura")),
+                ("/monitoreo", t!("Monitoreo")),
                 ("/clima", t!("Clima")),
                 ("/reporte", t!("Reporte")),
             ],

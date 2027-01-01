@@ -1,6 +1,7 @@
 //! Visits that need someone to look at them, and when that happens.
 
 use aedes_domain::filters::Page;
+use aedes_domain::monitoring::Frequency;
 use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Review, Settings};
 use aedes_domain::wolbachia::Rule;
 use leptos::prelude::*;
@@ -321,6 +322,11 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let periods = RwSignal::new(settings.wolbachia.periods.to_string());
     let sample_size = RwSignal::new(settings.wolbachia.sample_size.to_string());
     let stale_weeks = RwSignal::new(settings.wolbachia.stale_weeks.to_string());
+    let before = RwSignal::new(settings.reading.before_days.to_string());
+    let releasing = RwSignal::new(settings.reading.releasing_days.to_string());
+    let after = RwSignal::new(settings.reading.after_days.to_string());
+    let established = RwSignal::new(settings.reading.established_days.to_string());
+    let density_gap = RwSignal::new(settings.density_gap_percent.to_string());
     let submit = move || {
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
         let body = Settings {
@@ -331,6 +337,13 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             release_every_days: read(rounds),
             work_days: work_days.get_untracked(),
             loan_terms: terms.get_untracked(),
+            reading: Frequency {
+                before_days: read(before),
+                releasing_days: read(releasing),
+                after_days: read(after),
+                established_days: read(established),
+            },
+            density_gap_percent: read(density_gap),
             wolbachia: Rule {
                 threshold: read(threshold),
                 periods: read(periods),
@@ -374,6 +387,24 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("stale-weeks", t!("La medición es vieja después de"), t!("semanas"), stale_weeks, ("1", "52"))}
             <h2>{t!("Liberaciones")}</h2>
                 {row("rounds", t!("Se vuelve a cada punto de liberación cada"), t!("días"), rounds, ("1", "365"))}
+            <h2>{t!("Lectura de trampas")}</h2>
+                {row("read-before", t!("Antes de liberar, se lee cada"), t!("días"), before, ("1", "365"))}
+                {row("read-releasing", t!("Mientras se libera, se lee cada"), t!("días"), releasing, ("1", "365"))}
+                {row("read-after", t!("Después de liberar, se lee cada"), t!("días"), after, ("1", "365"))}
+                {row(
+                    "read-established",
+                    t!("Con Wolbachia establecida, se lee cada"),
+                    t!("días"),
+                    established,
+                    ("1", "365"),
+                )}
+                {row(
+                    "density-gap",
+                    t!("Avisar cuando dos zonas comparadas difieran en trampas por km² más de"),
+                    "%",
+                    density_gap,
+                    ("1", "100"),
+                )}
             <h2>{t!("Recorridos")}</h2>
                 {row("routes", t!("Borrar la ruta de cada jornada después de"), t!("días"), routes, ("1", "3650"))}
             <h2>{t!("Motos")}</h2>

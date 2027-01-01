@@ -113,6 +113,8 @@ begin
                least(now(), day - interval '4 days') from demo_visit;
     -- Today half of the work is still to be done.
     delete from demo_visit where day > today or (day = today and i >= 3);
+    -- And two ovitraps that nobody has come back to for weeks, as happens in the field.
+    delete from demo_visit where w < 5 and q = 2 and i in (0, 1);
     update demo_visit set at = case when day < today then (day + time '08:20' + turn * interval '14 minutes') at time zone zone
         else greatest(now() - (7 - (q > 0)::integer * 3 - i) * interval '9 minutes', today::timestamp at time zone zone
              + turn * interval '10 seconds') end;
@@ -360,6 +362,13 @@ begin
         people_source = 'Censo de ejemplo', people_year = 2020
         where a.organization_id = org and a.kind = 'quadrant'
           and a.id in (select id from demo_area where b = 0 and q % 3 = 2);
+    -- The monitoring phase of each quadrant, which says how often its traps mean to be read.
+    update area a set phase = 'releasing'
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 0);
+    update area a set phase = 'after'
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 1);
     -- Thirty weeks: alike before the releases, and fewer in the treated zone afterwards.
     insert into dengue_week (id, organization_id, area_id, week_start, epi_year, epi_week, cases, local_cases,
                              hospitalised, deaths, residents, source, case_kind, as_of, created_by)

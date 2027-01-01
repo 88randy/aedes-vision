@@ -6,7 +6,7 @@ mod mexico;
 use aedes_domain::{
     access::Role,
     deeds::Deed,
-    dengue::{CaseKind, Imported, NewWeek, Place, Report, Series, Source, Study, StudyArea, WeekCases},
+    dengue::{CaseKind, Effort, Imported, NewWeek, Place, Report, Series, Source, Study, StudyArea, WeekCases},
     week::WeekStart,
 };
 use axum::{
@@ -84,11 +84,13 @@ async fn report(
     let zone = area_id
         .or_else(|| places.iter().find(|area| !area.is_control && area.weeks_with_cases > 0).map(|area| area.id));
     let control = control_id.or_else(|| places.iter().find(|area| area.is_control).map(|area| area.id));
+    let control = control.filter(|id| zone != Some(*id));
+    let effort = effort_of(&mut tx, &app, member.organization, zone, control).await?;
     let zone = match zone {
         Some(id) => series_of_area(&mut tx, &places, id).await?,
         None => None,
     };
-    let control = match control.filter(|id| zone.as_ref().is_none_or(|one| one.place != Place::Area(*id))) {
+    let control = match control {
         Some(id) => series_of_area(&mut tx, &places, id).await?,
         None => None,
     };
@@ -98,7 +100,38 @@ async fn report(
     };
     tx.commit().await?;
     let municipality_name = municipality.as_deref().and_then(name_of).map(ToOwned::to_owned);
-    Ok(Json(Report { zone, control, municipality: around, places, municipality_name }))
+    Ok(Json(Report { zone, control, municipality: around, places, municipality_name, effort }))
+}
+
+/// How densely each of the two compared zones is monitored, and what counts as too far apart.
+async fn effort_of(
+    conn: &mut PgConnection,
+    _app: &App,
+    organization: Uuid,
+    zone: Option<Uuid>,
+    control: Option<Uuid>,
+) -> Result<Effort> {
+    let gap_percent: i32 =
+        sqlx::query_scalar("select density_gap_percent from organization where organization_id = $1")
+            .bind(organization)
+            .fetch_one(&mut *conn)
+            .await?;
+    let rows: Vec<(Uuid, f64, i32)> = sqlx::query_as(
+        "select a.id, a.area_m2, count(p.id) filter (where p.is_active)::int
+         from area_now a
+         left join area b on b.quadrant_id = a.id
+         left join sampling_point p on p.block_id = b.id
+         where a.id = any($1) group by a.id, a.area_m2",
+    )
+    .bind([zone, control].into_iter().flatten().collect::<Vec<Uuid>>())
+    .fetch_all(&mut *conn)
+    .await?;
+    let density = |of: Option<Uuid>| {
+        let (_, area_m2, points) = rows.iter().find(|(id, _, _)| Some(*id) == of)?;
+        let km2 = area_m2 / 1_000_000.0;
+        (km2 > 0.0).then(|| f64::from(*points) / km2)
+    };
+    Ok(Effort { zone_per_km2: density(zone), control_per_km2: density(control), gap_percent })
 }
 
 async fn weeks_of(conn: &mut PgConnection, of_area: Option<Uuid>, municipality: Option<&str>) -> Result<Vec<Row>> {

@@ -174,6 +174,10 @@ pub struct Settings {
     pub route_days: i32,
     /// How often the organization means to come back to a release point.
     pub release_every_days: i32,
+    /// How often each monitoring phase means to read its traps.
+    pub reading: crate::monitoring::Frequency,
+    /// How far two trap densities may differ before comparing the two areas is called unfair, as a percentage.
+    pub density_gap_percent: i32,
     /// From Sunday, which is 0.
     pub work_days: Vec<i16>,
     pub loan_terms: String,
@@ -188,6 +192,8 @@ impl Settings {
             && (1..=720).contains(&self.max_bag_hours)
             && (1..=3650).contains(&self.route_days)
             && (1..=365).contains(&self.release_every_days)
+            && self.reading.is_valid()
+            && (1..=100).contains(&self.density_gap_percent)
             && access::are_work_days(&self.work_days)
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')

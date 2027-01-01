@@ -213,7 +213,7 @@ impl Change {
 }
 
 /// Everything one screen needs: the treated zone, its control, and the municipality around them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     pub zone: Option<Series>,
     pub control: Option<Series>,
@@ -222,6 +222,34 @@ pub struct Report {
     pub places: Vec<StudyArea>,
     /// The municipality of the center, when it is set.
     pub municipality_name: Option<String>,
+    /// The monitoring effort behind each side of the comparison.
+    pub effort: Effort,
+}
+
+/// How densely the two compared zones are monitored.
+///
+/// A trial whose arms carry different numbers of traps measures the traps as much as the mosquitoes: AWED had to
+/// drop its first nine weeks because its two arms were not monitored alike. The app says so; it does not correct
+/// the figures, because that is a decision for whoever reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Effort {
+    /// Active sampling points for each square kilometre, on each side. `None` where there is no ground or no zone.
+    pub zone_per_km2: Option<f64>,
+    pub control_per_km2: Option<f64>,
+    /// How far apart the two may be, as a percentage, before the comparison is called unfair.
+    pub gap_percent: i32,
+}
+
+impl Effort {
+    /// How far apart the two densities are, from 0 to 1. `None` where one side is missing.
+    pub fn gap(&self) -> Option<f64> {
+        crate::monitoring::density_gap(self.zone_per_km2?, self.control_per_km2?)
+    }
+
+    /// The gap, when it is wide enough that comparing the two zones misleads.
+    pub fn unfair_gap(&self) -> Option<f64> {
+        self.gap().filter(|gap| *gap * 100.0 >= f64::from(self.gap_percent))
+    }
 }
 
 /// A quadrant and what it is in the study.
@@ -384,5 +412,21 @@ mod tests {
         assert!(Study { is_control: true, releases_start_on: None }.is_valid());
         assert!(!Study { is_control: true, releases_start_on: Some(day) }.is_valid());
         assert!(Study { is_control: false, releases_start_on: Some(day) }.is_valid());
+    }
+
+    #[test]
+    fn two_zones_monitored_differently_are_flagged_and_not_corrected() {
+        let even = Effort { zone_per_km2: Some(16.0), control_per_km2: Some(15.0), gap_percent: 30 };
+        assert!(even.gap().unwrap() < 0.1);
+        assert_eq!(even.unfair_gap(), None, "a small difference is not worth a warning");
+        let uneven = Effort { zone_per_km2: Some(16.0), control_per_km2: Some(4.0), gap_percent: 30 };
+        assert!((uneven.unfair_gap().unwrap() - 0.75).abs() < 1e-9);
+        // Where one side has no traps at all, the comparison is as unfair as it gets.
+        let empty = Effort { zone_per_km2: Some(16.0), control_per_km2: Some(0.0), gap_percent: 30 };
+        assert_eq!(empty.unfair_gap(), Some(1.0));
+        // Without a second zone there is nothing to compare.
+        let alone = Effort { zone_per_km2: Some(16.0), control_per_km2: None, gap_percent: 30 };
+        assert_eq!(alone.gap(), None);
+        assert_eq!(alone.unfair_gap(), None);
     }
 }
