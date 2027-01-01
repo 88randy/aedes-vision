@@ -506,12 +506,7 @@ impl Establishment {
             started_on: None,
             established_on: None,
             weeks_above: 0,
-            last: weeks
-                .iter()
-                .map(|(_, tested)| *tested)
-                .filter(|tested| tested.total() > 0)
-                .next_back()
-                .unwrap_or_default(),
+            last: weeks.iter().rev().map(|(_, tested)| *tested).find(|tested| tested.total() > 0).unwrap_or_default(),
         };
         let enough: Vec<(Date, bool)> = weeks
             .iter()

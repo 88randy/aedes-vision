@@ -206,13 +206,19 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
 
   await page.getByRole("link", { name: "Resultados" }).click();
   await page.getByRole("link", { name: "Wolbachia" }).click();
-  await page.getByRole("row", { name: /C-1/ }).getByText("75.7 %").first().waitFor();
+  await page
+    .getByRole("row", { name: /C-1/ })
+    .getByText("75.7 %")
+    .first()
+    .waitFor();
   // Each quadrant says where it stands, and the map wears the same colours.
   const one = page.getByRole("row", { name: /C-1/ });
   await one.getByText("Arriba del objetivo").waitFor();
   await one.getByText("Faltan 2 mediciones para llegar a 3").waitFor();
   await one.getByText("Adultos de trampa: 37").waitFor();
-  await one.getByText("Última medición: Esta semana, 75.7 % de 37 mosquitos").waitFor();
+  await one
+    .getByText("Última medición: Esta semana, 75.7 % de 37 mosquitos")
+    .waitFor();
   await page
     .getByRole("row", { name: /C-2/ })
     .getByText("Debajo del objetivo")
