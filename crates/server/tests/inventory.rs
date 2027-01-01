@@ -265,9 +265,12 @@ async fn the_ledger_shows_what_was_left_each_time(pool: PgPool) {
         "lines": [{ "lot_id": lot.id, "returned": 4, "used": 16, "lost": 0 }] });
     chief.post("/api/inventory/closings", used).await.read::<Saved>();
     let ledger = async |client: &mut Client, center: Uuid, kind: &str| {
-        let path =
-            format!("/api/inventory/movements?center_id={center}&supply_id={bags}&from=2026-01-01&to=2026-12-31{kind}");
-        let path = path.replace("2026", &time::OffsetDateTime::now_utc().year().to_string());
+        // The organization's day can still be the last one of the year before.
+        let year = time::OffsetDateTime::now_utc().year();
+        let path = format!(
+            "/api/inventory/movements?center_id={center}&supply_id={bags}&from={}-01-01&to={year}-12-31{kind}",
+            year - 1
+        );
         let found: Page<Movement> = client.get(&path).await.read();
         found.rows.iter().rev().map(|m| m.shelf.map(|s| (s.change, s.balance)).unwrap()).collect::<Vec<_>>()
     };
@@ -411,8 +414,10 @@ async fn a_center_keeps_goods_in_several_warehouses(pool: PgPool) {
     // Moving inside the center changes each shelf, not the center.
     let year = time::OffsetDateTime::now_utc().year();
     let mut ledger = async |warehouse: &str| {
+        // The organization's day can still be the last one of the year before.
         let path = format!(
-            "/api/inventory/movements?center_id={c1}&from={year}-01-01&to={year}-12-31&kind=transfer{warehouse}"
+            "/api/inventory/movements?center_id={c1}&from={}-01-01&to={year}-12-31&kind=transfer{warehouse}",
+            year - 1
         );
         let found: Page<Movement> = chief.get(&path).await.read();
         let moved = found.rows[0].clone();

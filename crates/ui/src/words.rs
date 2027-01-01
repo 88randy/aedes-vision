@@ -66,6 +66,9 @@ pub fn ChooseLanguage(
     /// What it means to choose none, when that is possible.
     #[prop(optional)]
     nothing: Option<&'static str>,
+    /// When a label of its own names it.
+    #[prop(optional)]
+    id: Option<&'static str>,
 ) -> impl IntoView {
     let now = if nothing.is_some() { chosen() } else { Some(language()) };
     let options = languages()
@@ -76,7 +79,7 @@ pub fn ChooseLanguage(
         })
         .collect_view();
     view! {
-        <select aria-label=t!("Idioma") on:change=move |e| choose(Language::parse(&event_target_value(&e)))>
+        <select id=id aria-label=id.is_none().then(|| t!("Idioma")) on:change=move |e| choose(Language::parse(&event_target_value(&e)))>
             {nothing.map(|text| view! { <option value="" selected=now.is_none()>{text}</option> })}
             {options}
         </select>

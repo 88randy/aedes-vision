@@ -543,3 +543,13 @@ progress::-webkit-progress-value {
     background: var(--surface);
   }
 }
+
+/* Made for a finger. */
+.modes button {
+  min-height: var(--tap);
+}
+
+.modes .icon {
+  width: 20px;
+  height: 20px;
+}

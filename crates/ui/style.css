@@ -12,46 +12,261 @@
   font-display: swap;
 }
 
+/* Registered as colours so the browser resolves `light-dark()` before anything reads them:
+   the map asks for these values from JavaScript and needs a real colour. */
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --ink-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --page {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --edge {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --bar {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --action {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --action-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --on-action {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --chart {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --danger {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --logo-blue {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --logo-blue-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --logo-cyan {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --logo-cyan-shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --water {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --park {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --building {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --map-first {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --trap {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --map-second {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --map-block {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --map-release {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --glass {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --page-glass {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --warn {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --warn-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --bad {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --bad-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --good {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --good-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
 :root {
-  --ink: #0b1324;
-  --ink-soft: #475569;
-  --page: #f8fafc;
-  --surface: #ffffff;
-  --hover: #eff3f8;
-  --edge: #e2e8f0;
-  --line: #7a889c;
-  --bar: #cbd5e1;
-  --action: #1d4ed8;
-  --action-hover: #1a43bb;
-  --on-action: #ffffff;
+  /* Whether it is dark, for the few rules that are not a colour. `light-dark()` does the rest. */
+  --dark: 0;
+
+  --ink: light-dark(#0b1324, #f8fafc);
+  --ink-soft: light-dark(#475569, #94a3b8);
+  --page: light-dark(#f8fafc, #050b18);
+  --surface: light-dark(#ffffff, #0b1324);
+  --hover: light-dark(#eff3f8, #16213a);
+  --edge: light-dark(#e2e8f0, #1e293b);
+  --line: light-dark(#7a889c, #64748b);
+  --bar: light-dark(#cbd5e1, #3b4a61);
+  --action: light-dark(#1d4ed8, #38bdf8);
+  --action-hover: light-dark(#1a43bb, #7dd3fc);
+  --on-action: light-dark(#ffffff, #050b18);
   /* What was measured. The part that is chosen takes `--action`. */
-  --chart: #0ea5e9;
-  --danger: #b42318;
+  --chart: light-dark(#0ea5e9, #2563eb);
+  --danger: light-dark(#b42318, #ff9d92);
   --shade: rgb(5 11 24 / 0.45);
-  --logo-blue: #1d4ed8;
-  --logo-blue-shade: #1337aa;
-  --logo-cyan: #0ea5e9;
-  --logo-cyan-shade: #0e84c2;
-  --water: #bcd6e2;
-  --park: #cfe2d3;
-  --building: #dde3eb;
-  --map-first: #1d4ed8;
+  --logo-blue: light-dark(#1d4ed8, #2563eb);
+  --logo-blue-shade: light-dark(#1337aa, #0d2456);
+  --logo-cyan: light-dark(#0ea5e9, #38bdf8);
+  --logo-cyan-shade: light-dark(#0e84c2, #0d2456);
+  --water: light-dark(#bcd6e2, #17303d);
+  --park: light-dark(#cfe2d3, #1a3024);
+  --building: light-dark(#dde3eb, #222d42);
+  --map-first: light-dark(#1d4ed8, #38bdf8);
   --trap: #c81e1e;
-  --map-second: #8a4b08;
-  --map-block: #475569;
-  --map-release: #14703a;
-  --glass: rgb(255 255 255 / 0.8);
-  --page-glass: rgb(248 250 252 / 0.8);
-  --tint: #edf3ff;
-  --warn: #fff3d6;
-  --warn-ink: #6b4300;
-  --bad: #feeceb;
-  --bad-ink: #8f1d13;
-  --good: #e4f6ea;
-  --good-ink: #11552e;
+  --map-second: light-dark(#8a4b08, #f0b072);
+  --map-block: light-dark(#475569, #a9b6c8);
+  --map-release: light-dark(#14703a, #6fdc98);
+  --glass: light-dark(rgb(255 255 255 / 0.8), rgb(17 28 51 / 0.88));
+  --page-glass: light-dark(rgb(248 250 252 / 0.8), rgb(5 11 24 / 0.8));
+  --tint: light-dark(#edf3ff, #0f2744);
+  --warn: light-dark(#fff3d6, #3a2a08);
+  --warn-ink: light-dark(#6b4300, #ffd98a);
+  --bad: light-dark(#feeceb, #451b17);
+  --bad-ink: light-dark(#8f1d13, #ffc2ba);
+  --good: light-dark(#e4f6ea, #123522);
+  --good-ink: light-dark(#11552e, #a5ecc0);
 
   /* Only for what floats over the page. */
-  --float: 0 8px 30px rgb(11 19 36 / 0.12);
+  --float: 0 8px 30px light-dark(rgb(11 19 36 / 0.12), rgb(0 0 0 / 0.5));
 
   --small: 0.875rem;
   --body: 1rem;
@@ -76,49 +291,26 @@
   -webkit-font-smoothing: antialiased;
 }
 
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --dark: 1;
+  }
+}
+
+:root[data-theme="light"] {
+  --dark: 0;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --dark: 1;
+  color-scheme: dark;
+}
+
 /* A mouse is more exact than a finger. */
 @media (pointer: fine) {
   :root {
     --tap: 40px;
-  }
-}
-
-@media screen and (prefers-color-scheme: dark) {
-  :root {
-    --ink: #f8fafc;
-    --ink-soft: #94a3b8;
-    --page: #050b18;
-    --surface: #0b1324;
-    --hover: #16213a;
-    --edge: #1e293b;
-    --line: #64748b;
-    --bar: #3b4a61;
-    --action: #38bdf8;
-    --action-hover: #7dd3fc;
-    --on-action: #050b18;
-    --chart: #2563eb;
-    --danger: #ff9d92;
-    --glass: rgb(17 28 51 / 0.88);
-    --page-glass: rgb(5 11 24 / 0.8);
-    --logo-blue: #2563eb;
-    --logo-blue-shade: #0d2456;
-    --logo-cyan: #38bdf8;
-    --logo-cyan-shade: #0d2456;
-    --water: #17303d;
-    --park: #1a3024;
-    --building: #222d42;
-    --map-first: #38bdf8;
-    --map-second: #f0b072;
-    --map-block: #a9b6c8;
-    --map-release: #6fdc98;
-    --tint: #0f2744;
-    --warn: #3a2a08;
-    --warn-ink: #ffd98a;
-    --bad: #451b17;
-    --bad-ink: #ffc2ba;
-    --good: #123522;
-    --good-ink: #a5ecc0;
-    --float: 0 8px 30px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -4101,7 +4293,7 @@ weather-map .wind {
 }
 
 /* The buttons of the map come white. */
-@media screen and (prefers-color-scheme: dark) {
+@container style(--dark: 1) {
   body .maplibregl-ctrl-group,
   body .maplibregl-ctrl-attrib {
     background: var(--surface);
@@ -4133,7 +4325,7 @@ weather-map .maplibregl-ctrl-attrib {
   background: var(--glass);
 }
 
-@media screen and (prefers-color-scheme: dark) {
+@container style(--dark: 1) {
   weather-map {
     --surface: rgba(255, 255, 255, 0.3);
     --ink-soft: #ffffff;
@@ -4157,6 +4349,72 @@ weather-map .maplibregl-ctrl-attrib {
   background: var(--glass);
   box-shadow: 0 4px 16px rgb(11 21 36 / 0.18);
   backdrop-filter: blur(18px) saturate(1.6);
+}
+
+.modes {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--hover);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+}
+
+.modes button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background var(--quick),
+    color var(--quick);
+}
+
+.modes .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.modes button:hover {
+  color: var(--ink);
+}
+
+.modes button[aria-checked="true"] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(11 21 36 / 0.16);
+}
+
+.account-menu .looks {
+  display: grid;
+  gap: 12px;
+  padding: 12px 12px 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--edge);
+}
+
+.account-menu .looks select {
+  width: 100%;
+}
+
+/* Inside the menu they are choices, not rows of the menu. */
+.account-menu .modes button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 999px;
 }
 
 .segments {
@@ -5065,8 +5323,10 @@ details.more > summary {
 
 @media print {
   :root {
+    --dark: 0;
+
     font-size: 12.5px;
-    color-scheme: light;
+    color-scheme: light !important;
     scrollbar-gutter: auto;
     background: #ffffff;
     print-color-adjust: exact;

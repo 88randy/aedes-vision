@@ -3,7 +3,8 @@
 use leptos::prelude::*;
 
 use super::shared;
-use crate::words::t;
+use crate::look::ChooseTheme;
+use crate::words::{ChooseLanguage, t};
 
 fn parts() -> [(&'static str, Vec<&'static str>); 6] {
     [
@@ -70,6 +71,11 @@ pub fn Help() -> impl IntoView {
         <main class="phone">
             <h1>{t!("Ayuda")}</h1>
             <section class="help">{parts}</section>
+            <section class="looks stack">
+                <h2>{t!("Cómo se ve")}</h2>
+                <ChooseTheme />
+                <ChooseLanguage />
+            </section>
             <footer>
                 <button class="secondary" on:click=move |_| shared().back()>{t!("Volver")}</button>
             </footer>

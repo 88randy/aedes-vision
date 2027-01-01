@@ -91,7 +91,12 @@ async fn someone_signs_loads_fuel_and_returns_it(pool: PgPool) {
     let seen = page(&mut boss, id).await;
     assert_eq!((seen.motorcycle.odometer, seen.motorcycle.rate, seen.motorcycle.holder), (1220, Some(40.0), None));
     assert_eq!(seen.fuel.iter().map(|f| f.trip).collect::<Vec<_>>(), [Some((200, 5000)), None]);
-    let today: time::Date = sqlx::query_scalar("select current_date").fetch_one(&pool).await.unwrap();
+    // The day of the organization, which is not always the day in UTC.
+    let today: time::Date =
+        sqlx::query_scalar("select (now() at time zone (select time_zone from organization limit 1))::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     let month: FuelMonth = boss.get(&format!("/api/fuel?center_id={center}&on={today}")).await.read();
     assert_eq!((month.trend.len(), month.trend.iter().map(|t| t.1).sum::<i64>()), (12, 10_000));
 

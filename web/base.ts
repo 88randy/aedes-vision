@@ -94,6 +94,39 @@ export async function open(
   };
   window.addEventListener("streets", again);
   map.on("remove", () => window.removeEventListener("streets", again));
+  // The page changed to light or to dark: the same layers, with the colours of now.
+  const repaint = () => {
+    if (!host.isConnected) return;
+    host.dataset.painted = color("--dark") === "1" ? "dark" : "light";
+    if (map.getLayer("page")) {
+      map.setPaintProperty("page", "background-color", color("--hover"));
+    }
+    const again = [...(map.getSource("streets") ? below() : []), ...own(color)];
+    for (const layer of again) {
+      if (!map.getLayer(layer.id)) continue;
+      const paint = (("paint" in layer && layer.paint) || {}) as Record<
+        string,
+        unknown
+      >;
+      for (const [name, value] of Object.entries(paint)) {
+        map.setPaintProperty(layer.id, name as never, value as never);
+      }
+    }
+  };
+  map.on("load", repaint);
+  repaint();
+  // Either the person chose a theme, or the computer changed on its own.
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const watch = new MutationObserver(repaint);
+  watch.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  system.addEventListener("change", repaint);
+  map.on("remove", () => {
+    watch.disconnect();
+    system.removeEventListener("change", repaint);
+  });
   map.addControl(
     new library.NavigationControl({ showCompass: false }),
     "top-right",

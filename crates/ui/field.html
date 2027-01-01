@@ -8,6 +8,11 @@
     />
     <meta name="color-scheme" content="light dark" />
     <title>Aedes Vision</title>
+    <script>
+      // Before the first paint, so nobody sees the other theme.
+      const theme = localStorage.getItem("theme");
+      if (theme) document.documentElement.dataset.theme = theme;
+    </script>
     <script type="module" src="/assets/phone/phone.js"></script>
     <link data-trunk rel="rust" data-bin="field" data-wasm-opt="z" />
     <link data-trunk rel="css" href="style.css" />

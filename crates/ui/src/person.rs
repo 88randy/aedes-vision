@@ -10,7 +10,7 @@ use leptos_router::hooks::use_params_map;
 
 use crate::parts::Nothing;
 use crate::trail::name_page;
-use crate::words::{ChooseLanguage, language, t};
+use crate::words::{language, t};
 use crate::{
     State, api, dates,
     feedback::tell,
@@ -260,13 +260,6 @@ pub fn AccountPage() -> impl IntoView {
                                     <span class="soft">{t!("Además de tu contraseña, pide un código de una app en tu teléfono")}</span>
                                 </span>
                                 {second}
-                            </li>
-                            <li class="row">
-                                <span class="two">
-                                    <span>{t!("Idioma")}</span>
-                                    <span class="soft">{t!("Solo cambia en este navegador")}</span>
-                                </span>
-                                <div class="language"><ChooseLanguage nothing=t!("El de la organización") /></div>
                             </li>
                             <li class="row">
                                 <span class="two">
