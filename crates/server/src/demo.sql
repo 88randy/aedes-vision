@@ -113,6 +113,8 @@ begin
                least(now(), day - interval '4 days') from demo_visit;
     -- Today half of the work is still to be done.
     delete from demo_visit where day > today or (day = today and i >= 3);
+    -- And two ovitraps that nobody has come back to for weeks, as happens in the field.
+    delete from demo_visit where w < 5 and q = 2 and i in (0, 1);
     update demo_visit set at = case when day < today then (day + time '08:20' + turn * interval '14 minutes') at time zone zone
         else greatest(now() - (7 - (q > 0)::integer * 3 - i) * interval '9 minutes', today::timestamp at time zone zone
              + turn * interval '10 seconds') end;
