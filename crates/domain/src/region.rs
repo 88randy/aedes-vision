@@ -74,6 +74,40 @@ impl Units {
     }
 }
 
+/// How a surface is written in reports. A block is about a hectare and a quadrant about a square
+/// kilometre, so programmes that work block by block read hectares and larger ones read square
+/// kilometres. In imperial units they become acres and square miles.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AreaUnit {
+    Hectare,
+    #[default]
+    SquareKilometer,
+}
+
+impl AreaUnit {
+    pub const ALL: [Self; 2] = [Self::Hectare, Self::SquareKilometer];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hectare => "hectare",
+            Self::SquareKilometer => "square_kilometer",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|unit| unit.as_str() == value)
+    }
+
+    /// Square metres in one of these.
+    pub fn square_meters(self) -> f64 {
+        match self {
+            Self::Hectare => 10_000.0,
+            Self::SquareKilometer => 1_000_000.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Region {
     /// Two letters, ISO 3166.
@@ -82,6 +116,9 @@ pub struct Region {
     pub time_zone: String,
     pub language: Language,
     pub units: Units,
+    /// Older phones and saved copies do not carry it.
+    #[serde(default)]
+    pub area_unit: AreaUnit,
     /// Three letters, ISO 4217.
     pub currency: String,
     pub week_start: WeekStart,
@@ -126,6 +163,7 @@ impl Default for Region {
             time_zone: "America/Mexico_City".to_owned(),
             language: Language::Es,
             units: Units::Metric,
+            area_unit: AreaUnit::SquareKilometer,
             currency: "MXN".to_owned(),
             week_start: WeekStart::Sunday,
         }
@@ -303,6 +341,9 @@ pub const KM_PER_MILE: f64 = 1.609_344;
 pub const ML_PER_GALLON: f64 = 3_785.411_784;
 pub const METERS_PER_FOOT: f64 = 0.3048;
 pub const M2_PER_ACRE: f64 = 4_046.856_422_4;
+
+/// Square metres in a square mile.
+pub const M2_PER_MILE2: f64 = 2_589_988.110_336;
 pub const MM_PER_INCH: f64 = 25.4;
 
 #[cfg(test)]

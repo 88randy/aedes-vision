@@ -41,7 +41,7 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
         ],
         "/cobertura" => vec![
             t!("Dice cuánto terreno tiene el centro, cuánto alcanzan las liberaciones y qué tanto se cumplió el plan."),
-            t!("Los km² salen de la forma con la que se dibujó cada cuadrante; no se capturan a mano."),
+            t!("La superficie sale de la forma con la que se dibujó cada cuadrante; no se captura a mano."),
             t!("Los habitantes y las viviendas son opcionales y siempre llevan la fuente y el año de donde salieron."),
             t!("El mapa pinta cada cuadrante por manzanas con punto o por semanas desde la última liberación."),
             t!("Lo omitido se desglosa por motivo. El ritmo de las rondas se cambia en Organización, Ajustes."),
@@ -54,7 +54,7 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El botón de imprimir deja la hoja lista para entregar o guardar en PDF."),
         ],
         "/monitoreo" => vec![
-            t!("Dice cuántas trampas hay por km², qué tanto se leen y qué tan seguido."),
+            t!("Dice cuántas trampas hay por hectárea o kilómetro cuadrado, qué tanto se leen y qué tan seguido."),
             t!("Cada cuadrante tiene una fase: antes de liberar, liberando, después de liberar o establecido."),
             t!("La fase dice cada cuántos días se busca leer sus trampas; los días se cambian en Organización, Ajustes."),
             t!("Una trampa sin leer por más tiempo del que pide su fase aparece en la lista de rezagadas."),

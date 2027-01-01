@@ -1,8 +1,10 @@
 //! Quantities in the units of the organization. They are stored in metric units and hundredths of the currency.
 
-use aedes_domain::region::{KM_PER_MILE, M2_PER_ACRE, METERS_PER_FOOT, ML_PER_GALLON, MM_PER_INCH};
+use aedes_domain::region::{
+    AreaUnit, KM_PER_MILE, M2_PER_ACRE, M2_PER_MILE2, METERS_PER_FOOT, ML_PER_GALLON, MM_PER_INCH,
+};
 
-use crate::region::{is_imperial, written};
+use crate::region::{self, is_imperial, written};
 use crate::words::t;
 
 /// With separators: `1,250`, `−3`.
@@ -81,6 +83,38 @@ pub fn surface(m2: f64) -> String {
     } else {
         format!("{} {large_unit}", decimals(m2 / large, 2))
     }
+}
+
+/// `ha`, `km²`, `ac`, `mi²`: how surfaces are written in this organization's reports.
+pub fn area_unit() -> &'static str {
+    match (region::area_unit(), is_imperial()) {
+        (AreaUnit::Hectare, false) => "ha",
+        (AreaUnit::Hectare, true) => "ac",
+        (AreaUnit::SquareKilometer, false) => "km²",
+        (AreaUnit::SquareKilometer, true) => "mi²",
+    }
+}
+
+/// Square metres in the unit reports are written in.
+fn area_size() -> f64 {
+    match (region::area_unit(), is_imperial()) {
+        (AreaUnit::Hectare, false) => 10_000.0,
+        (AreaUnit::Hectare, true) => M2_PER_ACRE,
+        (AreaUnit::SquareKilometer, false) => 1_000_000.0,
+        (AreaUnit::SquareKilometer, true) => M2_PER_MILE2,
+    }
+}
+
+/// Something counted over a square kilometre, written in the unit of the reports. Small numbers keep
+/// the decimals they need: 2 traps per km² are 0.02 per hectare.
+pub fn per_surface(per_km2: f64) -> String {
+    let value = per_area(per_km2);
+    if value != 0.0 && value.abs() < 1.0 { decimals(value, 3) } else { short(value) }
+}
+
+/// Something counted over a square kilometre, in the unit of the reports.
+pub fn per_area(per_km2: f64) -> f64 {
+    per_km2 * area_size() / 1_000_000.0
 }
 
 /// Without a precision that a moving person does not have.

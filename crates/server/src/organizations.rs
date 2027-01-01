@@ -3,7 +3,7 @@
 use aedes_domain::{
     access::Role,
     deeds::Deed,
-    region::{self, Language, MAX_LOGO_BYTES, Organization, OrganizationChange, Progress, Region, Units},
+    region::{self, AreaUnit, Language, MAX_LOGO_BYTES, Organization, OrganizationChange, Progress, Region, Units},
     text,
     week::WeekStart,
 };
@@ -39,6 +39,7 @@ pub(crate) struct RegionRow {
     time_zone: String,
     language: String,
     units: String,
+    area_unit: String,
     currency: String,
     week_start: i16,
 }
@@ -50,6 +51,7 @@ impl RegionRow {
             time_zone: self.time_zone,
             language: Language::parse(&self.language).ok_or(ApiError::Internal("unknown language"))?,
             units: Units::parse(&self.units).ok_or(ApiError::Internal("unknown units"))?,
+            area_unit: AreaUnit::parse(&self.area_unit).ok_or(ApiError::Internal("unknown area unit"))?,
             currency: self.currency,
             week_start: WeekStart::from_number(self.week_start),
         })
@@ -57,7 +59,7 @@ impl RegionRow {
 
     pub(crate) async fn of_organization(conn: &mut PgConnection) -> Result<Region> {
         let row: Self = sqlx::query_as(
-            "select country, time_zone, language, units, currency, week_start
+            "select country, time_zone, language, units, area_unit, currency, week_start
              from organization where organization_id = app_organization_id()",
         )
         .fetch_one(conn)
@@ -85,7 +87,8 @@ pub(crate) async fn save(conn: &mut PgConnection, change: &OrganizationChange) -
     let zone = known_zone(&mut *conn, &region.time_zone).await?;
     sqlx::query(
         "update organization set name = $1, country = $2, time_zone = $3, language = $4, units = $5, currency = $6,
-                week_start = $7, loan_terms = case when loan_terms = any($8) then $9 else loan_terms end
+                week_start = $7, area_unit = $10,
+                loan_terms = case when loan_terms = any($8) then $9 else loan_terms end
          where organization_id = app_organization_id()",
     )
     .bind(name)
@@ -97,6 +100,7 @@ pub(crate) async fn save(conn: &mut PgConnection, change: &OrganizationChange) -
     .bind(region.week_start.number())
     .bind(Language::ALL.map(Language::loan_terms).to_vec())
     .bind(region.language.loan_terms())
+    .bind(region.area_unit.as_str())
     .execute(conn)
     .await?;
     Ok(())

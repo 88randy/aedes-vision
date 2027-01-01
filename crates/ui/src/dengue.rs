@@ -13,7 +13,7 @@ use crate::words::t;
 use crate::{
     api, dates,
     feedback::tell,
-    measures::{number, short},
+    measures::{area_unit, number, per_surface, short},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, TextField, remote, work},
     results::Bars,
 };
@@ -179,14 +179,15 @@ fn Found(
             .unfair_gap()
             .map(|gap| {
                 let (one, other) = (
-                    effort.zone_per_km2.map(short).unwrap_or_default(),
-                    effort.control_per_km2.map(short).unwrap_or_default(),
+                    effort.zone_per_km2.map(per_surface).unwrap_or_default(),
+                    effort.control_per_km2.map(per_surface).unwrap_or_default(),
                 );
                 view! {
                     <p class="notice">
                         {t!(
-                            "Las dos zonas no se vigilan igual: {} trampas por km² contra {}, una diferencia de {} %. Compara las curvas con cuidado; la diferencia de casos puede venir del esfuerzo de monitoreo.",
+                            "Las dos zonas no se vigilan igual: {} trampas por {} contra {}, una diferencia de {} %. Compara las curvas con cuidado; la diferencia de casos puede venir del esfuerzo de monitoreo.",
                             one,
+                            area_unit(),
                             other,
                             short(gap * 100.0),
                         )}

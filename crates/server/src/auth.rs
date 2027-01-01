@@ -214,8 +214,8 @@ struct Access {
 
 async fn organizations(conn: &mut PgConnection, user: Uuid) -> Result<Vec<OrganizationAccess>> {
     let rows: Vec<Access> = sqlx::query_as(
-        "select o.organization_id as id, o.name, m.role::text, o.country, o.time_zone, o.language, o.units, o.currency,
-                o.week_start
+        "select o.organization_id as id, o.name, m.role::text, o.country, o.time_zone, o.language, o.units, o.area_unit,
+                o.currency, o.week_start
          from membership m join organization o using (organization_id)
          where m.user_id = $1 and m.is_active and o.suspended_at is null order by o.name",
     )

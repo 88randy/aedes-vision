@@ -96,6 +96,14 @@ test("a center shows its trap density, its reading and the phase of each quadran
   await area.getByRole("cell", { name: "Establecido" }).waitFor();
   await area.getByRole("cell", { name: "28 días" }).waitFor();
 
+  // An organization that works block by block reads its surfaces in hectares instead.
+  await server.db`update organization set area_unit = 'hectare'`;
+  await page.reload();
+  await page.getByText("0.017 por ha").waitFor();
+  await page.getByRole("columnheader", { name: "ha", exact: true }).waitFor();
+  await page.getByRole("columnheader", { name: "Trampas por ha" }).waitFor();
+  await server.db`update organization set area_unit = 'square_kilometer'`;
+
   // It reads the same on a phone, with nothing spilling over the side.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
