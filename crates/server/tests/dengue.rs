@@ -71,9 +71,9 @@ impl Setup {
 async fn a_zone_and_its_control_are_compared_around_the_first_release(pool: PgPool) {
     let mut one = setup(&pool, "uno").await;
     let started = one.today - Duration::weeks(2);
-    let study = json!({ "is_control": false, "releases_start_on": started, "residents": 10_000 });
+    let study = json!({ "is_control": false, "releases_start_on": started });
     assert_eq!(one.boss.put(&format!("/api/dengue/areas/{}", one.zone), study).await.status, StatusCode::OK);
-    let control = json!({ "is_control": true, "releases_start_on": null, "residents": 10_000 });
+    let control = json!({ "is_control": true, "releases_start_on": null });
     assert_eq!(one.boss.put(&format!("/api/dengue/areas/{}", one.control), control).await.status, StatusCode::OK);
     // Four weeks in each zone: two before the releases and two after.
     for (weeks_ago, zone_cases, control_cases) in [(4, 10, 10), (3, 10, 10), (1, 2, 9), (0, 2, 11)] {
@@ -181,7 +181,7 @@ async fn one_organization_never_sees_the_cases_of_another(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn only_an_admin_writes_cases(pool: PgPool) {
     let mut one = setup(&pool, "uno").await;
-    let study = json!({ "is_control": true, "releases_start_on": null, "residents": 100 });
+    let study = json!({ "is_control": true, "releases_start_on": null });
     assert_eq!(one.boss.put(&format!("/api/dengue/areas/{}", one.zone), study).await.status, StatusCode::OK);
     join(&pool, one.organization, "repartidor@uno.test", "field").await;
     let mut other = Client::new(&pool).await;

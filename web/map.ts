@@ -27,6 +27,7 @@ type Area = {
 
 class PointMap extends HTMLElement {
   #map?: MapLibre;
+  #watcher?: ResizeObserver;
   #ready = false;
   #points: Point[] = [];
   #areas: Area[] = [];
@@ -252,6 +253,10 @@ class PointMap extends HTMLElement {
       const id = near[0]?.properties.id;
       if (id) this.#say(id);
     });
+    // A phone that turns, or a window that narrows, leaves the canvas at its old width and pushes the page
+    // sideways until the map is told to measure itself again.
+    this.#watcher = new ResizeObserver(() => map.resize());
+    this.#watcher.observe(this);
     const touched = this.hasAttribute("areas") ? "areas" : "points";
     map.on("mouseenter", touched, () => {
       map.getCanvas().style.cursor = "pointer";
@@ -262,6 +267,8 @@ class PointMap extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#watcher?.disconnect();
+    this.#watcher = undefined;
     this.#map?.remove();
     this.#map = undefined;
     this.#ready = false;

@@ -4,6 +4,7 @@ mod api;
 mod board;
 mod brand;
 mod centers;
+mod coverage;
 mod dates;
 mod deeds;
 mod dengue;

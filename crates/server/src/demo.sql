@@ -352,10 +352,12 @@ begin
 
     -- Dengue in people: a zone that receives releases, a zone that does not, and the municipality around them.
     update center set municipality = '09015' where organization_id = org;
-    update area a set releases_start_on = base - 70, residents = 9800
+    update area a set releases_start_on = base - 70, residents = 9800, households = 2900,
+        people_source = 'Censo de ejemplo', people_year = 2020
         where a.organization_id = org and a.kind = 'quadrant'
           and a.id in (select id from demo_area where b = 0 and q % 3 = 0);
-    update area a set is_control = true, residents = 11200
+    update area a set is_control = true, residents = 11200, households = 3400,
+        people_source = 'Censo de ejemplo', people_year = 2020
         where a.organization_id = org and a.kind = 'quadrant'
           and a.id in (select id from demo_area where b = 0 and q % 3 = 2);
     -- Thirty weeks: alike before the releases, and fewer in the treated zone afterwards.

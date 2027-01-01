@@ -1,6 +1,7 @@
 pub mod access;
 pub mod app;
 pub mod board;
+pub mod coverage;
 pub mod deeds;
 pub mod dengue;
 pub mod developer;

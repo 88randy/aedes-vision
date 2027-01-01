@@ -314,6 +314,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let clock = RwSignal::new(settings.max_clock_min.to_string());
     let bag = RwSignal::new(settings.max_bag_hours.to_string());
     let routes = RwSignal::new(settings.route_days.to_string());
+    let rounds = RwSignal::new(settings.release_every_days.to_string());
     let work_days = RwSignal::new(settings.work_days);
     let terms = RwSignal::new(settings.loan_terms);
     let threshold = RwSignal::new(settings.wolbachia.threshold.to_string());
@@ -327,6 +328,7 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             max_clock_min: read(clock),
             max_bag_hours: read(bag),
             route_days: read(routes),
+            release_every_days: read(rounds),
             work_days: work_days.get_untracked(),
             loan_terms: terms.get_untracked(),
             wolbachia: Rule {
@@ -370,6 +372,8 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("periods", t!("Mediciones seguidas para decir que ya se estableció"), t!("mediciones"), periods, ("1", "12"))}
                 {row("sample-size", t!("Mosquitos mínimos por semana para que el porcentaje cuente"), t!("mosquitos"), sample_size, ("1", "1000"))}
                 {row("stale-weeks", t!("La medición es vieja después de"), t!("semanas"), stale_weeks, ("1", "52"))}
+            <h2>{t!("Liberaciones")}</h2>
+                {row("rounds", t!("Se vuelve a cada punto de liberación cada"), t!("días"), rounds, ("1", "365"))}
             <h2>{t!("Recorridos")}</h2>
                 {row("routes", t!("Borrar la ruta de cada jornada después de"), t!("días"), routes, ("1", "3650"))}
             <h2>{t!("Motos")}</h2>

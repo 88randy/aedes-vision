@@ -40,6 +40,16 @@ async fn the_example_fills_one_organization_once(pool: PgPool) {
         count("select count(*) from center").await,
         "every center has a control zone"
     );
+    // Coverage: ground drawn, plans that were kept and missed, and people with the source they came from.
+    assert_eq!(
+        count("select count(*) from area where residents is not null and people_source is null").await,
+        0,
+        "a figure of people always says where it comes from"
+    );
+    assert!(count("select count(*) from area where households is not null").await > 0);
+    assert!(count("select count(*) from release_plan where cancelled_at is null").await > 0);
+    assert!(count("select count(*) from release where skipped is not null").await > 0, "some rounds were skipped");
+    assert_eq!(count("select count(*) from area_version where area_m2 <= 0").await, 0);
     let empty = "select count(*) from capsule_lot l
                  where l.quantity < (select coalesce(sum(r.quantity), 0) from release r where r.lot_id = l.id)";
     assert_eq!(count(empty).await, 0, "no lot released more capsules than it had");

@@ -172,6 +172,8 @@ pub struct Settings {
     pub max_clock_min: i32,
     pub max_bag_hours: i32,
     pub route_days: i32,
+    /// How often the organization means to come back to a release point.
+    pub release_every_days: i32,
     /// From Sunday, which is 0.
     pub work_days: Vec<i16>,
     pub loan_terms: String,
@@ -185,6 +187,7 @@ impl Settings {
             && (1..=1440).contains(&self.max_clock_min)
             && (1..=720).contains(&self.max_bag_hours)
             && (1..=3650).contains(&self.route_days)
+            && (1..=365).contains(&self.release_every_days)
             && access::are_work_days(&self.work_days)
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')

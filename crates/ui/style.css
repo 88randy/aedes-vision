@@ -380,6 +380,8 @@ h2 {
 .stack {
   display: grid;
   gap: 20px;
+  /* A grid item keeps the width of its widest child unless it is told it may shrink. */
+  min-width: 0;
 }
 
 .field {
@@ -1310,6 +1312,8 @@ select {
 point-map {
   isolation: isolate;
   display: block;
+  /* The canvas keeps the width it was drawn at: without this it pushes a narrow page sideways. */
+  min-width: 0;
   height: 360px;
   overflow: hidden;
   background: var(--hover);

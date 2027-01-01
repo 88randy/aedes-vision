@@ -67,13 +67,11 @@ test("a treated zone is compared with its control, week by week", async () => {
   const rows = page.getByRole("row");
   await rows.filter({ hasText: "C-1" }).getByRole("button").click();
   await panel.getByLabel("Primera liberación").fill(weeksAgo(2));
-  await panel.getByLabel("Habitantes").fill("10000");
   await shot(page, "w72-study");
   await panel.getByRole("button", { name: "Guardar" }).click();
   await panel.waitFor({ state: "detached" });
   await rows.filter({ hasText: "C-2" }).getByRole("button").click();
   await panel.getByLabel("Es la zona de comparación, sin liberaciones").check();
-  await panel.getByLabel("Habitantes").fill("10000");
   await panel.getByRole("button", { name: "Guardar" }).click();
   await panel.waitFor({ state: "detached" });
   await page.getByRole("cell", { name: "Comparación" }).waitFor();

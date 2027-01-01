@@ -211,16 +211,13 @@ async fn set_study(
     }
     let mut tx = member.begin(&app).await?;
     db::lock_territory(&mut tx, member.organization).await?;
-    let done = sqlx::query(
-        "update area set is_control = $2, releases_start_on = $3, residents = $4
-         where id = $1 and kind = 'quadrant'",
-    )
-    .bind(id)
-    .bind(study.is_control)
-    .bind(study.releases_start_on)
-    .bind(study.residents)
-    .execute(&mut *tx)
-    .await?;
+    let done =
+        sqlx::query("update area set is_control = $2, releases_start_on = $3 where id = $1 and kind = 'quadrant'")
+            .bind(id)
+            .bind(study.is_control)
+            .bind(study.releases_start_on)
+            .execute(&mut *tx)
+            .await?;
     if done.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
