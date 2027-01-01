@@ -12,6 +12,7 @@ use crate::picker::Picker;
 use crate::words::t;
 use crate::{
     api,
+    dengue::MunicipalityField,
     feedback::tell,
     map::HomeMap,
     organization::{zone_choices, zones_of},
@@ -87,6 +88,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
     let has_own_days = RwSignal::new(place.work_days.is_some());
     let days = RwSignal::new(place.work_days.unwrap_or_else(|| vec![1, 2, 3, 4, 5]));
     let home = RwSignal::new(place.home);
+    let municipality = RwSignal::new(place.municipality.unwrap_or_default());
     let has_more = RwSignal::new(has_own_days.get_untracked() || zone.with_untracked(|zone| !zone.is_empty()));
     let region = Signal::derive(move || work.organization.value().map(|o| o.region));
     // In a country with a single hour there is nothing else to ask.
@@ -108,6 +110,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
             time_zone: (!zone.is_empty()).then_some(zone),
             work_days: has_own_days.get_untracked().then(|| days.get_untracked()),
             home: home.get_untracked(),
+            municipality: municipality.with_untracked(|key: &String| (!key.is_empty()).then(|| key.clone())),
         };
         let request = async move {
             match id {
@@ -150,6 +153,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                             change=Callback::new(move |v| has_own_days.set(v))
                         />
                         <Show when=move || has_own_days.get()><DaysChoice days /></Show>
+                        <MunicipalityField value=municipality />
                     </div>
                 </details>
                 {(!is_new)

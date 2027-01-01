@@ -35,6 +35,7 @@ struct Row {
     home_latitude: Option<f64>,
     home_longitude: Option<f64>,
     home_zoom: Option<f64>,
+    municipality: Option<String>,
 }
 
 impl From<Row> for Center {
@@ -49,6 +50,7 @@ impl From<Row> for Center {
                 time_zone: row.time_zone,
                 work_days: row.work_days,
                 home: home.map(|((latitude, longitude), zoom)| Home { latitude, longitude, zoom }),
+                municipality: row.municipality,
             },
         }
     }
@@ -58,7 +60,8 @@ async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Center>
     let mut tx = member.begin(&app).await?;
     // Admins also see inactive centers, to activate them again.
     let rows: Vec<Row> = sqlx::query_as(
-        "select id, code, name, is_active, time_zone, work_days, home_latitude, home_longitude, home_zoom
+        "select id, code, name, is_active, time_zone, work_days, home_latitude, home_longitude, home_zoom,
+                municipality
          from center c
          where $1 or (is_active and exists (select 1 from membership_center mc
                                             where mc.center_id = c.id and mc.membership_id = $2))
@@ -79,7 +82,8 @@ async fn save_place(conn: &mut PgConnection, center: Uuid, mut place: CenterPlac
         place.time_zone = Some(known_zone(&mut *conn, &zone).await?);
     }
     sqlx::query(
-        "update center set time_zone = $2, work_days = $3, home_latitude = $4, home_longitude = $5, home_zoom = $6
+        "update center set time_zone = $2, work_days = $3, home_latitude = $4, home_longitude = $5, home_zoom = $6,
+                municipality = $7
          where id = $1",
     )
     .bind(center)
@@ -88,6 +92,7 @@ async fn save_place(conn: &mut PgConnection, center: Uuid, mut place: CenterPlac
     .bind(place.home.map(|home| home.latitude))
     .bind(place.home.map(|home| home.longitude))
     .bind(place.home.map(|home| home.zoom))
+    .bind(&place.municipality)
     .execute(conn)
     .await?;
     Ok(place)

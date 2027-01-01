@@ -1932,6 +1932,12 @@ figure {
   background: var(--action);
 }
 
+/* Weeks after something began, such as the first release: a paler fill with a solid foot. */
+.bar-slot.after .bar-fill {
+  background: color-mix(in oklab, var(--chart) 45%, var(--surface));
+  border-bottom: 3px solid var(--chart);
+}
+
 .bar-slot[aria-current] .soft {
   font-weight: 600;
   color: var(--ink);

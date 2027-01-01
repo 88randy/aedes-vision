@@ -2,6 +2,7 @@ pub mod access;
 pub mod app;
 pub mod board;
 pub mod deeds;
+pub mod dengue;
 pub mod developer;
 pub mod field;
 pub mod filters;

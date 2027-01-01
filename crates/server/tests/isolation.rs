@@ -144,6 +144,9 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
          values ($1, 1, $1, 9, 0, 0, now(), $2) returning $3",
         "insert into pcr_file (id, organization_id, shipment_id, name, is_pdf, created_by)
          values ($1, $1, $1, 'Informe', true, $2) returning $3",
+        "insert into dengue_week (id, organization_id, municipality, week_start, epi_year, epi_week, cases,
+                                  source, case_kind, as_of, created_by)
+         values ($1, $1, '09015', now(), 2026, 1, 1, 'health_authority', 'confirmed', now(), $2) returning $3",
         "insert into incident (id, organization_id, center_id, code, kind, description, happened_at, reported_by, is_urgent)
          select $1, $1, id, 'I-000001', 'other', 'Algo', now(), $2, false from center where organization_id = $1 returning $3",
         "insert into incident_event (id, organization_id, incident_id, step, created_by)

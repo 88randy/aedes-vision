@@ -32,6 +32,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("La situación de cada cuadrante dice si está arriba del objetivo y cuántas mediciones seguidas lleva. El mapa usa los mismos colores."),
             t!("El objetivo, las mediciones seguidas y los mosquitos mínimos por semana se cambian en Organización, Ajustes."),
         ],
+        "/dengue" => vec![
+            t!("Compara los casos de dengue de la zona con liberaciones contra los de una zona parecida que no las recibe."),
+            t!("Primero marca cuál cuadrante es la zona de comparación, cuándo fue la primera liberación y cuántos habitantes tiene cada uno."),
+            t!("Los casos se capturan por semana, como los comparte la autoridad de salud, o se importan del archivo nacional."),
+            t!("El archivo nacional llega por municipio, no por cuadrante: sirve de contexto y de línea base."),
+            t!("La app pone las dos series lado a lado; no dice cuánto del cambio se debe a Wolbachia."),
+        ],
         "/clima" => vec![
             t!("El clima llega solo. Elige qué ver en el mapa: temperatura, lluvia o viento."),
             t!("Elige un día o presiona el botón de reproducir para ver toda la semana."),

@@ -20,6 +20,7 @@ use crate::{
     brand::Brand,
     centers::Centers,
     deeds::Deeds,
+    dengue::Dengue,
     developer,
     help::{self, Help, HowTo},
     history::History,
@@ -165,6 +166,7 @@ fn Screens() -> impl IntoView {
                     <Route path=path!("/") view=Start />
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
+                    <Route path=path!("/dengue") view=|| view! { <Only roles=PLANNERS><Dengue /></Only> } />
                     <Route path=path!("/clima") view=|| view! { <Only roles=PLANNERS><Weather /></Only> } />
                     <Route path=path!("/reporte") view=|| view! { <Only roles=PLANNERS><ReportPage /></Only> } />
                     <Route path=path!("/revisar") view=|| view! { <Only roles=PLANNERS><Reviews /></Only> } />
@@ -252,6 +254,7 @@ fn sections() -> Vec<Section> {
             vec![
                 ("/resultados", t!("Huevos")),
                 ("/wolbachia", "Wolbachia"),
+                ("/dengue", t!("Dengue")),
                 ("/clima", t!("Clima")),
                 ("/reporte", t!("Reporte")),
             ],

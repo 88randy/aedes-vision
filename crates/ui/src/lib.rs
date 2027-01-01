@@ -6,6 +6,7 @@ mod brand;
 mod centers;
 mod dates;
 mod deeds;
+mod dengue;
 mod developer;
 mod document;
 mod entry;
