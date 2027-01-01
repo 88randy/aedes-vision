@@ -9,7 +9,7 @@ mod shipments;
 
 use aedes_domain::{
     access::Role,
-    wolbachia::{Dengue, Found, Sample, SampleState, Stage, Tested},
+    wolbachia::{Dengue, Found, Method, Sample, SampleState, Stage, Tested},
 };
 
 pub use prevalence::Wolbachia;
@@ -33,6 +33,14 @@ fn stage_name(stage: Stage) -> &'static str {
     match stage {
         Stage::Adult => t!("Adultos"),
         Stage::Larva => t!("Larvas"),
+    }
+}
+
+fn method_name(method: Method) -> &'static str {
+    match method {
+        Method::RearedEggs => t!("Criados de huevos de ovitrampa"),
+        Method::TrappedAdults => t!("Adultos de trampa"),
+        Method::HabitatLarvae => t!("Larvas de criadero"),
     }
 }
 

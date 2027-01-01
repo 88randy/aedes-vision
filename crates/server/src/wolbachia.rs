@@ -12,9 +12,9 @@ use aedes_domain::{
     results::Reason,
     text,
     wolbachia::{
-        Answer, Dengue, DengueSamples, Found, MAX_IN_SAMPLE, MAX_SAMPLES, NewSample, NewShipment, NewTests, PERIODS,
-        Prevalence, QuadrantPrevalence, Sample, SampleChoices, SampleDetail, SampleMoment, SampleState, SampleStep,
-        Source, Stage, Tested,
+        Answer, Dengue, DengueSamples, Establishment, Found, MAX_IN_SAMPLE, MAX_SAMPLES, Method, NewSample,
+        NewShipment, NewTests, PERIODS, Prevalence, QuadrantPrevalence, Rule, Sample, SampleChoices, SampleDetail,
+        SampleMoment, SampleState, SampleStep, Source, Stage, Tested,
     },
 };
 use axum::{
@@ -94,6 +94,7 @@ struct SampleRow {
     quadrant_code: String,
     bag_code: Option<String>,
     is_adult: bool,
+    method: String,
     collected_on: Date,
     quantity: i32,
     positive: i32,
@@ -112,6 +113,7 @@ impl From<SampleRow> for Sample {
             quadrant_code: row.quadrant_code,
             bag_code: row.bag_code,
             stage: if row.is_adult { Stage::Adult } else { Stage::Larva },
+            method: Method::parse(&row.method).unwrap_or(Method::RearedEggs),
             collected_on: row.collected_on,
             quantity: row.quantity,
             tested: Tested { positive: row.positive.into(), negative: row.negative.into() },
@@ -162,8 +164,8 @@ async fn samples(State(app): State<App>, member: Member, Query(search): Query<Se
         DengueIs::Unknown => "unknown",
     });
     let rows: Vec<SampleRow> = sqlx::query_as(
-        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
+        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.method::text,
+                s.collected_on, s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
          from pcr_sample s
          join pcr_result r on r.sample_id = s.id
          join area a on a.id = s.quadrant_id
@@ -259,8 +261,8 @@ async fn sample(State(app): State<App>, member: Member, Path(id): Path<Uuid>) ->
     let mut tx = member.begin(&app).await?;
     // The view of results leaves out the voided ones, which are read here too.
     let found: Option<OriginRow> = sqlx::query_as(
-        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, coalesce(r.positive, 0) as positive, coalesce(r.negative, 0) as negative,
+        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.method::text,
+                s.collected_on, s.quantity, coalesce(r.positive, 0) as positive, coalesce(r.negative, 0) as negative,
                 coalesce(r.attempts, 0) as attempts, r.dengue::text, w.shipment_id, w.code as shipment, s.center_id, s.created_at,
                 who.name as created_by, s.voided_at, undo.name as voided_by, s.void_reason
          from pcr_sample s
@@ -372,6 +374,15 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
             (None, id)
         }
     };
+    // Eggs that were raised come in a bag; without one, a grown mosquito came from a trap and a larva from water.
+    let method = match (visit, new.method) {
+        (Some(_), Some(Method::RearedEggs) | None) => Method::RearedEggs,
+        (Some(_), Some(_)) => return Err(ApiError::Invalid("bag_is_reared_eggs")),
+        (None, Some(Method::RearedEggs)) => return Err(ApiError::Invalid("reared_eggs_need_a_bag")),
+        (None, Some(method)) => method,
+        (None, None) if new.stage == Stage::Adult => Method::TrappedAdults,
+        (None, None) => Method::HabitatLarvae,
+    };
     let number: i32 = sqlx::query_scalar(
         "update organization set next_pcr_sample = next_pcr_sample + 1 where organization_id = $1
          returning next_pcr_sample - 1",
@@ -382,8 +393,8 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
     let code = format!("W-{number:06}");
     sqlx::query(
         "insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, visit_id, stage, collected_on,
-                                 quantity, created_by)
-         values ($1, $2, $3, $4, $5, $6, $7::pcr_stage, $8, $9, $10)",
+                                 quantity, created_by, method)
+         values ($1, $2, $3, $4, $5, $6, $7::pcr_stage, $8, $9, $10, $11::pcr_method)",
     )
     .bind(Uuid::now_v7())
     .bind(member.organization)
@@ -395,6 +406,7 @@ async fn add_sample(State(app): State<App>, member: Member, Json(new): Json<NewS
     .bind(new.collected_on)
     .bind(new.quantity)
     .bind(member.membership)
+    .bind(method.as_str())
     .execute(&mut *tx)
     .await?;
     member.did_to(&mut tx, Deed::SampleAdded, &code).await?;
@@ -675,10 +687,47 @@ async fn prevalence(
     .bind(TREND_WEEKS)
     .fetch_all(&mut *tx)
     .await?;
+    // Each quadrant week by week, to see whether it stayed above the threshold long enough.
+    let by_week: Vec<(Uuid, Date, i64, i64)> = sqlx::query_as(
+        "select r.quadrant_id, w.first, sum(r.positive)::bigint, sum(r.negative)::bigint
+         from (select $3::date - n * 7 as first from generate_series(0, $4 - 1) n) w
+         join pcr_result r on r.center_id = $1 and r.collected_on between w.first and w.first + 6
+         where w.first >= $2 group by 1, 2 order by 1, 2",
+    )
+    .bind(center_id)
+    .bind(first)
+    .bind(last)
+    .bind(i32::from(weeks))
+    .fetch_all(&mut *tx)
+    .await?;
+    let methods: Vec<(Uuid, String, i64)> = sqlx::query_as(
+        "select quadrant_id, method::text, sum(positive + negative)::bigint
+         from pcr_result where center_id = $1 and collected_on between $2 and $3 + 6
+         group by 1, 2 having sum(positive + negative) > 0 order by 1, 3 desc",
+    )
+    .bind(center_id)
+    .bind(first)
+    .bind(last)
+    .fetch_all(&mut *tx)
+    .await?;
+    let rule = read_rule(&mut tx).await?;
+    tx.commit().await?;
+    let mut weeks_of: HashMap<Uuid, Vec<(Date, Tested)>> = HashMap::new();
+    for (quadrant, week, positive, negative) in by_week {
+        weeks_of.entry(quadrant).or_default().push((week, Tested { positive, negative }));
+    }
+    let mut methods_of: HashMap<Uuid, Vec<(Method, i64)>> = HashMap::new();
+    for (quadrant, method, mosquitoes) in methods {
+        if let Some(method) = Method::parse(&method) {
+            methods_of.entry(quadrant).or_default().push((method, mosquitoes));
+        }
+    }
     Ok(Json(Prevalence {
         quadrants: quadrants
             .into_iter()
             .map(|row| QuadrantPrevalence {
+                establishment: Establishment::of(weeks_of.get(&row.id).map_or(&[], Vec::as_slice), rule),
+                methods: methods_of.remove(&row.id).unwrap_or_default(),
                 id: row.id,
                 code: row.code,
                 tested: Tested { positive: row.positive, negative: row.negative },
@@ -688,5 +737,18 @@ async fn prevalence(
             })
             .collect(),
         trend: trend.into_iter().map(|(week, positive, negative)| (week, Tested { positive, negative })).collect(),
+        rule,
+        last_week: last,
     }))
+}
+
+/// What this organization asks before calling a quadrant established.
+pub async fn read_rule(tx: &mut PgConnection) -> Result<Rule> {
+    let (threshold, periods, sample_size, stale_weeks) = sqlx::query_as(
+        "select wolbachia_threshold, wolbachia_periods, wolbachia_sample_size, wolbachia_stale_weeks
+         from organization",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(Rule { threshold, periods, sample_size, stale_weeks })
 }

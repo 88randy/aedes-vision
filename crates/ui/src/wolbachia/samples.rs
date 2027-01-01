@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use uuid::Uuid;
 
-use super::{can_write, dengue_text, result, results::Results, stage_name, state_text};
+use super::{can_write, dengue_text, method_name, result, results::Results, stage_name, state_text};
 use crate::filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, QuadrantFilter, Search};
 use crate::map::{QuadrantMap, center_map};
 use crate::picker::{Choice, Picker};
@@ -190,7 +190,7 @@ fn Row(sample: Sample, selected: Selected, can_choose: bool) -> impl IntoView {
     let (tone, text) = state_text(&sample);
     let from = match &sample.bag_code {
         Some(bag) => t!("{}, bolsa {bag}", stage_name(sample.stage)),
-        None => stage_name(sample.stage).to_owned(),
+        None => t!("{}, {}", stage_name(sample.stage), method_name(sample.method).to_lowercase()),
     };
     let label = t!("Elegir {}", sample.code);
     let whole_sample = StoredValue::new(sample.clone());
@@ -261,6 +261,8 @@ fn NewOne(quadrants: Vec<(Uuid, String)>, saved: Callback<()>, close: Callback<(
             stage: stage.get_untracked(),
             collected_on,
             quantity: quantity.get_untracked().trim().parse().unwrap_or(0),
+            // A bag is eggs that were raised; without one, the stage says where they came from.
+            method: None,
         };
         sending.run(async move { api::post::<String>("/api/pcr/samples", &body).await }, move |_| {
             saved.run(());

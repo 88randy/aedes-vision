@@ -243,7 +243,8 @@ async fn settings(State(app): State<App>, member: Member) -> Result<Json<Setting
     .bind(member.organization)
     .fetch_one(&mut *tx)
     .await?;
-    Ok(Json(Settings { max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms }))
+    let wolbachia = crate::wolbachia::read_rule(&mut tx).await?;
+    Ok(Json(Settings { max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, wolbachia }))
 }
 
 async fn change_settings(State(app): State<App>, member: Member, Json(new): Json<Settings>) -> Result<Json<()>> {
@@ -254,7 +255,8 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     let mut tx = member.begin(&app).await?;
     sqlx::query(
         "update organization set max_distance_m = $2, max_clock_min = $3, max_bag_hours = $4, route_days = $5,
-                loan_terms = $6, work_days = $7
+                loan_terms = $6, work_days = $7, wolbachia_threshold = $8, wolbachia_periods = $9,
+                wolbachia_sample_size = $10, wolbachia_stale_weeks = $11
          where organization_id = $1",
     )
     .bind(member.organization)
@@ -264,6 +266,10 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     .bind(new.route_days)
     .bind(new.loan_terms.trim())
     .bind(&new.work_days)
+    .bind(new.wolbachia.threshold)
+    .bind(new.wolbachia.periods)
+    .bind(new.wolbachia.sample_size)
+    .bind(new.wolbachia.stale_weeks)
     .execute(&mut *tx)
     .await?;
     member.did(&mut tx, Deed::SettingsChanged).await?;

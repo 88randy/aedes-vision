@@ -202,8 +202,9 @@ begin
         cross join lateral (select id from capsule_lot l where l.organization_id = org and l.center_id = x.center_id and l.made_on < x.day
                             order by made_on desc limit 1) l;
 
-    -- Wolbachia tests: a round every two weeks. The last one has no result, and the newest was not sent.
-    for r in select * from generate_series(8, 0, -2) w loop
+    -- Wolbachia tests: a round every week. The last one has no result, and the newest was not sent.
+    -- Each quadrant tells its own story: one takes hold, one is on its way, one loses it.
+    for r in select * from generate_series(8, 0, -1) w loop
         for c in select * from demo_center order by n loop
             if r.w > 0 then
                 b_id := gen_random_uuid();
@@ -216,19 +217,24 @@ begin
             end if;
             for s in select distinct quadrant_id, q from demo_spot where n = c.n order by q loop
                 a_id := gen_random_uuid();
-                insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by, created_at)
+                insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by, created_at, method)
                 values (a_id, org, c.id, s.quadrant_id, 'W-' || lpad(sample::text, 6, '0'), 'larva', base - 7 * r.w, 30, lab,
-                        (base - 7 * r.w)::timestamp at time zone zone);
+                        (base - 7 * r.w)::timestamp at time zone zone, 'habitat_larvae');
                 sample := sample + 1;
                 continue when r.w = 0;
                 insert into pcr_shipment_sample (shipment_id, sample_id, organization_id) values (b_id, a_id, org);
-                continue when r.w = 2;
+                continue when r.w = 1;
                 insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by, recorded_at, shipment_id,
                                       ct, dengue, dengue_ct)
                 select a_id, 1, org, k, 30 - k - bad, bad, base - 7 * r.w + 6, lab, (base - 7 * r.w + 6)::timestamp at time zone zone, b_id,
                        2100 + 35 * r.w + 60 * s.q, case when has_dengue then 'denv2' else 'negative' end::dengue_result,
                        case when has_dengue then 3140 end
-                from (select (24 - r.w * 2.4 + s.q)::integer as k, (r.w = 4 and s.q = 1)::integer as bad,
+                from (select greatest(1, least(29, round(30 * case s.q % 3
+                                 when 0 then 0.25 + (8 - r.w) * 0.09                       -- takes hold
+                                 when 1 then 0.10 + (8 - r.w) * 0.055                      -- on its way
+                                 else case when r.w > 2 then 0.30 + (8 - r.w) * 0.115 else 0.34 end  -- lost again
+                             end)))::integer as k,
+                             (r.w = 4 and s.q = 1)::integer as bad,
                              r.w = 6 and s.q = 2 as has_dengue) x;
             end loop;
         end loop;

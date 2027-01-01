@@ -337,6 +337,12 @@ pub fn Bars(
     values: Vec<(Date, Option<f64>)>,
     start: RwSignal<Date>,
     #[prop(optional)] by_month: bool,
+    /// A line across the chart, with the name of what it marks.
+    #[prop(optional)]
+    mark: Option<(f64, &'static str)>,
+    /// A second line under each value, such as how many were counted that week.
+    #[prop(optional)]
+    notes: Vec<(Date, String)>,
 ) -> impl IntoView {
     let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
     let top = top.unwrap_or(if highest > 0.0 { highest } else { 1.0 });
@@ -349,6 +355,7 @@ pub fn Bars(
                 "" => short(v),
                 _ => format!("{} {}", decimals(v, if v < 1.0 { 2 } else { 1 }), unit.trim()),
             });
+            let note = notes.iter().find(|(week, _)| *week == week_start).map(|(_, note)| note.clone());
             let (name, whole) = if by_month {
                 (dates::month(week_start).to_owned(), dates::whole_month(week_start))
             } else {
@@ -357,11 +364,11 @@ pub fn Bars(
             view! {
                 <button
                     class="bar-slot"
-                    aria-label=format!("{whole}: {text}")
+                    aria-label=note.as_ref().map_or_else(|| format!("{whole}: {text}"), |note| format!("{whole}: {text}, {note}"))
                     aria-current=(week_start == current).then_some("true")
                     on:click=move |_| start.set(week_start)
                 >
-                    <span class="value">{text.clone()}</span>
+                    <span class="value" title=note.clone().unwrap_or_default()>{text.clone()}</span>
                     <span class="bar-area">
                         {value.map(|v| view! { <span class="bar-fill" style:height=format!("{}%", v * 100.0 / top)></span> })}
                     </span>
@@ -370,10 +377,17 @@ pub fn Bars(
             }
         })
         .collect_view();
+    let line = mark.filter(|(at, _)| *at > 0.0 && *at <= top).map(|(at, name)| {
+        view! {
+            <span class="bar-mark" style:--at=format!("{}", at / top) aria-hidden="true">
+                <span>{name}" "{short(at)}{unit}</span>
+            </span>
+        }
+    });
     view! {
         <figure class="chart">
             <figcaption>{title}<span class="soft">{if by_month { t!(" por mes") } else { t!(" por semana") }}</span></figcaption>
-            <div class="bars">{bars}</div>
+            <div class="bars">{bars}{line}</div>
         </figure>
     }
 }

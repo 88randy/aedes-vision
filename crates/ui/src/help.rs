@@ -29,6 +29,8 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
         "/wolbachia" => vec![
             t!("Elige el periodo. El porcentaje sale de los mosquitos que ya tienen resultado del laboratorio."),
             t!("El rango probable dice entre qué valores está el porcentaje real. Con más mosquitos, es más angosto."),
+            t!("La situación de cada cuadrante dice si está arriba del objetivo y cuántas mediciones seguidas lleva. El mapa usa los mismos colores."),
+            t!("El objetivo, las mediciones seguidas y los mosquitos mínimos por semana se cambian en Organización, Ajustes."),
         ],
         "/clima" => vec![
             t!("El clima llega solo. Elige qué ver en el mapa: temperatura, lluvia o viento."),

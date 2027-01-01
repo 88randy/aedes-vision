@@ -2,6 +2,7 @@
 
 use aedes_domain::filters::Page;
 use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Review, Settings};
+use aedes_domain::wolbachia::Rule;
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use uuid::Uuid;
@@ -315,6 +316,10 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let routes = RwSignal::new(settings.route_days.to_string());
     let work_days = RwSignal::new(settings.work_days);
     let terms = RwSignal::new(settings.loan_terms);
+    let threshold = RwSignal::new(settings.wolbachia.threshold.to_string());
+    let periods = RwSignal::new(settings.wolbachia.periods.to_string());
+    let sample_size = RwSignal::new(settings.wolbachia.sample_size.to_string());
+    let stale_weeks = RwSignal::new(settings.wolbachia.stale_weeks.to_string());
     let submit = move || {
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
         let body = Settings {
@@ -324,6 +329,12 @@ fn RulesForm(settings: Settings) -> impl IntoView {
             route_days: read(routes),
             work_days: work_days.get_untracked(),
             loan_terms: terms.get_untracked(),
+            wolbachia: Rule {
+                threshold: read(threshold),
+                periods: read(periods),
+                sample_size: read(sample_size),
+                stale_weeks: read(stale_weeks),
+            },
         };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, |()| tell(t!("Ajustes guardados.")));
     };
@@ -354,6 +365,11 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 <legend>{t!("Días de trabajo")}</legend>
                 <DaysChoice days=work_days />
             </fieldset>
+            <h2>{t!("Establecimiento de Wolbachia")}</h2>
+                {row("threshold", t!("Un cuadrante está arriba del objetivo con"), "%", threshold, ("1", "100"))}
+                {row("periods", t!("Mediciones seguidas para decir que ya se estableció"), t!("mediciones"), periods, ("1", "12"))}
+                {row("sample-size", t!("Mosquitos mínimos por semana para que el porcentaje cuente"), t!("mosquitos"), sample_size, ("1", "1000"))}
+                {row("stale-weeks", t!("La medición es vieja después de"), t!("semanas"), stale_weeks, ("1", "52"))}
             <h2>{t!("Recorridos")}</h2>
                 {row("routes", t!("Borrar la ruta de cada jornada después de"), t!("días"), routes, ("1", "3650"))}
             <h2>{t!("Motos")}</h2>

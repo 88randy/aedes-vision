@@ -1826,6 +1826,21 @@ figure {
   background: var(--line);
 }
 
+.legend .above {
+  background: var(--good-ink);
+  border-color: var(--good-ink);
+}
+
+.legend .under {
+  background: var(--warn-ink);
+  border-color: var(--warn-ink);
+}
+
+.legend .lost {
+  background: var(--bad-ink);
+  border-color: var(--bad-ink);
+}
+
 .legend .released {
   background: var(--action);
   border-color: var(--action);
@@ -1853,8 +1868,38 @@ figure {
 }
 
 .bars {
+  position: relative;
   display: flex;
   height: 160px;
+}
+
+/* A line across the chart, at its own height, with the label sitting on it. */
+.bar-mark {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--tick) + (100% - 28px - var(--tick)) * var(--at));
+  left: 0;
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px dashed var(--line);
+  pointer-events: none;
+}
+
+.bar-mark span {
+  padding: 0 4px;
+  font-size: var(--small);
+  color: var(--ink-soft);
+  background: var(--surface);
+  transform: translateY(-50%);
+}
+
+/* The row of week names, whose height the line has to clear. */
+.bars {
+  --tick: 18px;
+}
+
+.bar-slot > .soft {
+  height: var(--tick);
 }
 
 .bar-slot {

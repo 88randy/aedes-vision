@@ -229,6 +229,11 @@ test("a week is read, reviewed and traced", async () => {
   await menu(page, "Organización").click();
   await page.getByRole("link", { name: "Ajustes" }).click();
   await page.getByLabel("La visita se guarda lejos").fill("300");
+  // The organization sets when a quadrant counts as established.
+  await page.getByLabel("Un cuadrante está arriba del objetivo con").fill("70");
+  await page
+    .getByLabel("Mediciones seguidas para decir que ya se estableció")
+    .fill("4");
   await page.getByRole("button", { name: "Guardar ajustes" }).click();
   await page.getByText("Ajustes guardados.").waitFor();
   await shot(page, "m5-settings");
