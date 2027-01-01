@@ -142,6 +142,8 @@ deeds! {
         ResultUndone "pcr_result_undone"
         PaperAdded "pcr_paper_added"
         PaperRemoved "pcr_paper_removed"
+        DengueSaved "dengue_saved"
+        DengueImported "dengue_imported"
     }
     Inventory {
         GoodsMoved "goods_moved"
@@ -166,6 +168,7 @@ deeds! {
     Territory {
         TerritoryChanged "territory_changed"
         AreaRetired "area_retired"
+        StudyAreaSet "study_area_set"
         AreaRestored "area_restored"
         SpotChanged "spot_changed"
         QuadrantsImported "quadrants_imported"

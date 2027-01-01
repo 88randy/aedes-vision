@@ -350,6 +350,37 @@ begin
         cross join lateral (values (case when m.is_out then 'receives' else 'gives' end, m.person),
                                    (case when m.is_out then 'gives' else 'receives' end, boss)) x (side, who);
 
+    -- Dengue in people: a zone that receives releases, a zone that does not, and the municipality around them.
+    update center set municipality = '09015' where organization_id = org;
+    update area a set releases_start_on = base - 70, residents = 9800
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 0);
+    update area a set is_control = true, residents = 11200
+        where a.organization_id = org and a.kind = 'quadrant'
+          and a.id in (select id from demo_area where b = 0 and q % 3 = 2);
+    -- Thirty weeks: alike before the releases, and fewer in the treated zone afterwards.
+    insert into dengue_week (id, organization_id, area_id, week_start, epi_year, epi_week, cases, local_cases,
+                             hospitalised, deaths, residents, source, case_kind, as_of, created_by)
+        select gen_random_uuid(), org, a.id, base - 7 * w.n, extract(isoyear from base - 7 * w.n)::smallint,
+               extract(week from base - 7 * w.n)::smallint, x.cases, greatest(0, x.cases - (w.n % 3 = 0)::integer),
+               (x.cases / 4)::integer, 0, a.residents, 'health_authority', 'probable_or_confirmed', base, boss
+        from generate_series(29, 0, -1) w (n)
+        join area a on a.organization_id = org and a.kind = 'quadrant' and a.residents is not null
+        cross join lateral (
+            -- A season that repeats every five and a half weeks, so both windows of the
+            -- comparison hold about the same season: what changes is the zone, not the calendar.
+            select greatest(0, round(
+                case when a.is_control or w.n >= 10 then 10 + 3 * sin(2 * pi() * w.n / 5.5)
+                     else 3 + 1 * sin(2 * pi() * w.n / 5.5) end))::integer as cases) x;
+    -- And the municipality, as the national open data publishes it: cases only, by municipality.
+    insert into dengue_week (id, organization_id, municipality, week_start, epi_year, epi_week, cases, hospitalised,
+                             deaths, source, case_kind, as_of, created_by)
+        select gen_random_uuid(), org, '09015', base - 7 * w.n, extract(isoyear from base - 7 * w.n)::smallint,
+               extract(week from base - 7 * w.n)::smallint, c.cases, (c.cases / 6)::integer, 0,
+               'national_open_data', 'probable_or_confirmed', base - 14, boss
+        from generate_series(29, 0, -1) w (n)
+        cross join lateral (select greatest(0, round(120 + 45 * sin(w.n / 4.0)))::integer as cases) c;
+
     update organization set next_bag = bag, next_trap = trap, next_paddle = paddle, next_lot = lot, next_folio = folio,
         next_capsule_lot = capsules, next_pcr_sample = sample, next_pcr_shipment = shipment, next_incident = incident_n, next_loan = loan
         where organization_id = org;

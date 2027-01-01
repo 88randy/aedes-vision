@@ -137,6 +137,8 @@ pub struct CenterPlace {
     pub work_days: Option<Vec<i16>>,
     /// Where the map opens while there is nothing to show.
     pub home: Option<Home>,
+    /// The municipality of the national statistics, so its dengue cases can be read: five digits in Mexico.
+    pub municipality: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -161,6 +163,10 @@ impl CenterPlace {
             && self.home.is_none_or(|home| {
                 home.latitude.abs() <= 85.0 && home.longitude.abs() <= 180.0 && (1.0..=20.0).contains(&home.zoom)
             })
+            && self
+                .municipality
+                .as_ref()
+                .is_none_or(|key| key.len() == 5 && key.chars().all(|digit| digit.is_ascii_digit()))
     }
 }
 

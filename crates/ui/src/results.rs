@@ -331,7 +331,7 @@ fn Trend(weeks: Vec<TrendWeek>, start: RwSignal<Date>) -> impl IntoView {
 /// One bar for each week, or month. Touching one opens it.
 #[component]
 pub fn Bars(
-    title: &'static str,
+    #[prop(into)] title: String,
     unit: &'static str,
     top: Option<f64>,
     values: Vec<(Date, Option<f64>)>,
@@ -343,6 +343,9 @@ pub fn Bars(
     /// A second line under each value, such as how many were counted that week.
     #[prop(optional)]
     notes: Vec<(Date, String)>,
+    /// From this week on, the bars are drawn apart: something began, such as the first release.
+    #[prop(default = None)]
+    since: Option<Date>,
 ) -> impl IntoView {
     let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
     let top = top.unwrap_or(if highest > 0.0 { highest } else { 1.0 });
@@ -361,10 +364,14 @@ pub fn Bars(
             } else {
                 (region::week_start().week(week_start).number.to_string(), dates::week(week_start))
             };
+            let after = since.is_some_and(|since| week_start >= since);
             view! {
                 <button
-                    class="bar-slot"
-                    aria-label=note.as_ref().map_or_else(|| format!("{whole}: {text}"), |note| format!("{whole}: {text}, {note}"))
+                    class=if after { "bar-slot after" } else { "bar-slot" }
+                    aria-label={
+                        let said = note.as_ref().map_or_else(|| format!("{whole}: {text}"), |note| format!("{whole}: {text}, {note}"));
+                        if after { format!("{said}, {}", t!("después de la primera liberación")) } else { said }
+                    }
                     aria-current=(week_start == current).then_some("true")
                     on:click=move |_| start.set(week_start)
                 >
@@ -388,6 +395,9 @@ pub fn Bars(
         <figure class="chart">
             <figcaption>{title}<span class="soft">{if by_month { t!(" por mes") } else { t!(" por semana") }}</span></figcaption>
             <div class="bars">{bars}{line}</div>
+            {since.map(|since| view! {
+                <p class="soft">{t!("Las barras marcadas son desde el {}, cuando empezaron las liberaciones.", dates::day(since))}</p>
+            })}
         </figure>
     }
 }

@@ -12,6 +12,7 @@ pub mod cleaning;
 pub mod db;
 mod deeds;
 pub mod demo;
+mod dengue;
 pub mod developer;
 mod devices;
 pub mod error;
@@ -153,6 +154,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(motorcycles::routes())
         .merge(signatures::routes())
         .merge(wolbachia::routes())
+        .merge(dengue::routes())
         .merge(weather::routes())
         .merge(streets::routes())
         .merge(cities::routes())
@@ -165,6 +167,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         // Room for the marks of the fullest paddle, or for assigning every point of a large center.
         .layer(RequestBodyLimitLayer::new(256 * 1024))
         .merge(points::import_route())
+        .merge(dengue::import_route())
         .merge(territory::large_routes())
         .merge(field::sync_route())
         .merge(lab::photo_route())
