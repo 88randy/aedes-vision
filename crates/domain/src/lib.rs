@@ -1,5 +1,6 @@
 pub mod access;
 pub mod app;
+pub mod blocks;
 pub mod board;
 pub mod coverage;
 pub mod deeds;

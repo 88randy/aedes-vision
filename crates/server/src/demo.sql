@@ -134,7 +134,7 @@ begin
     for r in select * from demo_visit order by at, id loop
         insert into visit (id, organization_id, center_id, point_id, assignment_id, workday_id, device_id, membership_id, result,
                            has_eggs, bag_code, trap_code, left_paddle, paddle_code, latitude, longitude, accuracy_m, device_time,
-                           clock_offset_s, received_at)
+                           clock_offset_s, received_at, block_id)
         values (r.id, org, r.center_id, r.point_id, r.assignment_id, r.workday_id, r.device_id, r.person_id, r.result,
                 case when r.result = 'collected' then r.found > 0 end,
                 case when r.result = 'collected' then 'B-' || lpad(bag::text, 6, '0') end,
@@ -142,7 +142,8 @@ begin
                 r.result <> 'closed', case when r.result <> 'closed' then 'PA-' || lpad(paddle::text, 6, '0') end,
                 -- A few were registered far from their point, for the page of what to review.
                 r.latitude + (random() - 0.5) * 0.0001 + case when r.w < 2 and r.luck > 0.97 then 0.004 else 0 end,
-                r.longitude + (random() - 0.5) * 0.0001, 4 + random() * 8, r.at, 0, r.at + interval '40 seconds');
+                r.longitude + (random() - 0.5) * 0.0001, 4 + random() * 8, r.at, 0, r.at + interval '40 seconds',
+                (select block_id from sampling_point where id = r.point_id));
         if r.result = 'collected' then bag := bag + 1; end if;
         if r.result in ('installed', 'damaged', 'lost') then trap := trap + 1; end if;
         if r.result <> 'closed' then paddle := paddle + 1; end if;

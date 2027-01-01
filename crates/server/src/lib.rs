@@ -5,6 +5,7 @@ mod apk;
 mod apps;
 mod assignments;
 pub mod auth;
+mod blocks;
 mod board;
 mod centers;
 mod cities;
@@ -140,6 +141,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(links::routes())
         .merge(points::routes())
         .merge(assignments::routes())
+        .merge(blocks::routes())
         .merge(board::routes())
         .merge(labels::routes())
         .merge(traps::routes())

@@ -384,10 +384,12 @@ async fn save_visit(conn: &mut PgConnection, device: &FieldDevice, visit: VisitR
         _ => (None, None),
     };
     sqlx::query(
+        // The block is written down with the visit: moving the point later must not move readings already made.
         "insert into visit (id, organization_id, center_id, point_id, assignment_id, workday_id, device_id,
                             membership_id, result, has_eggs, bag_code, latitude, longitude, accuracy_m, device_time,
-                            clock_offset_s, trap_code, left_paddle, paddle_code)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::visit_result, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
+                            clock_offset_s, trap_code, left_paddle, paddle_code, block_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::visit_result, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+                 (select block_id from sampling_point where id = $4))",
     )
     .bind(visit.id)
     .bind(device.organization)

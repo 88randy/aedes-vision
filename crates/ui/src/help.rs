@@ -46,6 +46,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El mapa pinta cada cuadrante por manzanas con punto o por semanas desde la última liberación."),
             t!("Lo omitido se desglosa por motivo. El ritmo de las rondas se cambia en Organización, Ajustes."),
         ],
+        "/manzanas" => vec![
+            t!("La hoja semanal de ovitrampas por manzana, como la pide la guía de CENAPRECE en México."),
+            t!("Las manzanas revisadas son las que tuvieron al menos una ovitrampa revisada esa semana."),
+            t!("Una manzana sin revisar no cuenta como cero: queda fuera de los promedios y se lista aparte."),
+            t!("Las manzanas se ordenan por los huevos de la semana, que la guía usa como riesgo relativo."),
+            t!("El botón de imprimir deja la hoja lista para entregar o guardar en PDF."),
+        ],
         "/monitoreo" => vec![
             t!("Dice cuántas trampas hay por km², qué tanto se leen y qué tan seguido."),
             t!("Cada cuadrante tiene una fase: antes de liberar, liberando, después de liberar o establecido."),
