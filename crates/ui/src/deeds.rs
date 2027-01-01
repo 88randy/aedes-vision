@@ -107,6 +107,7 @@ fn says(deed: Deed) -> &'static str {
         Deed::TerritoryChanged => t!("Guardó cambios en el mapa"),
         Deed::AreaRetired => t!("Retiró una zona del mapa"),
         Deed::StudyAreaSet => t!("Cambió el papel de un cuadrante en el estudio"),
+        Deed::PeopleSet => t!("Cambió los habitantes de una zona"),
         Deed::AreaRestored => t!("Reactivó una zona del mapa"),
         Deed::SpotChanged => t!("Retiró o reactivó un punto"),
         Deed::QuadrantsImported => t!("Importó cuadrantes"),

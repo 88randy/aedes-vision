@@ -236,15 +236,25 @@ async fn void(
 async fn settings(State(app): State<App>, member: Member) -> Result<Json<Settings>> {
     member.require(&[Role::Admin])?;
     let mut tx = member.begin(&app).await?;
-    let (max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms) = sqlx::query_as(
-        "select max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms from organization
-         where organization_id = $1",
-    )
-    .bind(member.organization)
-    .fetch_one(&mut *tx)
-    .await?;
+    let (max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, release_every_days) =
+        sqlx::query_as(
+            "select max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, release_every_days
+         from organization where organization_id = $1",
+        )
+        .bind(member.organization)
+        .fetch_one(&mut *tx)
+        .await?;
     let wolbachia = crate::wolbachia::read_rule(&mut tx).await?;
-    Ok(Json(Settings { max_distance_m, max_clock_min, max_bag_hours, route_days, work_days, loan_terms, wolbachia }))
+    Ok(Json(Settings {
+        max_distance_m,
+        max_clock_min,
+        max_bag_hours,
+        route_days,
+        work_days,
+        loan_terms,
+        release_every_days,
+        wolbachia,
+    }))
 }
 
 async fn change_settings(State(app): State<App>, member: Member, Json(new): Json<Settings>) -> Result<Json<()>> {
@@ -256,7 +266,7 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     sqlx::query(
         "update organization set max_distance_m = $2, max_clock_min = $3, max_bag_hours = $4, route_days = $5,
                 loan_terms = $6, work_days = $7, wolbachia_threshold = $8, wolbachia_periods = $9,
-                wolbachia_sample_size = $10, wolbachia_stale_weeks = $11
+                wolbachia_sample_size = $10, wolbachia_stale_weeks = $11, release_every_days = $12
          where organization_id = $1",
     )
     .bind(member.organization)
@@ -270,6 +280,7 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     .bind(new.wolbachia.periods)
     .bind(new.wolbachia.sample_size)
     .bind(new.wolbachia.stale_weeks)
+    .bind(new.release_every_days)
     .execute(&mut *tx)
     .await?;
     member.did(&mut tx, Deed::SettingsChanged).await?;

@@ -390,7 +390,6 @@ fn StudyForm(area: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoVi
     let sending = Sending::new(work().state);
     let is_control = RwSignal::new(false);
     let started = RwSignal::new(String::new());
-    let residents = RwSignal::new(String::new());
     let submit = move || {
         let study = Study {
             is_control: is_control.get_untracked(),
@@ -399,7 +398,6 @@ fn StudyForm(area: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoVi
                 &time::format_description::well_known::Iso8601::DATE,
             )
             .ok(),
-            residents: residents.get_untracked().parse().ok(),
         };
         if !study.is_valid() {
             return sending.message.set(t!("Una zona de comparación no recibe liberaciones."));
@@ -423,7 +421,7 @@ fn StudyForm(area: Uuid, done: Callback<()>, close: Callback<()>) -> impl IntoVi
                     <span>{t!("Es la zona de comparación, sin liberaciones")}</span>
                 </label>
                 <TextField label=t!("Primera liberación") value=started kind="date" optional=true />
-                <TextField label=t!("Habitantes") value=residents kind="number" optional=true />
+                <p class="soft">{t!("Los habitantes de la zona se capturan en Resultados, Cobertura, con su fuente y su año.")}</p>
             </Form>
         </Panel>
     }

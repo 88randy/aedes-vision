@@ -235,18 +235,17 @@ pub struct StudyArea {
     pub weeks_with_cases: i64,
 }
 
-/// What an admin sets on a quadrant before the releases begin.
+/// What an admin sets on a quadrant before the releases begin. The people of the zone are not here: they are
+/// set on the coverage screen, where their source and year are written down with them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Study {
     pub is_control: bool,
     pub releases_start_on: Option<Date>,
-    pub residents: Option<i32>,
 }
 
 impl Study {
     pub fn is_valid(&self) -> bool {
-        self.residents.is_none_or(|people| (1..=100_000_000).contains(&people))
-            && !(self.is_control && self.releases_start_on.is_some())
+        !(self.is_control && self.releases_start_on.is_some())
     }
 }
 
@@ -382,8 +381,8 @@ mod tests {
     #[test]
     fn a_control_receives_no_releases() {
         let day = Date::from_calendar_date(2026, time::Month::June, 1).unwrap();
-        assert!(Study { is_control: true, releases_start_on: None, residents: Some(900) }.is_valid());
-        assert!(!Study { is_control: true, releases_start_on: Some(day), residents: None }.is_valid());
-        assert!(Study { is_control: false, releases_start_on: Some(day), residents: None }.is_valid());
+        assert!(Study { is_control: true, releases_start_on: None }.is_valid());
+        assert!(!Study { is_control: true, releases_start_on: Some(day) }.is_valid());
+        assert!(Study { is_control: false, releases_start_on: Some(day) }.is_valid());
     }
 }

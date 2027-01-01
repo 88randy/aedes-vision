@@ -39,6 +39,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El archivo nacional llega por municipio, no por cuadrante: sirve de contexto y de línea base."),
             t!("La app pone las dos series lado a lado; no dice cuánto del cambio se debe a Wolbachia."),
         ],
+        "/cobertura" => vec![
+            t!("Dice cuánto terreno tiene el centro, cuánto alcanzan las liberaciones y qué tanto se cumplió el plan."),
+            t!("Los km² salen de la forma con la que se dibujó cada cuadrante; no se capturan a mano."),
+            t!("Los habitantes y las viviendas son opcionales y siempre llevan la fuente y el año de donde salieron."),
+            t!("El mapa pinta cada cuadrante por manzanas con punto o por semanas desde la última liberación."),
+            t!("Lo omitido se desglosa por motivo. El ritmo de las rondas se cambia en Organización, Ajustes."),
+        ],
         "/clima" => vec![
             t!("El clima llega solo. Elige qué ver en el mapa: temperatura, lluvia o viento."),
             t!("Elige un día o presiona el botón de reproducir para ver toda la semana."),
