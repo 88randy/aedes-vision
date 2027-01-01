@@ -20,7 +20,7 @@ type Area = {
   id: string;
   code: string;
   note: string;
-  look: "far" | "free" | "taken" | "chosen";
+  look: "far" | "free" | "taken" | "chosen" | "good" | "warn" | "bad";
   label: [number, number];
   shape: number[][][];
 };
@@ -55,32 +55,56 @@ class PointMap extends HTMLElement {
       this,
       { points: EMPTY, areas: EMPTY, labels: EMPTY },
       (color) => {
-        const [ink, soft, surface, page, action, danger] = [
+        const [ink, soft, surface, page, action, danger, good, warn, bad] = [
           "--ink",
           "--line",
           "--surface",
           "--hover",
           "--action",
           "--danger",
-        ].map(color) as [string, string, string, string, string, string];
+          "--good-ink",
+          "--warn-ink",
+          "--bad-ink",
+        ].map(color) as [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ];
+        // An area can also wear how it is doing, not only whether it is chosen.
+        const byLook = (otherwise: string) =>
+          [
+            "match",
+            ["get", "look"],
+            ["taken", "chosen"],
+            action,
+            "good",
+            good,
+            "warn",
+            warn,
+            "bad",
+            bad,
+            otherwise,
+          ] as never;
         return [
           {
             id: "areas",
             type: "fill",
             source: "areas",
             paint: {
-              "fill-color": [
-                "match",
-                ["get", "look"],
-                ["taken", "chosen"],
-                action,
-                ink,
-              ],
+              "fill-color": byLook(ink),
               "fill-opacity": [
                 "match",
                 ["get", "look"],
                 "chosen",
                 0.3,
+                ["good", "warn", "bad"],
+                0.2,
                 "taken",
                 0.12,
                 "free",
@@ -95,13 +119,7 @@ class PointMap extends HTMLElement {
             source: "areas",
             layout: { "line-join": "round" },
             paint: {
-              "line-color": [
-                "match",
-                ["get", "look"],
-                ["taken", "chosen"],
-                action,
-                ink,
-              ],
+              "line-color": byLook(ink),
               "line-opacity": ["match", ["get", "look"], "far", 0.4, 1],
               "line-width": [
                 "match",

@@ -191,8 +191,9 @@ async fn a_week_that_starts_on_monday_keeps_its_wolbachia(pool: PgPool) {
     let sunday = WeekStart::Sunday.of(today()) - Duration::weeks(1);
     for statement in [
         "insert into area (id, organization_id, center_id, kind, code) select $1, $2, $3, 'quadrant', 'Q-1' where $4::date is not null and $5::uuid is not null",
-        "insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by)
-         select $5, $2, $3, $1, 'W-000001', 'adult', $4, 10, id from membership where organization_id = $2 limit 1",
+        "insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by, method)
+         select $5, $2, $3, $1, 'W-000001', 'adult', $4, 10, id, 'trapped_adults'
+         from membership where organization_id = $2 limit 1",
         "insert into pcr_test (sample_id, attempt, organization_id, positive, negative, invalid, tested_on, recorded_by)
          select $5, 1, $2, 8, 2, 0, $4, id from membership
          where organization_id = $2 and $1::uuid is not null and $3::uuid is not null limit 1",

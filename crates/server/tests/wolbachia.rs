@@ -7,10 +7,11 @@ use aedes_domain::{
     access::Center,
     filters::Page,
     report::Report,
+    results::Settings,
     results::{VisitHistory, What},
     wolbachia::{
-        Dengue, DengueSamples, Prevalence, Sample, SampleChoices, SampleDetail, SampleState, SampleStep, Shipment,
-        ShipmentDetail, ShipmentState, Tested,
+        Dengue, DengueSamples, Method, Prevalence, Sample, SampleChoices, SampleDetail, SampleState, SampleStep,
+        Shipment, ShipmentDetail, ShipmentState, Standing, Tested,
     },
 };
 use axum::http::StatusCode;
@@ -96,6 +97,26 @@ impl Setup {
 
     async fn prevalence(&mut self) -> Prevalence {
         self.boss.get(&format!("/api/prevalence?center_id={}&on={}&weeks=12", self.center, self.today)).await.read()
+    }
+
+    /// A sample of a past week, already tested, to build the weeks of a quadrant.
+    async fn measure(&mut self, weeks_ago: i64, positive: i32, negative: i32) {
+        let day = self.today - Duration::weeks(weeks_ago);
+        let sample = json!({ "center_id": self.center, "source": { "quadrant": self.quadrant }, "stage": "adult",
+            "collected_on": day, "quantity": positive + negative });
+        self.boss.post("/api/pcr/samples", sample).await.read::<String>();
+        let id = self.samples("").await[0].id;
+        let tests = json!({ "tests": [{ "sample_id": id, "positive": positive, "negative": negative, "invalid": 0 }],
+            "tested_on": self.today });
+        self.boss.post("/api/pcr/tests", tests).await.read::<Value>();
+    }
+
+    async fn rule(&mut self, threshold: i32, periods: i32, sample_size: i32) {
+        let mut settings: Settings = self.boss.get("/api/settings").await.read();
+        settings.wolbachia.threshold = threshold;
+        settings.wolbachia.periods = periods;
+        settings.wolbachia.sample_size = sample_size;
+        self.boss.put("/api/settings", serde_json::to_value(settings).unwrap()).await.read::<()>();
     }
 
     fn shipment(&self, samples: &[Uuid]) -> Value {
@@ -372,4 +393,65 @@ async fn papers_stay_with_their_shipment(pool: PgPool) {
     s.boss.post(&format!("{paper}/void"), json!({})).await.read::<()>();
     assert!(s.detail(sent).await.papers.is_empty());
     s.boss.get(&paper).await.fails(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_quadrant_above_the_threshold_week_after_week_is_ready_to_stop(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    s.rule(60, 2, 10).await;
+    // Four mosquitoes are not a measurement, whatever they say.
+    s.measure(2, 4, 0).await;
+    let first = s.prevalence().await;
+    assert_eq!(first.rule.threshold, 60);
+    assert_eq!(first.quadrants[0].establishment.standing, Standing::TooFew);
+    // The weeks are named by the day they start on, which the organization chooses.
+    let week_of =
+        |day: Date| move |start: Option<Date>| start.is_some_and(|s| (s..s + Duration::days(7)).contains(&day));
+    assert!(week_of(s.today - Duration::weeks(2))(first.quadrants[0].establishment.last_measured));
+
+    s.measure(1, 8, 2).await;
+    let climbing = s.prevalence().await;
+    assert_eq!(climbing.quadrants[0].establishment.standing, Standing::Above);
+    assert_eq!(climbing.quadrants[0].establishment.weeks_above, 1);
+
+    s.measure(0, 9, 1).await;
+    let ready = s.prevalence().await.quadrants.remove(0);
+    assert_eq!((ready.establishment.standing, ready.establishment.weeks_above), (Standing::Ready, 2));
+    assert!(week_of(s.today - Duration::weeks(1))(ready.establishment.started_on));
+    // Mosquitoes caught in a trap, not raised from the eggs of an ovitrap.
+    assert_eq!(ready.methods, vec![(Method::TrappedAdults, 24)]);
+    assert!(!ready.only_reared_eggs());
+
+    // The supervisor can ask for more weeks before calling it established.
+    s.rule(60, 4, 10).await;
+    let stricter = s.prevalence().await.quadrants.remove(0);
+    assert_eq!(stricter.establishment.standing, Standing::Above);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn eggs_raised_from_a_bag_are_the_weakest_measurement(pool: PgPool) {
+    let mut s = setup(&pool, "norte").await;
+    let from_bag = s.sample(json!({ "bag": "b-1" }), 10);
+    s.boss.post("/api/pcr/samples", from_bag).await.read::<String>();
+    let id = s.samples("").await[0].id;
+    assert_eq!(s.samples("").await[0].method, Method::RearedEggs);
+    let tests = json!({ "tests": [{ "sample_id": id, "positive": 10, "negative": 0, "invalid": 0 }],
+        "tested_on": s.today });
+    s.boss.post("/api/pcr/tests", tests).await.read::<Value>();
+    let quadrant = s.prevalence().await.quadrants.remove(0);
+    assert_eq!(quadrant.methods, vec![(Method::RearedEggs, 10)]);
+    assert!(quadrant.only_reared_eggs());
+
+    // A bag is always eggs that were raised, and eggs that were raised always come in a bag.
+    let mut wrong = s.sample(json!({ "bag": "b-1" }), 3);
+    wrong["method"] = json!("trapped_adults");
+    s.boss.post("/api/pcr/samples", wrong).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "bag_is_reared_eggs");
+    let mut orphan = s.sample(json!({ "quadrant": s.quadrant }), 3);
+    orphan["method"] = json!("reared_eggs");
+    s.boss.post("/api/pcr/samples", orphan).await.fails(StatusCode::UNPROCESSABLE_ENTITY, "reared_eggs_need_a_bag");
+    // Larvae taken from the water where they were born say so by themselves.
+    let mut larvae = s.sample(json!({ "quadrant": s.quadrant }), 3);
+    larvae["stage"] = json!("larva");
+    s.boss.post("/api/pcr/samples", larvae).await.read::<String>();
+    assert_eq!(s.samples("").await[0].method, Method::HabitatLarvae);
 }

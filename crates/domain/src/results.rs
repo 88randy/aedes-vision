@@ -175,6 +175,8 @@ pub struct Settings {
     /// From Sunday, which is 0.
     pub work_days: Vec<i16>,
     pub loan_terms: String,
+    /// What it asks before saying that Wolbachia took hold in a quadrant.
+    pub wolbachia: crate::wolbachia::Rule,
 }
 
 impl Settings {
@@ -186,6 +188,7 @@ impl Settings {
             && access::are_work_days(&self.work_days)
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')
+            && self.wolbachia.is_valid()
     }
 }
 

@@ -172,8 +172,8 @@ async fn read(conn: &mut PgConnection, member: &Member, id: Uuid) -> Result<Ship
     let row = found.ok_or(ApiError::NotFound)?;
     member.require_center(&mut *conn, row.center_id).await?;
     let samples: Vec<SampleRow> = sqlx::query_as(
-        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.collected_on,
-                s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
+        "select s.id, s.code, a.code as quadrant_code, v.bag_code, s.stage = 'adult' as is_adult, s.method::text,
+                s.collected_on, s.quantity, r.positive, r.negative, r.attempts, r.dengue::text, w.shipment_id, w.code as shipment
          from pcr_shipment_sample es
          join pcr_sample s on s.id = es.sample_id
          join pcr_result r on r.sample_id = s.id

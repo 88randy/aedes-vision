@@ -216,9 +216,9 @@ begin
             end if;
             for s in select distinct quadrant_id, q from demo_spot where n = c.n order by q loop
                 a_id := gen_random_uuid();
-                insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by, created_at)
+                insert into pcr_sample (id, organization_id, center_id, quadrant_id, code, stage, collected_on, quantity, created_by, created_at, method)
                 values (a_id, org, c.id, s.quadrant_id, 'W-' || lpad(sample::text, 6, '0'), 'larva', base - 7 * r.w, 30, lab,
-                        (base - 7 * r.w)::timestamp at time zone zone);
+                        (base - 7 * r.w)::timestamp at time zone zone, 'habitat_larvae');
                 sample := sample + 1;
                 continue when r.w = 0;
                 insert into pcr_shipment_sample (shipment_id, sample_id, organization_id) values (b_id, a_id, org);
