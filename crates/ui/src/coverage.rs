@@ -15,7 +15,7 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{AreaMap, AreaMark, center_map},
-    measures::{area_unit, number, per_surface, short},
+    measures::{area_unit, count, number, per_surface, short},
     parts::{CenterChoice, Check, Form, Nothing, Panel, Remote, Sending, Shape, TextField, remote, work},
     releases::skip_name,
     results::Bars,
@@ -114,15 +114,18 @@ fn Found(
 #[component]
 fn Summary(report: Report) -> impl IntoView {
     let missing = report.without_people();
-    let people = report
-        .total_residents()
-        .map(|people| t!("{} habitantes", number(whole(people))))
-        .unwrap_or_else(|| t!("Sin habitantes capturados").to_owned());
+    // The value of every figure is one number on one line; what it is made of goes in the note below it.
+    let people =
+        report.total_residents().map(|people| number(whole(people))).unwrap_or_else(|| t!("Sin dato").to_owned());
     let homes = report
         .total_households()
         .map(|homes| t!("{} viviendas", number(whole(homes))))
         .unwrap_or_else(|| t!("Sin viviendas capturadas").to_owned());
-    let homes = if missing == 0 { homes } else { t!("{}. Faltan {} cuadrantes", homes, number(missing)) };
+    let homes = if missing == 0 {
+        homes
+    } else {
+        t!("{}. Faltan {}", homes, count(missing, t!("cuadrante"), t!("cuadrantes")))
+    };
     let kept = report
         .median_interval_days()
         .map(|days| t!("{} días", number(whole(days.into()))))
@@ -148,7 +151,11 @@ fn Summary(report: Report) -> impl IntoView {
             {figure(
                 t!("Superficie del centro"),
                 t!("{} {}", per_surface(report.total_km2()), area_unit()),
-                t!("{} cuadrantes, {} sin punto de liberación", number(report.quadrants().count()), number(untouched)),
+                t!(
+                    "{}, {} sin punto de liberación",
+                    count(report.quadrants().count(), t!("cuadrante"), t!("cuadrantes")),
+                    number(untouched),
+                ),
             )}
             {figure(
                 t!("Apego al plan"),
@@ -167,7 +174,7 @@ fn Summary(report: Report) -> impl IntoView {
                 density(report.capsules_per_km2(), t!("cápsulas")),
             )}
             {figure(t!("Huevos liberados"), number(whole(report.eggs())), density(report.eggs_per_km2(), t!("huevos")))}
-            {figure(t!("Personas del territorio"), people, homes)}
+            {figure(t!("Habitantes del territorio"), people, homes)}
         </dl>
         <p class="soft">
             {t!(
@@ -272,9 +279,11 @@ fn Ground(areas: Vec<AreaCoverage>, today: Date, paint: RwSignal<Paint>, outline
                         Paint::Waited => match area.weeks_since_release(today) {
                             Some(weeks) if weeks <= 1 => ("good", t!("Esta semana").to_owned()),
                             Some(weeks) if weeks <= 4 => {
-                                ("warn", t!("Hace {} semanas", number(whole(weeks))).to_owned())
+                                ("warn", t!("Hace {}", count(weeks.max(0) as usize, t!("semana"), t!("semanas"))))
                             }
-                            Some(weeks) => ("bad", t!("Hace {} semanas", number(whole(weeks))).to_owned()),
+                            Some(weeks) => {
+                                ("bad", t!("Hace {}", count(weeks.max(0) as usize, t!("semana"), t!("semanas"))))
+                            }
                             None => ("bad", t!("Nunca").to_owned()),
                         },
                     });
@@ -287,7 +296,7 @@ fn Ground(areas: Vec<AreaCoverage>, today: Date, paint: RwSignal<Paint>, outline
     let choice = |which: Paint, label: &'static str| {
         view! {
             <button
-                class=move || if paint.get() == which { "ghost chosen" } else { "ghost" }
+                type="button"
                 aria-pressed=move || (paint.get() == which).to_string()
                 on:click=move |_| paint.set(which)
             >
@@ -297,7 +306,7 @@ fn Ground(areas: Vec<AreaCoverage>, today: Date, paint: RwSignal<Paint>, outline
     };
     view! {
         <section class="stack">
-            <div class="actions">
+            <div class="tools" role="group" aria-label=t!("Qué pinta el mapa")>
                 {choice(Paint::Reached, t!("Manzanas con punto"))}
                 {choice(Paint::Waited, t!("Semanas desde la última liberación"))}
             </div>

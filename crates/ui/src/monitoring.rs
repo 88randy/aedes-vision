@@ -16,10 +16,15 @@ use crate::{
     api, dates,
     feedback::tell,
     map::{AreaMap, AreaMark, center_map},
-    measures::{area_unit, number, per_surface, short},
+    measures::{area_unit, count, number, per_surface, short},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, remote, work},
     results::Bars,
 };
+
+/// How long ago a quadrant was last read, said the same way in the map and in the table.
+fn weeks_ago(weeks: i64) -> String {
+    t!("Hace {}", count(weeks.max(0) as usize, t!("semana"), t!("semanas")))
+}
 
 /// Weeks the bars show, as the other charts of the app do.
 const SHOWN_WEEKS: usize = 12;
@@ -133,11 +138,14 @@ fn Summary(report: Report) -> impl IntoView {
         density
     };
     let coverage = report.coverage().map(share).unwrap_or_else(|| t!("Sin trampas").to_owned());
-    let late = report.drifting().count();
-    let drift = if late == 0 {
-        t!("Ningún cuadrante va tarde").to_owned()
+    // The note of the figure says where the late traps are, not how the quadrants pace themselves: a reader
+    // who sees eight late traps and "no quadrant is behind" in the same tile believes neither.
+    let areas: std::collections::BTreeSet<&str> =
+        report.stale.iter().filter_map(|point| point.area_code.as_deref()).collect();
+    let drift = if report.stale.is_empty() {
+        t!("Ninguna lleva sin leerse más de lo que pide su fase").to_owned()
     } else {
-        t!("{} cuadrantes van tarde", number(late))
+        t!("En {}", count(areas.len(), t!("cuadrante"), t!("cuadrantes")))
     };
     let stale = number(report.stale.len());
     let figure = |title: &str, value: String, note: String| {
@@ -239,8 +247,8 @@ fn Ground(areas: Vec<AreaMonitoring>, today: Date, paint: RwSignal<Paint>, outli
                         },
                         Paint::Waited => match area.weeks_since_read(today) {
                             Some(0) => ("good", t!("Esta semana").to_owned()),
-                            Some(weeks) if weeks <= 2 => ("warn", t!("Hace {} semanas", number(whole(weeks)))),
-                            Some(weeks) => ("bad", t!("Hace {} semanas", number(whole(weeks)))),
+                            Some(weeks) if weeks <= 2 => ("warn", weeks_ago(weeks)),
+                            Some(weeks) => ("bad", weeks_ago(weeks)),
                             None => ("bad", t!("Nunca").to_owned()),
                         },
                     });
@@ -253,7 +261,7 @@ fn Ground(areas: Vec<AreaMonitoring>, today: Date, paint: RwSignal<Paint>, outli
     let choice = |which: Paint, label: String| {
         view! {
             <button
-                class=move || if paint.get() == which { "ghost chosen" } else { "ghost" }
+                type="button"
                 aria-pressed=move || (paint.get() == which).to_string()
                 on:click=move |_| paint.set(which)
             >
@@ -263,7 +271,7 @@ fn Ground(areas: Vec<AreaMonitoring>, today: Date, paint: RwSignal<Paint>, outli
     };
     view! {
         <section class="stack">
-            <div class="actions">
+            <div class="tools" role="group" aria-label=t!("Qué pinta el mapa")>
                 {choice(Paint::Density, t!("Trampas por {}", area_unit()))}
                 {choice(Paint::Waited, t!("Semanas desde la última lectura").to_owned())}
             </div>
@@ -367,7 +375,7 @@ fn Stale(stale: Vec<StalePoint>, today: Date) -> impl IntoView {
         .map(|point| {
             let waited = point
                 .weeks_unread(today)
-                .map(|weeks| t!("{} semanas", number(whole(weeks))))
+                .map(|weeks| count(weeks.max(0) as usize, t!("semana"), t!("semanas")))
                 .unwrap_or_else(|| t!("Nunca se ha leído").to_owned());
             let last = point.last_read_on.map(dates::day).unwrap_or_else(|| t!("—").to_owned());
             let (code, name, area) = (point.code.clone(), point.name.clone(), point.area_code.clone());
