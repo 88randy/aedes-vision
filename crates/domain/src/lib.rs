@@ -8,6 +8,7 @@ pub mod dengue;
 pub mod developer;
 pub mod field;
 pub mod filters;
+pub mod heat;
 pub mod incidents;
 pub mod inventory;
 pub mod lab;

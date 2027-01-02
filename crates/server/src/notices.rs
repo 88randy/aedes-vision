@@ -11,7 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
 use crate::{
@@ -43,19 +43,37 @@ pub(crate) struct NoticeRow {
     body: String,
 }
 
+/// A day as the notice function writes it.
+fn parse_day(text: &str) -> Option<Date> {
+    Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
+}
+
 impl NoticeRow {
     pub fn read(self) -> (Uuid, OffsetDateTime, News) {
-        let Self { id, at, step, code, person, body } = self;
-        let step = match step.as_str() {
+        let Self { id, at, step: step_text, code, person, body } = self;
+        let step = match step_text.as_str() {
             "assigned" => IncidentNews::Assigned,
             "commented" => IncidentNews::Commented,
             "closed" => IncidentNews::Closed,
             "reopened" => IncidentNews::Reopened,
             _ => IncidentNews::Reported,
         };
-        let what = match code {
-            Some(code) => News::Incident { code, person: person.unwrap_or_default(), text: body, step },
-            None => News::Announced { body },
+        // A heat notice carries the center in `code`, its hottest reading in `person` and its two days in `body`.
+        let what = match (step_text.as_str(), code) {
+            ("heat", Some(center)) => {
+                let days = body.split_once('/').and_then(|(from, to)| Some((parse_day(from)?, parse_day(to)?)));
+                match days {
+                    Some((started_on, ended_on)) => News::Heat {
+                        center,
+                        highest: person.unwrap_or_default().parse().unwrap_or_default(),
+                        started_on,
+                        ended_on,
+                    },
+                    None => News::Announced { body },
+                }
+            }
+            (_, Some(code)) => News::Incident { code, person: person.unwrap_or_default(), text: body, step },
+            (_, None) => News::Announced { body },
         };
         (id, at, what)
     }

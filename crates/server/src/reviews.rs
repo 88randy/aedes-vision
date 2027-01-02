@@ -260,6 +260,7 @@ async fn settings(State(app): State<App>, member: Member) -> Result<Json<Setting
     .fetch_one(&mut *tx)
     .await?;
     let wolbachia = crate::wolbachia::read_rule(&mut tx).await?;
+    let heat = crate::heat::read_rule(&mut tx).await?;
     Ok(Json(Settings {
         max_distance_m,
         max_clock_min,
@@ -271,6 +272,7 @@ async fn settings(State(app): State<App>, member: Member) -> Result<Json<Setting
         reading: Frequency { before_days, releasing_days, after_days, established_days },
         density_gap_percent,
         wolbachia,
+        heat,
     }))
 }
 
@@ -285,7 +287,8 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
                 loan_terms = $6, work_days = $7, wolbachia_threshold = $8, wolbachia_periods = $9,
                 wolbachia_sample_size = $10, wolbachia_stale_weeks = $11, release_every_days = $12,
                 read_before_days = $13, read_releasing_days = $14, read_after_days = $15,
-                read_established_days = $16, density_gap_percent = $17
+                read_established_days = $16, density_gap_percent = $17, heat_above_c = $18,
+                heat_weeks_after = $19
          where organization_id = $1",
     )
     .bind(member.organization)
@@ -305,6 +308,8 @@ async fn change_settings(State(app): State<App>, member: Member, Json(new): Json
     .bind(new.reading.after_days)
     .bind(new.reading.established_days)
     .bind(new.density_gap_percent)
+    .bind(new.heat.above_c.map(|above| above as f32))
+    .bind(new.heat.weeks_after)
     .execute(&mut *tx)
     .await?;
     member.did(&mut tx, Deed::SettingsChanged).await?;

@@ -231,7 +231,8 @@ async fn update_center(
             tracing::info!(%center, places = places.len(), past_days, "weather brought");
         }
     }
-    Ok(())
+    // The days just brought may have completed a heat spell the supervisors have not heard about.
+    crate::heat::note(pool, organization, center).await
 }
 
 async fn needed(conn: &mut PgConnection, center: Uuid) -> sqlx::Result<BTreeSet<(i16, i16)>> {

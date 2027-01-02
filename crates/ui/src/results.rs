@@ -346,6 +346,9 @@ pub fn Bars(
     /// From this week on, the bars are drawn apart: something began, such as the first release.
     #[prop(default = None)]
     since: Option<Date>,
+    /// Weeks to draw with a hatched background, each with the one line that says why.
+    #[prop(optional)]
+    watched: Vec<(Date, String)>,
 ) -> impl IntoView {
     let highest = values.iter().filter_map(|v| v.1).fold(0.0, f64::max);
     let top = top.unwrap_or(if highest > 0.0 { highest } else { 1.0 });
@@ -365,12 +368,19 @@ pub fn Bars(
                 (region::week_start().week(week_start).number.to_string(), dates::week(week_start))
             };
             let after = since.is_some_and(|since| week_start >= since);
+            let watch = watched.iter().find(|(week, _)| *week == week_start).map(|(_, why)| why.clone());
             view! {
                 <button
-                    class=if after { "bar-slot after" } else { "bar-slot" }
+                    class=match (after, watch.is_some()) {
+                        (true, true) => "bar-slot after watched",
+                        (true, false) => "bar-slot after",
+                        (false, true) => "bar-slot watched",
+                        (false, false) => "bar-slot",
+                    }
                     aria-label={
                         let said = note.as_ref().map_or_else(|| format!("{whole}: {text}"), |note| format!("{whole}: {text}, {note}"));
-                        if after { format!("{said}, {}", t!("después de la primera liberación")) } else { said }
+                        let said = if after { format!("{said}, {}", t!("después de la primera liberación")) } else { said };
+                        match &watch { Some(why) => format!("{said}, {why}"), None => said }
                     }
                     aria-current=(week_start == current).then_some("true")
                     on:click=move |_| start.set(week_start)

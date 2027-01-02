@@ -121,7 +121,7 @@ export async function api<T>(
     data: body,
     headers: { "x-aedes": "1" },
   });
-  expect(reply.status(), path).toBe(200);
+  expect(reply.status(), `${path}: ${await reply.text()}`).toBe(200);
   return reply.json();
 }
 

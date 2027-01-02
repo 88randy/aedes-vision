@@ -31,6 +31,7 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El rango probable dice entre qué valores está el porcentaje real. Con más mosquitos, es más angosto."),
             t!("La situación de cada cuadrante dice si está arriba del objetivo y cuántas mediciones seguidas lleva. El mapa usa los mismos colores."),
             t!("El objetivo, las mediciones seguidas y los mosquitos mínimos por semana se cambian en Organización, Ajustes."),
+            t!("Las semanas rayadas siguen a un día de calor. El calor daña a Wolbachia; la app solo señala la coincidencia en el tiempo."),
         ],
         "/dengue" => vec![
             t!("Compara los casos de dengue de la zona con liberaciones contra los de una zona parecida que no las recibe."),

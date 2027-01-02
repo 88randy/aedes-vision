@@ -100,5 +100,22 @@ fn Row(notice: Notice) -> impl IntoView {
             }
             .into_any()
         }
+        News::Heat { center, highest, started_on, ended_on } => view! {
+            <li>
+                <a href="/wolbachia" on:click=|_| close_menus()>
+                    <strong>{t!("Calor en {}", center)}</strong>
+                    <span class="brief">
+                        {t!(
+                            "Del {} al {} la temperatura llegó a {} °C. Una medición de Wolbachia de las semanas que siguen se lee con eso en mente.",
+                            dates::day(started_on),
+                            dates::day(ended_on),
+                            crate::measures::decimals(highest, 1),
+                        )}
+                    </span>
+                    {when}
+                </a>
+            </li>
+        }
+        .into_any(),
     }
 }

@@ -20,6 +20,7 @@ mod devices;
 pub mod error;
 mod field;
 mod filters;
+pub mod heat;
 mod history;
 mod incidents;
 mod inventory;

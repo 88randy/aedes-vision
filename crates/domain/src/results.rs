@@ -166,7 +166,7 @@ pub struct Reason {
 
 /// When a visit needs attention, how much fits in a day, how long routes are kept, and what is signed for a
 /// motorcycle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub max_distance_m: i32,
     pub max_clock_min: i32,
@@ -183,6 +183,8 @@ pub struct Settings {
     pub loan_terms: String,
     /// What it asks before saying that Wolbachia took hold in a quadrant.
     pub wolbachia: crate::wolbachia::Rule,
+    /// What it calls a heat spell, and for how long afterwards a measurement is read in its light.
+    pub heat: crate::heat::HeatRule,
 }
 
 impl Settings {
@@ -198,6 +200,7 @@ impl Settings {
             && (10..=5000).contains(&self.loan_terms.trim().chars().count())
             && !self.loan_terms.contains('\0')
             && self.wolbachia.is_valid()
+            && self.heat.is_valid()
     }
 }
 

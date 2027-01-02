@@ -166,6 +166,8 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
                                   rain_mm, wind_kmh, wind_from, is_forecast)
          select $1, id, 1, 1, now(), 9, 9, 9, 0, 0, 0, false from center where organization_id = $1
          returning $2, $3",
+        "insert into heat_spell (id, organization_id, center_id, started_on, ended_on, highest, above_c)
+         select $1, $1, id, now(), now(), 40, 38 from center where organization_id = $1 returning $2, $3",
         "insert into accepted_problem (visit_id, kind, amount, organization_id, accepted_by)
          values ($1, 'far', 0, $1, $2) returning $3",
         "insert into supply (id, organization_id, name, unit, expires) values ($1, $1, 'Bolsas', 'piece', false)
