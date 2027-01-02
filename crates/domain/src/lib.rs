@@ -19,6 +19,7 @@ pub mod notices;
 pub mod people;
 pub mod phone;
 pub mod points;
+pub mod programme;
 pub mod push;
 pub mod region;
 pub mod releases;

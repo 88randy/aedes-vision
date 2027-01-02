@@ -189,6 +189,7 @@ deeds! {
         ResultsExported "results_exported"
         PaddlesExported "paddles_exported"
         MovementsDownloaded "movements_downloaded"
+        ProgrammeExported "programme_exported"
     }
 }
 

@@ -40,6 +40,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("El archivo nacional llega por municipio, no por cuadrante: sirve de contexto y de línea base."),
             t!("La app pone las dos series lado a lado; no dice cuánto del cambio se debe a Wolbachia."),
         ],
+        "/programa" => vec![
+            t!("Junta en una hoja todo lo del centro: cobertura, Wolbachia, ovitrampas, lectura y dengue, cuadrante por cuadrante."),
+            t!("Cada cifra es la de su propia pantalla; aquí solo se ponen lado a lado para el periodo que elijas."),
+            t!("Un cuadrante sin trabajo en el periodo aparece marcado, no se esconde ni se cuenta como cero."),
+            t!("La hoja se imprime con la hora de corte y con cómo se calcula cada indicador."),
+            t!("El archivo para Excel trae una fila por cuadrante y semana, para quien quiera analizarlo aparte."),
+        ],
         "/cobertura" => vec![
             t!("Dice cuánto terreno tiene el centro, cuánto alcanzan las liberaciones y qué tanto se cumplió el plan."),
             t!("La superficie sale de la forma con la que se dibujó cada cuadrante; no se captura a mano."),

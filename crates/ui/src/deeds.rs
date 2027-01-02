@@ -124,6 +124,7 @@ fn says(deed: Deed) -> &'static str {
         Deed::LabelsCreated => t!("Creó etiquetas"),
         Deed::ResultsExported => t!("Descargó los resultados"),
         Deed::PaddlesExported => t!("Descargó las papeletas"),
+        Deed::ProgrammeExported => t!("Descargó los indicadores del programa"),
         Deed::MovementsDownloaded => t!("Descargó los movimientos de inventario"),
     }
 }

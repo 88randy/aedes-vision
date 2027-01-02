@@ -42,7 +42,7 @@ fn standing_look(standing: Standing) -> &'static str {
 }
 
 /// What each situation is called, and the colour it wears.
-fn standing_name(standing: Standing) -> (&'static str, &'static str) {
+pub fn standing_name(standing: Standing) -> (&'static str, &'static str) {
     match standing {
         Standing::NotMeasured => (t!("Sin medir"), ""),
         Standing::TooFew => (t!("Faltan mosquitos"), ""),

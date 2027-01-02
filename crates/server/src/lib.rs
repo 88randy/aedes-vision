@@ -37,6 +37,7 @@ mod organizations;
 mod people;
 pub mod photos;
 mod points;
+mod programme;
 pub mod push;
 mod records;
 mod releases;
@@ -161,6 +162,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(signatures::routes())
         .merge(wolbachia::routes())
         .merge(coverage::routes())
+        .merge(programme::routes())
         .merge(monitoring::routes())
         .merge(dengue::routes())
         .merge(weather::routes())
