@@ -101,6 +101,8 @@ fn Sheet(report: Report, done: Callback<()>) -> impl IntoView {
     let control = report.control_total();
     let (has_control, strategy) = (report.has_control(), report.strategy);
     let (zone_km2, missing) = (report.zone_km2, report.counts_without_hatching);
+    // Releases are read by week, so a period is divided by the weeks that had one, never by all of them.
+    let weeks_released = report.zone.iter().filter(|week| week.had_releases()).count() as i64;
     view! {
         <Document
             title=t!("Supresión: eclosión, adultos y liberación de machos")
@@ -124,7 +126,7 @@ fn Sheet(report: Report, done: Callback<()>) -> impl IntoView {
                         </p>
                     }
                 })}
-            <dl class="figures"><Figures zone control has_control zone_km2 /></dl>
+            <dl class="figures"><Figures zone control has_control zone_km2 weeks_released /></dl>
             {(!has_control)
                 .then(|| {
                     view! {
@@ -165,7 +167,7 @@ fn Sheet(report: Report, done: Callback<()>) -> impl IntoView {
 
 /// What the zone did and what its control did, one beside the other.
 #[component]
-fn Figures(zone: ZoneWeek, control: ZoneWeek, has_control: bool, zone_km2: f64) -> impl IntoView {
+fn Figures(zone: ZoneWeek, control: ZoneWeek, has_control: bool, zone_km2: f64, weeks_released: i64) -> impl IntoView {
     let none = || t!("Sin dato").to_owned();
     let tile = move |label: String, value: Option<String>, detail: String| {
         view! {
@@ -211,17 +213,18 @@ fn Figures(zone: ZoneWeek, control: ZoneWeek, has_control: bool, zone_km2: f64) 
             ),
         )}
         {tile(
-            t!("Machos liberados por {}", area_unit()),
-            zone.released_per_km2(zone_km2).map(per_surface),
-            t!("{} en total", count(usize::try_from(zone.released_males).unwrap_or(0), t!("macho"), t!("machos"))),
+            t!("Machos liberados por {} a la semana", area_unit()),
+            zone.released_per_km2(zone_km2, weeks_released).map(per_surface),
+            t!(
+                "{} en {}",
+                count(usize::try_from(zone.released_males).unwrap_or(0), t!("macho"), t!("machos")),
+                count(usize::try_from(weeks_released).unwrap_or(0), t!("semana"), t!("semanas")),
+            ),
         )}
         {tile(
-            t!("Liberados por cada macho silvestre").to_owned(),
-            zone.release_ratio().map(|ratio| t!("{} a 1", short(ratio))),
-            t!(
-                "{} capturados",
-                count(usize::try_from(zone.males).unwrap_or(0), t!("macho silvestre"), t!("machos silvestres")),
-            ),
+            t!("Machos silvestres por trampa y noche").to_owned(),
+            zone.males_per_trap_night().map(short),
+            against(zone.males_per_trap_night(), control.males_per_trap_night(), t!("la colecta")),
         )}
     }
 }

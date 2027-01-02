@@ -159,8 +159,8 @@ test("a suppression center reads its hatching, its adult traps and its control z
   expect(quadrants).not.toContain("C-2");
   await panel.getByRole("button", { name: "Guardar" }).click();
   await panel.waitFor({ state: "detached" });
-  await page.getByText("20,000 a 1").waitFor();
-  expect(await figure("Liberados por cada macho silvestre")).toBe("20,000 a 1");
+  await page.getByText("20,000 machos en 1 semana").waitFor();
+  expect(await figure("Machos silvestres por trampa y noche")).toBe("1");
   await shot(page, "w76-suppression", { fullPage: true });
 
   // It reads the same on a phone, with nothing spilling over the side.

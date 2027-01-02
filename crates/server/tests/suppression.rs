@@ -267,8 +267,7 @@ async fn males_are_released_over_the_treated_zone_and_never_over_its_control(poo
     let report = one.report().await;
     let zone = report.zone_total();
     assert_eq!(zone.released_males, 50_000);
-    assert_eq!(zone.release_ratio(), Some(100.0), "fifty thousand released for five hundred wild males caught");
-    assert_eq!(zone.released_per_km2(report.zone_km2), Some(50_000.0));
+    assert_eq!(zone.released_per_km2(report.zone_km2, 1), Some(50_000.0), "a week of releases over a square km");
     assert_eq!(report.control_total().released_males, 0);
 
     let into_control = json!({ "area_id": one.control, "released_on": one.today, "males": 10 });
