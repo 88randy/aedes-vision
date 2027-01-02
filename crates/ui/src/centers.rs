@@ -1,6 +1,7 @@
 use aedes_domain::{
     access::{Center, CenterPlace, City},
     people::{CenterChange, NewCenter},
+    suppression::Strategy,
 };
 use leptos::prelude::*;
 use leptos_router::{
@@ -89,6 +90,18 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
     let days = RwSignal::new(place.work_days.unwrap_or_else(|| vec![1, 2, 3, 4, 5]));
     let home = RwSignal::new(place.home);
     let municipality = RwSignal::new(place.municipality.unwrap_or_default());
+    let strategy = RwSignal::new(place.strategy.as_str().to_owned());
+    let strategies = Strategy::ALL
+        .map(|one| {
+            let name = match one {
+                Strategy::Replacement => t!("Cápsulas de huevos, para que Wolbachia se establezca"),
+                Strategy::Suppression => t!("Machos, para que los huevos silvestres no eclosionen"),
+                Strategy::Both => t!("Las dos cosas"),
+            };
+            let chosen = one == place.strategy;
+            view! { <option value=one.as_str() selected=chosen>{name}</option> }
+        })
+        .collect_view();
     let has_more = RwSignal::new(has_own_days.get_untracked() || zone.with_untracked(|zone| !zone.is_empty()));
     let region = Signal::derive(move || work.organization.value().map(|o| o.region));
     // In a country with a single hour there is nothing else to ask.
@@ -111,6 +124,7 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
             work_days: has_own_days.get_untracked().then(|| days.get_untracked()),
             home: home.get_untracked(),
             municipality: municipality.with_untracked(|key: &String| (!key.is_empty()).then(|| key.clone())),
+            strategy: Strategy::parse(&strategy.get_untracked()).unwrap_or_default(),
         };
         let request = async move {
             match id {
@@ -154,6 +168,15 @@ fn Edit(center: Option<Center>, close: Callback<()>) -> impl IntoView {
                         />
                         <Show when=move || has_own_days.get()><DaysChoice days /></Show>
                         <MunicipalityField value=municipality />
+                        <div class="field">
+                            <label for="field-estrategia">{t!("Qué libera este centro")}</label>
+                            <select
+                                id="field-estrategia"
+                                on:change=move |e| strategy.set(event_target_value(&e))
+                            >
+                                {strategies}
+                            </select>
+                        </div>
                     </div>
                 </details>
                 {(!is_new)

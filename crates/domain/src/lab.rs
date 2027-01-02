@@ -85,6 +85,9 @@ pub struct EggCount {
     pub counted_at: OffsetDateTime,
     /// Seconds of work on the photo, without pauses.
     pub active_s: Option<i32>,
+    /// Of these eggs, the ones that hatched. Empty where the lab did not watch them hatch: suppression
+    /// programmes need the rate, replacement ones do not.
+    pub hatched: Option<i32>,
     /// Why it no longer counts.
     pub void_reason: Option<String>,
 }
@@ -96,6 +99,8 @@ pub struct NewCount {
     pub marks: Vec<Mark>,
     #[serde(default)]
     pub active_s: Option<i32>,
+    #[serde(default)]
+    pub hatched: Option<i32>,
     pub corrects: Option<Correction>,
 }
 

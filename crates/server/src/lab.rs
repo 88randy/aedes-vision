@@ -193,6 +193,7 @@ struct CountRow {
     display_name: String,
     counted_at: OffsetDateTime,
     active_s: Option<i32>,
+    hatched: Option<i32>,
     void_reason: Option<String>,
 }
 
@@ -234,7 +235,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
     .fetch_optional(&mut *conn)
     .await?;
     let counts: Vec<CountRow> = sqlx::query_as(
-        "select c.id, c.mark_x, c.mark_y, c.mark_width, c.mark_height, u.display_name, c.counted_at, c.active_s, c.void_reason
+        "select c.id, c.mark_x, c.mark_y, c.mark_width, c.mark_height, u.display_name, c.counted_at, c.active_s, c.hatched, c.void_reason
          from egg_count c join membership m on m.id = c.counted_by join app_user u on u.id = m.user_id
          where c.visit_id = $1 order by c.voided_at desc nulls first",
     )
@@ -258,6 +259,7 @@ async fn read(conn: &mut PgConnection, visit: Uuid) -> Result<Bag> {
                 counted_by: c.display_name,
                 counted_at: c.counted_at,
                 active_s: c.active_s,
+                hatched: c.hatched,
                 void_reason: c.void_reason,
             })
             .collect(),
@@ -374,6 +376,10 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
         .fetch_optional(&mut *tx)
         .await?;
     let (width, height) = size.ok_or(ApiError::NotFound)?;
+    // Hatched eggs are a part of the eggs counted, never more.
+    if new.hatched.is_some_and(|hatched| hatched < 0 || hatched as usize > new.marks.len()) {
+        return Err(ApiError::Invalid("invalid_hatched"));
+    }
     if !new.marks.iter().all(|mark| mark.fits(width, height)) {
         return Err(ApiError::Invalid("invalid_mark"));
     }
@@ -426,8 +432,8 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     }
     sqlx::query(
         "insert into egg_count (id, organization_id, visit_id, photo_id, mark_x, mark_y, counted_by,
-                                mark_width, mark_height, active_s)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                                mark_width, mark_height, active_s, hatched)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(Uuid::now_v7())
     .bind(member.organization)
@@ -439,6 +445,7 @@ async fn count(State(app): State<App>, member: Member, Json(new): Json<NewCount>
     .bind(widths)
     .bind(heights)
     .bind(active)
+    .bind(new.hatched)
     .execute(&mut *tx)
     .await
     .map_err(taken("already_counted"))?;

@@ -575,6 +575,7 @@ fn Marking(
         );
     let changing = RwSignal::new(false);
     let reason = RwSignal::new(String::new());
+    let hatched = RwSignal::new(String::new());
     let sure = RwSignal::new(false);
     let is_empty = move || desk.steps.with(|steps| steps.marks.is_empty());
     let ask_again = move || saw_eggs && is_empty();
@@ -590,7 +591,8 @@ fn Marking(
             total => t!("{code}: {} guardados.", eggs(total)),
         };
         let corrects = corrects.map(|count_id| Correction { count_id, reason: reason.get_untracked() });
-        let body = NewCount { visit_id: visit, photo_id, marks, active_s: Some(worked()), corrects };
+        let hatched = hatched.get_untracked().trim().parse().ok();
+        let body = NewCount { visit_id: visit, photo_id, marks, active_s: Some(worked()), hatched, corrects };
         sending.run(async move { api::post::<()>("/api/lab/counts", &body).await }, move |()| {
             is_saved.set(true);
             key.with_value(|key| forget(key));
@@ -645,6 +647,18 @@ fn Marking(
                                 </div>
                             }
                         })}
+                    <Show when=move || !is_empty()>
+                        <details class="more">
+                            <summary>{t!("¿Cuántos eclosionaron? (programas de supresión)")}</summary>
+                            <div class="field">
+                                <label for="count-hatched">{t!("Huevos que eclosionaron")}</label>
+                                <input id="count-hatched" type="number" min=0 bind:value=hatched />
+                                <p class="soft">
+                                    {t!("Déjalo vacío si no se observó la eclosión: un conteo sin este dato no entra en la tasa.")}
+                                </p>
+                            </div>
+                        </details>
+                    </Show>
                     <Show when=ask_again>
                         <Check
                             label=t!("En campo vieron huevos, pero revisé la papeleta y no tiene")
