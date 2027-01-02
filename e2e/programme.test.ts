@@ -136,7 +136,7 @@ test("the programme sheet puts every quadrant of a center side by side", async (
 
   // The same figures come out as a file, one row for each quadrant and week.
   const file = await page.evaluate(
-    async (id: string) => {
+    async (id: { center: string; from: string; to: string }) => {
       const reply = await fetch(
         `/api/programme.csv?center_id=${id.center}&from=${id.from}&to=${id.to}&language=es`,
       );
