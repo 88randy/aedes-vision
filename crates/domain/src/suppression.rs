@@ -204,14 +204,16 @@ impl ZoneWeek {
         (self.trap_nights() > 0.0).then(|| self.males as f64 / self.trap_nights())
     }
 
-    /// Released males for each wild male caught, the ratio a programme aims at.
-    pub fn release_ratio(&self) -> Option<f64> {
-        (self.males > 0 && self.released_males > 0).then(|| self.released_males as f64 / self.males as f64)
+    /// Males released over the ground of the zone, in a week. Over several weeks added up, divide by the
+    /// weeks that had a release: what a programme publishes is males per surface and week, never a total.
+    pub fn released_per_km2(&self, area_km2: f64, weeks: i64) -> Option<f64> {
+        (area_km2 > 0.0 && self.released_males > 0 && weeks > 0)
+            .then(|| self.released_males as f64 / area_km2 / weeks as f64)
     }
 
-    /// Males released over the ground of the zone, by week.
-    pub fn released_per_km2(&self, area_km2: f64) -> Option<f64> {
-        (area_km2 > 0.0 && self.released_males > 0).then(|| self.released_males as f64 / area_km2)
+    /// Weeks of this period in which males were released.
+    pub fn had_releases(&self) -> bool {
+        self.released_males > 0
     }
 
     pub fn was_watched(&self) -> bool {
@@ -339,14 +341,14 @@ mod tests {
     }
 
     #[test]
-    fn the_release_ratio_counts_released_males_against_the_wild_ones_caught() {
+    fn released_males_are_read_by_surface_and_by_week() {
         let mut week = made(0, 0, 120.0, 10, 20);
         week.released_males = 200;
-        assert_eq!(week.release_ratio(), Some(10.0));
-        assert_eq!(week.released_per_km2(0.5), Some(400.0));
-        // Without wild males caught there is nothing to compare against.
-        week.males = 0;
-        assert_eq!(week.release_ratio(), None);
+        assert_eq!(week.released_per_km2(0.5, 1), Some(400.0));
+        // Four weeks of releases added up are read as the week they average, not as the total.
+        assert_eq!(week.released_per_km2(0.5, 4), Some(100.0));
+        assert_eq!(week.released_per_km2(0.0, 1), None);
+        assert!(week.had_releases());
     }
 
     #[test]
@@ -376,7 +378,8 @@ mod tests {
         let empty = ZoneWeek::none(day(0), 2027, 1);
         assert!(!empty.was_watched());
         assert_eq!(empty.hatch_rate(), None);
-        assert_eq!(empty.release_ratio(), None);
+        assert_eq!(empty.released_per_km2(1.0, 1), None);
+        assert!(!empty.had_releases());
         assert!(made(1, 0, 0.0, 0, 0).was_watched());
     }
 
