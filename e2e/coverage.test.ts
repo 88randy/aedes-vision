@@ -110,7 +110,10 @@ test("a center shows its ground, its density and what it missed", async () => {
   await shot(page, "w73-people");
   await panel.getByRole("button", { name: "Guardar" }).click();
   await panel.waitFor({ state: "detached" });
-  await page.getByText("9,000 habitantes").waitFor();
+  await page
+    .locator(".figure", { hasText: "Habitantes del territorio" })
+    .getByText("9,000", { exact: true })
+    .waitFor();
   await page.getByText("2,700 viviendas").waitFor();
   await page.getByRole("cell", { name: "Censo de ejemplo, 2020" }).waitFor();
 

@@ -131,7 +131,7 @@ test("a suppression center reads its hatching, its adult traps and its control z
     .waitFor();
 
   // A trap of the treated zone, and a collection of one night with 3 females.
-  await page.getByRole("button", { name: "Agregar trampa" }).click();
+  await page.getByRole("button", { name: "Nueva trampa" }).click();
   const panel = page.getByRole("dialog");
   await panel.getByLabel("Código").fill("BG-1");
   await panel.getByLabel("Nombre").fill("Parque");
@@ -141,7 +141,7 @@ test("a suppression center reads its hatching, its adult traps and its control z
   await panel.waitFor({ state: "detached" });
   await page.getByRole("rowheader", { name: "BG-1" }).waitFor();
 
-  await page.getByRole("button", { name: "Registrar colecta" }).click();
+  await page.getByRole("button", { name: "Nueva colecta" }).click();
   await panel.getByLabel("Hembras").fill("3");
   await panel.getByLabel("Machos").fill("1");
   await panel.getByRole("button", { name: "Guardar" }).click();
@@ -150,9 +150,7 @@ test("a suppression center reads its hatching, its adult traps and its control z
   expect(await figure("Hembras por trampa y noche")).toBe("3");
 
   // Males released over the treated zone, never over its control.
-  await page
-    .getByRole("button", { name: "Registrar liberación de machos" })
-    .click();
+  await page.getByRole("button", { name: "Nueva liberación" }).click();
   await panel.getByLabel("Machos liberados").fill("20000");
   const quadrants = await panel.getByRole("combobox").first().innerText();
   expect(quadrants).toContain("C-1");

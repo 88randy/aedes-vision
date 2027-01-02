@@ -188,6 +188,7 @@ fn Edit(center: Uuid, point: Option<Point>, points: Remote<Vec<Point>>, close: C
             <Form sending action=if is_new { t!("Agregar punto") } else { t!("Guardar cambios") } submit>
                 <TextField label=t!("Nombre o dirección") value=name />
                 <TextField label=t!("Código") value=code disabled=!is_new />
+                <p class="soft">{t!("Toca el mapa donde está el punto, o escribe sus coordenadas.")}</p>
                 <PointMap marks=Signal::derive(move || mark().into_iter().collect::<Vec<_>>()) pick place=true />
                 <div class="pair">
                     <TextField label=t!("Latitud") value=latitude />

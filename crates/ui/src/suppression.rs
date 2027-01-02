@@ -11,6 +11,7 @@ use crate::{
     api, dates,
     document::{Document, PrintButton},
     feedback::tell,
+    map::{Mark, PointMap},
     measures::{area_unit, count, number, per_surface, short, whole},
     parts::{CenterChoice, Form, Nothing, Panel, Remote, Sending, Shape, TextField, remote, work},
     results::Bars,
@@ -50,13 +51,13 @@ pub fn Suppression() -> impl IntoView {
                             let has_areas = !report.areas.is_empty();
                             view! {
                                 <button type="button" on:click=move |_| open.set(Some(Open::Trap))>
-                                    {t!("Agregar trampa")}
+                                    {t!("Nueva trampa")}
                                 </button>
                                 {has_traps
                                     .then(|| {
                                         view! {
                                             <button type="button" on:click=move |_| open.set(Some(Open::Catch))>
-                                                {t!("Registrar colecta")}
+                                                {t!("Nueva colecta")}
                                             </button>
                                         }
                                     })}
@@ -64,7 +65,7 @@ pub fn Suppression() -> impl IntoView {
                                     .then(|| {
                                         view! {
                                             <button type="button" on:click=move |_| open.set(Some(Open::Release))>
-                                                {t!("Registrar liberación de machos")}
+                                                {t!("Nueva liberación")}
                                             </button>
                                         }
                                     })}
@@ -433,6 +434,17 @@ fn TrapForm(areas: Vec<Quadrant>, done: Callback<()>, close: Callback<()>) -> im
     let longitude = RwSignal::new(String::new());
     let options =
         areas.into_iter().map(|one| view! { <option value=one.id.to_string()>{one.code}</option> }).collect_view();
+    // Where the trap stands is pointed at on the map; the two numbers stay for whoever has them on paper.
+    let mark = move || {
+        let (lat, lon) = (latitude.get().trim().parse().ok()?, longitude.get().trim().parse().ok()?);
+        Some(Mark { id: "here".to_owned(), code: String::new(), lat, lon, look: "selected" })
+    };
+    let pick = Callback::new(move |place: String| {
+        if let Some((lat, lon)) = place.split_once(',') {
+            latitude.set(lat.to_owned());
+            longitude.set(lon.to_owned());
+        }
+    });
     let submit = move || {
         let Some(center) = work().center() else {
             return sending.message.set(t!("Elige el centro."));
@@ -470,8 +482,12 @@ fn TrapForm(areas: Vec<Quadrant>, done: Callback<()>, close: Callback<()>) -> im
                         {options}
                     </select>
                 </div>
-                <TextField label=t!("Latitud") value=latitude />
-                <TextField label=t!("Longitud") value=longitude />
+                <p class="soft">{t!("Toca el mapa donde está la trampa, o escribe sus coordenadas.")}</p>
+                <PointMap marks=Signal::derive(move || mark().into_iter().collect::<Vec<_>>()) pick place=true />
+                <div class="pair">
+                    <TextField label=t!("Latitud") value=latitude />
+                    <TextField label=t!("Longitud") value=longitude />
+                </div>
             </Form>
         </Panel>
     }

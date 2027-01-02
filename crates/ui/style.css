@@ -447,6 +447,21 @@ button {
   cursor: progress;
 }
 
+/* A quiet button that stands next to a primary one, in a header or a table. */
+.ghost {
+  min-height: 40px;
+  padding: 0 16px;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--control);
+}
+
+.ghost:hover {
+  background: var(--hover);
+  border-color: var(--line);
+}
+
 .quiet {
   min-height: 40px;
   padding: 0 12px;
@@ -1771,6 +1786,13 @@ main.page .pages a:focus-visible {
   gap: 12px;
 }
 
+/* Six read as two rows of three, never five and one left alone on its line. */
+@media screen and (min-width: 1000px) {
+  .figures:has(> .figure:nth-child(6):nth-last-child(1)) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 .figure {
   display: grid;
   grid-template-rows: auto auto minmax(1.5em, auto);
@@ -2477,6 +2499,12 @@ main.page a.button:hover {
   background: var(--surface);
   border-radius: var(--radius);
   border: 1px solid var(--edge);
+}
+
+/* A group of choices is as wide as its choices, not as wide as the page. */
+.tools[role="group"] {
+  width: fit-content;
+  max-width: 100%;
 }
 
 .tools > div {
