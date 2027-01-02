@@ -2688,5 +2688,3 @@ La hoja se imprime con la hora de corte y con cómo se calcula cada indicador. =
 El archivo para Excel trae una fila por cuadrante y semana, para quien quiera analizarlo aparte. = The file for Excel holds one row for each quadrant and week, for whoever wants to analyse it apart.
 Informe del programa = Programme report
 Apego = Adherence
-Ovitrampas = Ovitraps
-Lectura = Reading
