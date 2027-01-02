@@ -213,6 +213,21 @@ impl Mail {
                 };
                 (format!("{person} {did} {code}"), text.clone(), Some(format!("{}/incidencias/{code}", self.site)))
             }
+            News::Heat { center, highest, started_on, ended_on } => {
+                let title = language.pick("Calor en", "Heat in");
+                let text = if language == Language::Es {
+                    format!(
+                        "Del {started_on} al {ended_on} la temperatura llegó a {highest:.1} °C. Una medición de \
+                         Wolbachia de las semanas que siguen se lee con eso en mente; quizá convenga muestrear otra vez."
+                    )
+                } else {
+                    format!(
+                        "From {started_on} to {ended_on} the temperature reached {highest:.1} °C. A Wolbachia \
+                         measurement of the weeks that follow is read with that in mind; sampling again may help."
+                    )
+                };
+                (format!("{title} {center}"), text, Some(format!("{}/wolbachia", self.site)))
+            }
         }
     }
 }

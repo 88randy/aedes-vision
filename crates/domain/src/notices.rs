@@ -1,11 +1,11 @@
 //! What the web tells each person, and what the development team writes to everyone.
 
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Something that happened and that this person should know.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Notice {
     pub id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
@@ -15,7 +15,7 @@ pub struct Notice {
     pub what: News,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum News {
     /// From the development team.
@@ -27,6 +27,14 @@ pub enum News {
         person: String,
         text: String,
         step: IncidentNews,
+    },
+    /// A heat spell was seen in the weather of a center. It says what happened, never what it caused.
+    Heat {
+        center: String,
+        /// The hottest reading of the spell, in degrees Celsius.
+        highest: f64,
+        started_on: Date,
+        ended_on: Date,
     },
 }
 

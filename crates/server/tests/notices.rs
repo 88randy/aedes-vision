@@ -30,6 +30,7 @@ async fn told(client: &mut Client) -> Vec<(String, bool)> {
     let text = |notice: Notice| match notice.what {
         News::Announced { body } => (body, notice.is_new),
         News::Incident { text, step, .. } => (format!("{step:?}: {text}"), notice.is_new),
+        News::Heat { center, highest, .. } => (format!("heat in {center}: {highest}"), notice.is_new),
     };
     notices(client).await.into_iter().map(text).collect()
 }

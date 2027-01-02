@@ -1,6 +1,7 @@
 //! Visits that need someone to look at them, and when that happens.
 
 use aedes_domain::filters::Page;
+use aedes_domain::heat::HeatRule;
 use aedes_domain::monitoring::Frequency;
 use aedes_domain::results::{AcceptProblem, Problem, ProblemKind, Review, Settings};
 use aedes_domain::wolbachia::Rule;
@@ -16,7 +17,7 @@ use crate::{
     filters::{Few, Filter, FilterBar, Filters, InCenter, Pages, Period, PersonFilter, QuadrantFilter, Search},
     history::Record,
     map::{Mark, PointMap},
-    measures::{count, distance, length_read, length_unit, length_written},
+    measures::{count, decimals, distance, length_read, length_unit, length_written},
     parts::{CenterChoice, DaysChoice, Form, Nothing, Remote, Sending, Shape, WithReason, remote, work},
     region::is_imperial,
 };
@@ -327,6 +328,9 @@ fn RulesForm(settings: Settings) -> impl IntoView {
     let after = RwSignal::new(settings.reading.after_days.to_string());
     let established = RwSignal::new(settings.reading.established_days.to_string());
     let density_gap = RwSignal::new(settings.density_gap_percent.to_string());
+    // Empty means the organization has not set a threshold: nothing is called heat until it does.
+    let heat_above = RwSignal::new(settings.heat.above_c.map(|above| decimals(above, 1)).unwrap_or_default());
+    let heat_weeks = RwSignal::new(settings.heat.weeks_after.to_string());
     let submit = move || {
         let read = |value: RwSignal<String>| value.get_untracked().trim().parse().unwrap_or(0);
         let body = Settings {
@@ -349,6 +353,10 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 periods: read(periods),
                 sample_size: read(sample_size),
                 stale_weeks: read(stale_weeks),
+            },
+            heat: HeatRule {
+                above_c: heat_above.get_untracked().trim().replace(',', ".").parse().ok(),
+                weeks_after: read(heat_weeks),
             },
         };
         sending.run(async move { api::put::<()>("/api/settings", &body).await }, |()| tell(t!("Ajustes guardados.")));
@@ -385,6 +393,20 @@ fn RulesForm(settings: Settings) -> impl IntoView {
                 {row("periods", t!("Mediciones seguidas para decir que ya se estableció"), t!("mediciones"), periods, ("1", "12"))}
                 {row("sample-size", t!("Mosquitos mínimos por semana para que el porcentaje cuente"), t!("mosquitos"), sample_size, ("1", "1000"))}
                 {row("stale-weeks", t!("La medición es vieja después de"), t!("semanas"), stale_weeks, ("1", "52"))}
+            <h2>{t!("Calor")}</h2>
+                <div class="field">
+                    <label for="heat-above">{t!("Un día cuenta como calor cuando su máxima llega a")}</label>
+                    <span class="measured">
+                        <input id="heat-above" type="number" min="20" max="60" step="0.1" bind:value=heat_above />
+                        <span class="soft">"°C"</span>
+                    </span>
+                </div>
+                {row("heat-weeks", t!("Una medición se lee junto al calor hasta"), t!("semanas"), heat_weeks, ("1", "52"))}
+                <p class="soft">
+                    {t!(
+                        "Sin un número aquí, la app no marca nada: no hay un valor publicado que sirva de estándar. El caso observado en Cairns fue un día de 43.6 °C, con la prevalencia de Wolbachia baja los meses siguientes. La app solo señala la coincidencia en el tiempo; nunca dice que el calor causó el cambio."
+                    )}
+                </p>
             <h2>{t!("Liberaciones")}</h2>
                 {row("rounds", t!("Se vuelve a cada punto de liberación cada"), t!("días"), rounds, ("1", "365"))}
             <h2>{t!("Lectura de trampas")}</h2>

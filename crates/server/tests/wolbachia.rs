@@ -455,3 +455,57 @@ async fn eggs_raised_from_a_bag_are_the_weakest_measurement(pool: PgPool) {
     s.boss.post("/api/pcr/samples", larvae).await.read::<String>();
     assert_eq!(s.samples("").await[0].method, Method::HabitatLarvae);
 }
+
+/// Heat spells are seen in the weather already stored, and the measurements that follow carry their mark.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_heat_spell_is_seen_in_the_weather_and_watches_the_weeks_after_it(pool: PgPool) {
+    let mut s = setup(&pool, "calor").await;
+    // Three hot days in a row, one cooler day, then another hot one.
+    let weather = |day: Date, highest: f64| {
+        sqlx::query(
+            "insert into weather_day (organization_id, center_id, latitude, longitude, day, temperature, lowest,
+                                      highest, rain_mm, wind_kmh, wind_from, is_forecast)
+             values ($1, $2, 388, -1982, $3, 30, 22, $4, 0, 5, 90, false)",
+        )
+        .bind(s.organization)
+        .bind(s.center)
+        .bind(day)
+        .bind(highest as f32)
+    };
+    let started = s.today - Duration::days(20);
+    for (days, highest) in [(0, 39.0), (1, 43.6), (2, 38.5), (3, 26.0), (4, 41.0)] {
+        weather(started + Duration::days(days), highest).execute(&pool).await.unwrap();
+    }
+
+    // With no threshold set, the weather is just weather.
+    assert!(s.prevalence().await.heat.is_empty(), "nothing is heat until the organization says what heat is");
+    let mut settings: Settings = s.boss.get("/api/settings").await.read();
+    settings.heat.above_c = Some(38.0);
+    settings.heat.weeks_after = 4;
+    s.boss.put("/api/settings", serde_json::to_value(&settings).unwrap()).await.read::<()>();
+
+    // The spells are written down when the weather is brought, once.
+    for _ in 0..2 {
+        aedes_server::heat::note(&pool, s.organization, s.center).await.unwrap();
+    }
+    let spells = s.prevalence().await.heat;
+    assert_eq!(spells.len(), 2, "the cool day splits them, and nothing is written twice");
+    assert_eq!(spells[0].started_on, started);
+    assert_eq!(spells[0].ended_on, started + Duration::days(2));
+    assert_eq!(spells[0].highest, f64::from(43.6_f32), "the hottest reading of the spell");
+    assert_eq!(spells[0].days(), 3);
+
+    // A measurement taken inside the window is watched; one before the spell is not.
+    let rule = s.prevalence().await.heat_rule;
+    assert!(spells[0].watches(s.today, rule));
+    assert!(!spells[0].watches(started - Duration::days(1), rule));
+
+    // A threshold no thermometer would read is refused, and nothing is changed.
+    let mut wrong: Settings = s.boss.get("/api/settings").await.read();
+    wrong.heat.above_c = Some(99.0);
+    s.boss
+        .put("/api/settings", serde_json::to_value(&wrong).unwrap())
+        .await
+        .fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings");
+    assert_eq!(s.prevalence().await.heat_rule.above_c, Some(38.0));
+}

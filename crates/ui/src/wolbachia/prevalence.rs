@@ -1,5 +1,6 @@
 //! How many mosquitoes carry Wolbachia, in the center and in each quadrant.
 
+use aedes_domain::heat::watching;
 use aedes_domain::wolbachia::{
     DengueSamples, Establishment, PERIODS, Prevalence, QuadrantPrevalence, Rule, Standing, Tested,
 };
@@ -12,7 +13,7 @@ use crate::map::{AreaMap, AreaMark, center_map};
 use crate::words::t;
 use crate::{
     dates,
-    measures::{count, number, short},
+    measures::{count, decimals, number, short},
     parts::{CenterChoice, Nothing, Remote, Shape, WeekChoice, remote, work},
     results::Bars,
 };
@@ -120,13 +121,44 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
     let measured = report.quadrants.iter().filter(|q| q.tested.total() > 0).count();
     let ready = report.quadrants.iter().filter(|q| q.establishment.standing == Standing::Ready).count();
     let old = report.quadrants.iter().filter(|q| q.establishment.is_stale(last_week, rule)).count();
+    // A week that follows a heat spell is hatched: heat damages wMel, so a dip there may be temporary. The chart
+    // says the two things happened close in time, never that one caused the other.
+    let heat_rule = report.heat_rule;
+    let spells = report.heat.clone();
+    let watched: Vec<(Date, String)> = report
+        .trend
+        .iter()
+        .filter_map(|(week, _)| {
+            let spell = watching(&spells, *week + time::Duration::days(6), heat_rule)?;
+            Some((
+                *week,
+                t!(
+                    "después del calor del {} al {}, que llegó a {} °C",
+                    dates::day(spell.started_on),
+                    dates::day(spell.ended_on),
+                    decimals(spell.highest, 1),
+                ),
+            ))
+        })
+        .collect();
+    let hot_weeks = watched.len();
     let trend = report.trend.iter().any(|(_, t)| t.total() > 0).then(|| {
         let values = report.trend.iter().map(|(first, t)| (*first, t.prevalence())).collect();
         let notes =
             report.trend.iter().map(|(first, t)| (*first, t!("{} mosquitos", number(whole(t.total()))))).collect();
         let mark = (f64::from(rule.threshold), t!("Objetivo"));
         view! {
-            <Bars title=t!("Mosquitos con Wolbachia") unit=" %" top=Some(100.0) values start mark notes />
+            <Bars title=t!("Mosquitos con Wolbachia") unit=" %" top=Some(100.0) values start mark notes watched />
+            {(hot_weeks > 0)
+                .then(|| {
+                    view! {
+                        <p class="soft">
+                            {t!(
+                                "Las semanas con fondo rayado vienen después de un día de calor. El calor daña a Wolbachia, así que una bajada ahí puede ser pasajera: conviene volver a muestrear. La app solo señala la coincidencia en el tiempo."
+                            )}
+                        </p>
+                    }
+                })}
         }
     });
     if report.quadrants.is_empty() {
@@ -149,7 +181,11 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
             (q.id, q.establishment.standing, share)
         })
         .collect();
-    let rows = report.quadrants.into_iter().map(|q| view! { <Row quadrant=q looked rule last_week /> }).collect_view();
+    let rows = report
+        .quadrants
+        .into_iter()
+        .map(|q| view! { <Row quadrant=q looked rule last_week heat_rule spells=spells.clone() /> })
+        .collect_view();
     view! {
         <dl class="figures">
             <div class="figure">
@@ -225,7 +261,14 @@ fn Report(report: Prevalence, start: RwSignal<Date>) -> impl IntoView {
 }
 
 #[component]
-fn Row(quadrant: QuadrantPrevalence, looked: bool, rule: Rule, last_week: Date) -> impl IntoView {
+fn Row(
+    quadrant: QuadrantPrevalence,
+    looked: bool,
+    rule: Rule,
+    last_week: Date,
+    heat_rule: aedes_domain::heat::HeatRule,
+    spells: Vec<aedes_domain::heat::HeatSpell>,
+) -> impl IntoView {
     let tested = quadrant.tested;
     let enough = tested.total() >= i64::from(rule.sample_size);
     let share = match tested.prevalence().filter(|_| enough) {
@@ -253,6 +296,18 @@ fn Row(quadrant: QuadrantPrevalence, looked: bool, rule: Rule, last_week: Date) 
         None => when,
     };
     let old = establishment.is_stale(last_week, rule);
+    // The last measurement may have been taken in the weeks after a heat spell, when a dip can be temporary.
+    let after_heat = establishment
+        .last_measured
+        .and_then(|day| watching(&spells, day + time::Duration::days(6), heat_rule))
+        .map(|spell| {
+            t!(
+                "Medida después del calor del {} al {}, que llegó a {} °C.",
+                dates::day(spell.started_on),
+                dates::day(spell.ended_on),
+                decimals(spell.highest, 1),
+            )
+        });
     let methods = quadrant
         .methods
         .iter()
@@ -269,6 +324,12 @@ fn Row(quadrant: QuadrantPrevalence, looked: bool, rule: Rule, last_week: Date) 
                     <span class=if old { "badge warn" } else { "" }>{t!("Última medición: {}", measured)}</span>
                 </p>
                 {(!since.is_empty()).then(|| view! { <p class="soft">{since}</p> })}
+                {after_heat
+                    .map(|why| {
+                        view! {
+                            <p class="soft"><span class="badge warn">{t!("Después de calor")}</span>" "{why}</p>
+                        }
+                    })}
                 {(!methods.is_empty())
                     .then(|| {
                         let warning = only_eggs

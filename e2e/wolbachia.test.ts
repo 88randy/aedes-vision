@@ -252,3 +252,88 @@ test("mosquitoes are sampled, sent, tested and read by quadrant", async () => {
   expect(await width()).toBeLessThanOrEqual(390);
   expect(problems).toEqual([]);
 }, 90_000);
+
+test("a heat spell marks the weeks that follow it", async () => {
+  await server.createAdmin("Centro Sur", "sol@example.test");
+  const { page, problems } = await open(browser, server.url);
+  await enterAsAdmin(page, "sol@example.test");
+  await page.getByRole("link", { name: "Ir a Centros" }).waitFor();
+  const center = await api<{ id: string }>(page, "/centers", {
+    code: "CS",
+    name: "Centro Sur",
+  });
+  const quadrant = crypto.randomUUID();
+  await api(page, "/territory/save", {
+    items: [
+      {
+        id: quadrant,
+        kind: "quadrant",
+        code: "C-1",
+        center_id: center.id,
+        place: {
+          area: [
+            [
+              [-99.14, 19.428],
+              [-99.135, 19.428],
+              [-99.135, 19.438],
+              [-99.14, 19.438],
+              [-99.14, 19.428],
+            ],
+          ],
+        },
+        before: null,
+      },
+    ],
+    decisions: {},
+    reason: "",
+  });
+
+  // The organization says what heat is; without that number nothing is ever marked.
+  await page.goto("/ajustes");
+  await page
+    .getByLabel("Un día cuenta como calor cuando su máxima llega a")
+    .fill("38");
+  await page.getByLabel("Una medición se lee junto al calor hasta").fill("6");
+  await page.getByRole("button", { name: "Guardar ajustes" }).click();
+  await page.getByText("Ajustes guardados.").waitFor();
+  await shot(page, "m9-heat-settings", { fullPage: true });
+
+  // Three hot days a few days back, and a sample measured after them.
+  await server.db`insert into heat_spell (organization_id, center_id, started_on, ended_on, highest, above_c)
+    select organization_id, id, current_date - 9, current_date - 7, 43.6, 38 from center where id = ${center.id}`;
+  const days: { today: string }[] = await server.db`
+    select to_char((now() at time zone time_zone)::date, 'YYYY-MM-DD') as today from organization limit 1`;
+  const today = days[0]?.today;
+  await api(page, "/pcr/samples", {
+    center_id: center.id,
+    source: { quadrant },
+    stage: "adult",
+    collected_on: today,
+    quantity: 40,
+  });
+  const listed = await page.request.get(
+    `${new URL(page.url()).origin}/api/pcr/samples?center_id=${center.id}`,
+  );
+  const samples: { rows: { id: string }[] } = await listed.json();
+  await api(page, "/pcr/tests", {
+    tests: [
+      {
+        sample_id: samples.rows[0]?.id,
+        positive: 30,
+        negative: 10,
+        invalid: 0,
+      },
+    ],
+    tested_on: today,
+  });
+
+  await page.goto("/wolbachia");
+  await page
+    .getByRole("row", { name: /C-1/ })
+    .getByText("Después de calor")
+    .waitFor();
+  await page.getByText(/Las semanas con fondo rayado/).waitFor();
+  expect(await page.locator(".bar-slot.watched").count()).toBeGreaterThan(0);
+  await shot(page, "m9-heat", { fullPage: true });
+  expect(problems).toEqual([]);
+}, 60_000);

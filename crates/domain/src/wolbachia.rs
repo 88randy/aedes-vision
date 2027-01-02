@@ -575,13 +575,17 @@ impl QuadrantPrevalence {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Prevalence {
     pub quadrants: Vec<QuadrantPrevalence>,
     /// The last twelve weeks, oldest first.
     pub trend: Vec<(Date, Tested)>,
     /// What this organization asks before calling a quadrant established.
     pub rule: Rule,
+    /// What this organization calls a heat spell, and for how long a measurement is read in its light.
+    pub heat_rule: crate::heat::HeatRule,
+    /// The heat spells of this center that still watch a week on screen, oldest first.
+    pub heat: Vec<crate::heat::HeatSpell>,
     /// The last week of the period on screen, to say how old each measurement is.
     pub last_week: Date,
 }

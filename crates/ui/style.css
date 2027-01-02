@@ -1958,6 +1958,17 @@ figure {
   background: var(--action);
 }
 
+/* Weeks that follow a heat spell: hatched ground behind the bar, never colour alone. The chart also says in
+   words what the hatching means, and each bar says it again to a screen reader. */
+.bar-slot.watched .bar-area {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--warn-ink) 22%, transparent) 0 2px,
+    transparent 2px 7px
+  );
+  border-radius: 6px;
+}
+
 /* Weeks after something began, such as the first release: a paler fill with a solid foot. */
 .bar-slot.after .bar-fill {
   background: color-mix(in oklab, var(--chart) 45%, var(--surface));

@@ -711,6 +711,16 @@ async fn prevalence(
     .fetch_all(&mut *tx)
     .await?;
     let rule = read_rule(&mut tx).await?;
+    let heat_rule = crate::heat::read_rule(&mut tx).await?;
+    // A spell from before the first week on screen can still watch it, so the older ones are read too.
+    let first_on_screen = last - Duration::weeks(i64::from(TREND_WEEKS) - 1);
+    let heat: Vec<aedes_domain::heat::HeatSpell> = crate::heat::seen(&mut tx, center_id)
+        .await?
+        .into_iter()
+        .filter(|spell| {
+            spell.watched_until(heat_rule) >= first_on_screen && spell.started_on <= last + Duration::days(6)
+        })
+        .collect();
     tx.commit().await?;
     let mut weeks_of: HashMap<Uuid, Vec<(Date, Tested)>> = HashMap::new();
     for (quadrant, week, positive, negative) in by_week {
@@ -738,6 +748,8 @@ async fn prevalence(
             .collect(),
         trend: trend.into_iter().map(|(week, positive, negative)| (week, Tested { positive, negative })).collect(),
         rule,
+        heat_rule,
+        heat,
         last_week: last,
     }))
 }
