@@ -44,6 +44,7 @@ use crate::{
     person::{AccountPage, PersonPage},
     phones::Phones,
     points::Points,
+    programme::ProgrammePage,
     releases::{Lots, PlanReleases, Releases},
     report::ReportPage,
     results::Results,
@@ -168,6 +169,7 @@ fn Screens() -> impl IntoView {
                 <Pages />
                 <Routes fallback=|| ()>
                     <Route path=path!("/") view=Start />
+                    <Route path=path!("/programa") view=|| view! { <Only roles=PLANNERS><ProgrammePage /></Only> } />
                     <Route path=path!("/resultados") view=|| view! { <Only roles=PLANNERS><Results /></Only> } />
                     <Route path=path!("/wolbachia") view=|| view! { <Only roles=PLANNERS><Wolbachia /></Only> } />
                     <Route path=path!("/dengue") view=|| view! { <Only roles=PLANNERS><Dengue /></Only> } />
@@ -268,6 +270,7 @@ fn sections() -> Vec<Section> {
                 ("/supresion", t!("Supresión")),
                 ("/monitoreo", t!("Monitoreo")),
                 ("/clima", t!("Clima")),
+                ("/programa", t!("Panorama")),
                 ("/reporte", t!("Reporte")),
             ],
         ),

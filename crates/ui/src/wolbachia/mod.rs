@@ -12,7 +12,7 @@ use aedes_domain::{
     wolbachia::{Dengue, Found, Method, Sample, SampleState, Stage, Tested},
 };
 
-pub use prevalence::Wolbachia;
+pub use prevalence::{Wolbachia, standing_name};
 pub use sample::SamplePage;
 pub use samples::SamplesPage;
 pub use shipment::{ShipmentPage, ShipmentPaper};

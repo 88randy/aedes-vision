@@ -39,6 +39,7 @@ mod person;
 mod phones;
 mod picker;
 mod points;
+mod programme;
 mod qr;
 mod region;
 mod releases;
