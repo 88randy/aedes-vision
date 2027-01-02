@@ -302,7 +302,7 @@ fn Row(
         .and_then(|day| watching(&spells, day + time::Duration::days(6), heat_rule))
         .map(|spell| {
             t!(
-                "Medida después del calor del {} al {}, que llegó a {} °C. Una bajada puede ser pasajera: conviene volver a muestrear.",
+                "Medida después del calor del {} al {}, que llegó a {} °C.",
                 dates::day(spell.started_on),
                 dates::day(spell.ended_on),
                 decimals(spell.highest, 1),

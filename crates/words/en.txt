@@ -2645,5 +2645,5 @@ Sin un número aquí, la app no marca nada: no hay un valor publicado que sirva 
 después del calor del {} al {}, que llegó a {} °C = after the heat from {} to {}, which reached {} °C
 Las semanas con fondo rayado vienen después de un día de calor. El calor daña a Wolbachia, así que una bajada ahí puede ser pasajera: conviene volver a muestrear. La app solo señala la coincidencia en el tiempo. = The weeks with a hatched background follow a day of heat. Heat damages Wolbachia, so a dip there may pass: sampling again is worth it. The app only points at the coincidence in time.
 Después de calor = After heat
-Medida después del calor del {} al {}, que llegó a {} °C. Una bajada puede ser pasajera: conviene volver a muestrear. = Measured after the heat from {} to {}, which reached {} °C. A dip may pass: sampling again is worth it.
+Medida después del calor del {} al {}, que llegó a {} °C. = Measured after the heat from {} to {}, which reached {} °C.
 Las semanas rayadas siguen a un día de calor. El calor daña a Wolbachia; la app solo señala la coincidencia en el tiempo. = The hatched weeks follow a day of heat. Heat damages Wolbachia; the app only points at the coincidence in time.
