@@ -1,6 +1,8 @@
 //! Types shared by the server and the interface for signing in.
 
 use serde::{Deserialize, Serialize};
+
+use crate::suppression::Strategy;
 use uuid::Uuid;
 
 use crate::region::{Language, Region};
@@ -139,6 +141,9 @@ pub struct CenterPlace {
     pub home: Option<Home>,
     /// The municipality of the national statistics, so its dengue cases can be read: five digits in Mexico.
     pub municipality: Option<String>,
+    /// What the center releases, which decides the indicators it is read by.
+    #[serde(default)]
+    pub strategy: Strategy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -53,6 +53,13 @@ pub fn steps(page: &str, role: Role) -> Vec<&'static str> {
             t!("Las manzanas se ordenan por los huevos de la semana, que la guía usa como riesgo relativo."),
             t!("El botón de imprimir deja la hoja lista para entregar o guardar en PDF."),
         ],
+        "/supresion" => vec![
+            t!("Para centros que liberan machos: lo que se mide es que los huevos silvestres dejen de eclosionar."),
+            t!("La tasa de eclosión solo usa los conteos donde el laboratorio anotó cuántos huevos eclosionaron."),
+            t!("Las colectas de adultos se leen por trampa y por noche, con las horas que estuvo puesta la trampa."),
+            t!("Cada cifra se compara con la zona que no recibe liberaciones; sin esa zona, se leen solas."),
+            t!("Una colecta o una liberación equivocada se anula con motivo; nada se borra."),
+        ],
         "/monitoreo" => vec![
             t!("Dice cuántas trampas hay por hectárea o kilómetro cuadrado, qué tanto se leen y qué tan seguido."),
             t!("Cada cuadrante tiene una fase: antes de liberar, liberando, después de liberar o establecido."),

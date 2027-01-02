@@ -50,6 +50,7 @@ mod shell;
 mod signatures;
 mod spreadsheet;
 mod streets;
+mod suppression;
 mod territory;
 mod trail;
 mod traps;

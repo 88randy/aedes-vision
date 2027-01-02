@@ -16,8 +16,12 @@ afterAll(async () => {
 });
 
 /** Monday of the week that was `weeks` weeks ago, as the form takes it. */
+// The day in the center's time zone, not in UTC: between midnight and 6am UTC the week of "today" in
+// Mexico City is still yesterday's, and the server refuses a week that has not started there.
 function weeksAgo(weeks: number) {
-  const day = new Date();
+  const day = new Date(
+    new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }),
+  );
   day.setUTCDate(day.getUTCDate() - 7 * weeks);
   return day.toISOString().slice(0, 10);
 }

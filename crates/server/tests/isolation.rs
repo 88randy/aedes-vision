@@ -186,6 +186,16 @@ async fn seed(pool: &PgPool, name: &str) -> Org {
         "insert into announcement (id, organization_id, body, created_by) values ($1, $1, 'Hola', $3) returning $2",
         "insert into announcement_seen (announcement_id, organization_id, membership_id, seen_at)
          values ($1, $1, $2, now()) returning $3",
+        "insert into adult_trap (id, organization_id, center_id, code, name, latitude, longitude, created_by)
+         select $1, $1, id, 'BG-1', 'Parque', 19, -99, $2 from center where organization_id = $1 returning $3",
+        "insert into adult_catch (id, organization_id, trap_id, set_at, collected_at, week_start, epi_year,
+                                  epi_week, species, females, males, created_by)
+         values ($1, $1, $1, now() - interval '1 day', now(), current_date, 2026, 1, 'aedes_aegypti', 1, 1, $2)
+         returning $3",
+        "insert into male_release (id, organization_id, center_id, area_id, released_on, week_start, epi_year,
+                                   epi_week, males, created_by)
+         select $1, $1, id, $1, current_date, current_date, 2026, 1, 9, $2
+         from center where organization_id = $1 returning $3",
     ] {
         sqlx::query(statement)
             .bind(org.id)

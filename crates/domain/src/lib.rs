@@ -26,6 +26,7 @@ pub mod results;
 pub mod shapes;
 pub mod signatures;
 pub mod streets;
+pub mod suppression;
 pub mod territory;
 pub mod text;
 pub mod traps;

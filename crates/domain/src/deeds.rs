@@ -144,6 +144,12 @@ deeds! {
         PaperRemoved "pcr_paper_removed"
         DengueSaved "dengue_saved"
         DengueImported "dengue_imported"
+        HatchingSaved "hatching_saved"
+        AdultTrapSaved "adult_trap_saved"
+        CatchSaved "catch_saved"
+        CatchVoided "catch_voided"
+        MaleReleaseSaved "male_release_saved"
+        MaleReleaseVoided "male_release_voided"
     }
     Inventory {
         GoodsMoved "goods_moved"

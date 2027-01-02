@@ -10,6 +10,7 @@ use aedes_domain::{
     inventory::Stock,
     region::{AreaUnit, Language, Organization, Region, Units},
     results::Settings,
+    suppression::Strategy,
     week::WeekStart,
 };
 use axum::{
@@ -129,6 +130,7 @@ async fn a_center_can_differ_from_its_organization(pool: PgPool) {
         work_days: Some(vec![2, 3, 4, 5, 6]),
         home: Some(Home { latitude: 32.5, longitude: -117.0, zoom: 12.0 }),
         municipality: Some("02004".into()),
+        strategy: Strategy::Suppression,
     };
     let path = format!("/api/centers/{}", center.id);
     let change = |place: &CenterPlace| json!({ "name": "Tijuana", "is_active": true, "place": place });

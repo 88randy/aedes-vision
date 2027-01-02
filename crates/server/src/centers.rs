@@ -2,6 +2,7 @@ use aedes_domain::{
     access::{Center, CenterPlace, Home, Role},
     deeds::Deed,
     people::{CenterChange, NewCenter},
+    suppression::Strategy,
     text,
 };
 use axum::{
@@ -36,6 +37,7 @@ struct Row {
     home_longitude: Option<f64>,
     home_zoom: Option<f64>,
     municipality: Option<String>,
+    strategy: String,
 }
 
 impl From<Row> for Center {
@@ -51,6 +53,7 @@ impl From<Row> for Center {
                 work_days: row.work_days,
                 home: home.map(|((latitude, longitude), zoom)| Home { latitude, longitude, zoom }),
                 municipality: row.municipality,
+                strategy: Strategy::parse(&row.strategy).unwrap_or_default(),
             },
         }
     }
@@ -61,7 +64,7 @@ async fn list(State(app): State<App>, member: Member) -> Result<Json<Vec<Center>
     // Admins also see inactive centers, to activate them again.
     let rows: Vec<Row> = sqlx::query_as(
         "select id, code, name, is_active, time_zone, work_days, home_latitude, home_longitude, home_zoom,
-                municipality
+                municipality, strategy::text as strategy
          from center c
          where $1 or (is_active and exists (select 1 from membership_center mc
                                             where mc.center_id = c.id and mc.membership_id = $2))
@@ -83,7 +86,7 @@ async fn save_place(conn: &mut PgConnection, center: Uuid, mut place: CenterPlac
     }
     sqlx::query(
         "update center set time_zone = $2, work_days = $3, home_latitude = $4, home_longitude = $5, home_zoom = $6,
-                municipality = $7
+                municipality = $7, strategy = $8::release_strategy
          where id = $1",
     )
     .bind(center)
@@ -93,6 +96,7 @@ async fn save_place(conn: &mut PgConnection, center: Uuid, mut place: CenterPlac
     .bind(place.home.map(|home| home.longitude))
     .bind(place.home.map(|home| home.zoom))
     .bind(&place.municipality)
+    .bind(place.strategy.as_str())
     .execute(conn)
     .await?;
     Ok(place)

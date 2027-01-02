@@ -45,6 +45,7 @@ mod reviews;
 mod sheet;
 mod signatures;
 pub mod streets;
+mod suppression;
 mod territory;
 mod traps;
 pub mod weather;
@@ -167,6 +168,7 @@ pub fn router(app: App, web: Option<Web>, files: Option<&Path>) -> Router {
         .merge(reviews::routes())
         .merge(filters::routes())
         .merge(history::routes())
+        .merge(suppression::routes())
         .merge(territory::routes())
         .merge(inventory::routes())
         .merge(field::routes())
